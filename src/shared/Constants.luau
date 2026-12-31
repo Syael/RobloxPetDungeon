@@ -231,9 +231,14 @@ local Constants = {
 	ShardsPerFloor = SHARDS_PER_FLOOR,
 	CoinsPerFloor = COINS_PER_FLOOR,
 	-- Jatah Coins penuh per hari (UTC) dari dungeon dan penjualan pet digabung. Setelah habis, dungeon tetap
-	-- memberi DailyCoinOverRate dari hadiahnya, dan penjualan ditolak.
+	-- memberi DailyCoinOverRate dari hadiahnya sampai DailyCoinHardCap, dan penjualan ditolak.
 	DailyCoinCap = 6000,
 	DailyCoinOverRate = 0.25,
+	DailyCoinHardCap = 9000,
+	-- Jatah Shards penuh per hari (UTC) dari dungeon. Setelah habis, hadiahnya menjadi DailyShardOverRate.
+	DailyShardCap = 15000,
+	DailyShardOverRate = 0.25,
+	MaxPets = 500, -- pet per pemain; gacha, panen, dan trade ditolak jika melebihi ini
 	SellCoins = SELL_COINS,
 	MinPetsAfterSell = 3, -- pet yang harus tersisa setelah menjual
 	MinFloorClearSeconds = 20, -- clear yang lebih cepat dari ini ditolak
@@ -255,6 +260,12 @@ local Constants = {
 	MAX_TRADE_PETS = 5, -- per pemain dalam satu trade
 	TradableTiers = TRADABLE_TIERS,
 	TradeRequestTimeoutSec = 30,
+	TradeRequestCooldownSec = 15, -- jeda mengajak pemain yang sama lagi
+	TradeCooldownSec = 15, -- jeda kedua pemain setelah trade dieksekusi, karena tiap trade menulis DataStore 3 kali
+	TradeConfirmLockSec = 3, -- Confirm terkunci selama ini setiap kali tawaran berubah
+	TradeMinFloor = 5, -- lantai dungeon yang harus pernah dicapai
+	TradeMinAccountAge = 7, -- hari
+	WeeklyMythicTradeCap = 5, -- pet Mythic yang boleh diterima per siklus mingguan
 	-- Topup
 	TopupProducts = TOPUP_PRODUCTS,
 	MaxedPlotShards = MAXED_PLOT_SHARDS,
@@ -278,10 +289,21 @@ local Constants = {
 	GachaMaxLuck = 5,
 }
 
--- Coins yang diterima dari hadiah dungeon jika sisa jatah penuh hari ini fullRateLeft.
-function Constants.GetDungeonCoins(amount: number, fullRateLeft: number): number
-	local full = math.min(amount, fullRateLeft)
-	return full + math.floor((amount - full) * Constants.DailyCoinOverRate)
+-- Bagian amount di dalam softCap dibayar penuh, sisanya dikali overRate.
+local function applySoftCap(amount: number, earned: number, softCap: number, overRate: number): number
+	local full = math.clamp(softCap - earned, 0, amount)
+	return full + math.floor((amount - full) * overRate)
+end
+
+-- Coins yang diterima dari hadiah dungeon jika hari ini sudah mendapat earned.
+function Constants.GetDungeonCoins(amount: number, earned: number): number
+	local reward = applySoftCap(amount, earned, Constants.DailyCoinCap, Constants.DailyCoinOverRate)
+	return math.min(reward, math.max(0, Constants.DailyCoinHardCap - earned))
+end
+
+-- Shards yang diterima dari hadiah dungeon jika hari ini sudah mendapat earned.
+function Constants.GetDungeonShards(amount: number, earned: number): number
+	return applySoftCap(amount, earned, Constants.DailyShardCap, Constants.DailyShardOverRate)
 end
 
 return table.freeze(Constants)

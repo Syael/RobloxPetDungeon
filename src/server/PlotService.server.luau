@@ -68,9 +68,6 @@ local function isUnlockedPlot(profile: ProfileStore.Profile, plotIndex: number):
 end
 
 local function plantCrop(player: Player, plotIndex: number, seedId: string): Remotes.Result
-	if not RemoteGuard.Allow(player, "PlantCrop", 0.3) then
-		return fail("RateLimited")
-	end
 	local profile = ProfileStore.Get(player)
 	if not profile then
 		return fail("ProfileNotLoaded")
@@ -130,9 +127,6 @@ local function plantCrop(player: Player, plotIndex: number, seedId: string): Rem
 end
 
 local function useSpeedup(player: Player, plotIndex: number, itemId: string): Remotes.Result
-	if not RemoteGuard.Allow(player, "UseSpeedup", 0.3) then
-		return fail("RateLimited")
-	end
 	local profile = ProfileStore.Get(player)
 	if not profile then
 		return fail("ProfileNotLoaded")
@@ -185,9 +179,6 @@ local function useSpeedup(player: Player, plotIndex: number, itemId: string): Re
 end
 
 local function harvestCrop(player: Player, plotIndex: number): Remotes.Result
-	if not RemoteGuard.Allow(player, "HarvestCrop", 0.3) then
-		return fail("RateLimited")
-	end
 	local profile = ProfileStore.Get(player)
 	if not profile then
 		return fail("ProfileNotLoaded")
@@ -212,6 +203,9 @@ local function harvestCrop(player: Player, plotIndex: number): Remotes.Result
 	end
 	if seed.IsRitual and not SeedCatalog.IsBloomReady(plotData.RitualSteps or 0) then
 		return fail("RitualNotReady")
+	end
+	if ProfileStore.IsInventoryFull(player) then
+		return fail("InventoryFull")
 	end
 
 	-- Mulai dari sini jangan ada kode yang yield: transaksi harus selesai utuh.
@@ -254,9 +248,6 @@ local function onPlayerAdded(player: Player)
 end
 
 local function getPlotState(player: Player): Remotes.Result
-	if not RemoteGuard.Allow(player, "GetPlotState", 0.5) then
-		return fail("RateLimited")
-	end
 	local profile = ProfileStore.Get(player) -- sudah berupa salinan
 	if not profile then
 		return fail("ProfileNotLoaded")
@@ -264,10 +255,10 @@ local function getPlotState(player: Player): Remotes.Result
 	return { Ok = true, Data = { UnlockedPlots = profile.UnlockedPlots, Plots = profile.Plots } }
 end
 
-Remotes.Functions.PlantCrop.OnServerInvoke = RemoteGuard.Wrap({ Args = { isNumber, isString } }, plantCrop)
-Remotes.Functions.UseSpeedup.OnServerInvoke = RemoteGuard.Wrap({ Args = { isNumber, isString } }, useSpeedup)
-Remotes.Functions.HarvestCrop.OnServerInvoke = RemoteGuard.Wrap({ Args = { isNumber } }, harvestCrop)
-Remotes.Functions.GetPlotState.OnServerInvoke = RemoteGuard.Wrap({ Args = {} }, getPlotState)
+Remotes.Functions.PlantCrop.OnServerInvoke = RemoteGuard.Wrap({ Cooldown = 0.3, Args = { isNumber, isString } }, plantCrop)
+Remotes.Functions.UseSpeedup.OnServerInvoke = RemoteGuard.Wrap({ Cooldown = 0.3, Args = { isNumber, isString } }, useSpeedup)
+Remotes.Functions.HarvestCrop.OnServerInvoke = RemoteGuard.Wrap({ Cooldown = 0.3, Args = { isNumber } }, harvestCrop)
+Remotes.Functions.GetPlotState.OnServerInvoke = RemoteGuard.Wrap({ Cooldown = 0.5, Args = {} }, getPlotState)
 
 -- Studio tidak melaporkan MaxPlayers yang sebenarnya, jadi hanya dicek di server asli.
 if not RunService:IsStudio() and Players.MaxPlayers > Constants.MaxPlots then

@@ -248,7 +248,7 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		table.insert(milestoneChildren, row)
 	end
 
-	local coinText = Kit.Label({
+	local dailyText = Kit.Label({
 		AutomaticSize = Enum.AutomaticSize.Y,
 		LayoutOrder = 4,
 		Size = UDim2.new(1, -10, 0, 20),
@@ -271,7 +271,7 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 			LayoutOrder = 3,
 			Size = UDim2.new(1, -10, 0, 38),
 		}, { essenceText, essenceBar.Instance }),
-		coinText,
+		dailyText,
 		Kit.Create("Frame", {
 			Name = "Milestones",
 			AutomaticSize = Enum.AutomaticSize.Y,
@@ -346,13 +346,13 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		if not profile or not window.IsOpen() then
 			return
 		end
-		local coinsEarned, coinResetIn = Catalog.DailyCoins(profile)
-		local coinsLeft = math.max(0, Constants.DailyCoinCap - coinsEarned)
+		local coinsEarned, shardsEarned, dailyResetIn = Catalog.DailyEarned(profile)
 		if profile.InDungeon then
 			local floor = profile.CurrentFloor
-			local coinReward = Constants.GetDungeonCoins(Constants.CoinsPerFloor[floor] or 0, coinsLeft)
+			local coinReward = Constants.GetDungeonCoins(Constants.CoinsPerFloor[floor] or 0, coinsEarned)
+			local shardReward = Constants.GetDungeonShards(Constants.ShardsPerFloor[floor] or 0, shardsEarned)
 			title.Text = `Floor {floor} of {Constants.MaxFloors}`
-			status.Text = `Modifier: {modifier or "..."}\nReward: {coinReward} Coins, {Constants.ShardsPerFloor[floor] or 0} Shards, up to {Constants.EssencePerFloor[floor] or 0} Essence`
+			status.Text = `Modifier: {modifier or "..."}\nReward: {coinReward} Coins, {shardReward} Shards, up to {Constants.EssencePerFloor[floor] or 0} Essence`
 		else
 			title.Text = "Ready to explore?"
 			status.Text = "Runs start at Floor 1. Gacha, Garden, Fuse and Trade are locked while you're inside."
@@ -360,9 +360,19 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		local resetIn = profile.WeeklyResetAt - workspace:GetServerTimeNow()
 		essenceText.Text =
 			`Weekly Essence {profile.WeeklyEssenceEarned}/{Constants.WeeklyEssenceCap} · resets in {Catalog.LongDuration(resetIn)}`
-		local rate = if coinsLeft == 0 then ` · {Constants.DailyCoinOverRate * 100}% Rate` else ""
-		coinText.Text =
-			`Daily Coin Bonus: {Catalog.Number(coinsEarned)} / {Catalog.Number(Constants.DailyCoinCap)}{rate} · resets in {Catalog.Duration(coinResetIn)}`
+		-- Setelah jatah penuh habis, Coins dihitung sampai batas kerasnya. Shards tidak punya batas keras.
+		local coinCap, coinRate = Constants.DailyCoinCap, ""
+		if coinsEarned >= Constants.DailyCoinCap then
+			coinCap = Constants.DailyCoinHardCap
+			coinRate = if coinsEarned >= coinCap
+				then " · Limit Reached"
+				else ` · {Constants.DailyCoinOverRate * 100}% Rate`
+		end
+		local shardCap = Constants.DailyShardCap
+		local shardRate = if shardsEarned >= shardCap then ` · {Constants.DailyShardOverRate * 100}% Rate` else ""
+		dailyText.Text = `Daily Coin Bonus: {Catalog.Number(coinsEarned)} / {Catalog.Number(coinCap)}{coinRate}\n`
+			.. `Daily Shard Bonus: {Catalog.Number(math.min(shardsEarned, shardCap))} / {Catalog.Number(shardCap)}{shardRate}\n`
+			.. `Daily bonuses reset in {Catalog.Duration(dailyResetIn)}`
 		essenceBar.Set(profile.WeeklyEssenceEarned / Constants.WeeklyEssenceCap)
 		for floor, milestone in milestones do
 			local isClaimed = table.find(profile.ClaimedMilestoneFloors, floor) ~= nil

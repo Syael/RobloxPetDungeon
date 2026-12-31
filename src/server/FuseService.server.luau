@@ -52,9 +52,6 @@ local function fail(reason: string): Remotes.Result
 end
 
 local function fusePets(player: Player, petIds: { string }): Remotes.Result
-	if not RemoteGuard.Allow(player, "FusePets", 0.8) then
-		return fail("RateLimited")
-	end
 	local profile = ProfileStore.Get(player)
 	if not profile then
 		return fail("ProfileNotLoaded")
@@ -106,9 +103,6 @@ local function fusePets(player: Player, petIds: { string }): Remotes.Result
 end
 
 local function convertPet(player: Player, petId: string): Remotes.Result
-	if not RemoteGuard.Allow(player, "ConvertPet", 0.5) then
-		return fail("RateLimited")
-	end
 	local profile = ProfileStore.Get(player)
 	if not profile then
 		return fail("ProfileNotLoaded")
@@ -125,18 +119,14 @@ local function convertPet(player: Player, petId: string): Remotes.Result
 		return fail("TierNotConvertible")
 	end
 
-	-- Mulai dari sini jangan ada kode yang yield: transaksi harus selesai utuh.
-	assert(ProfileStore.RemovePets(player, { petId }), "Pet konversi gagal dihapus")
-	if essence > 0 then
-		assert(ProfileStore.AddEssence(player, essence), "Refund konversi gagal ditambahkan")
+	-- Ditolak jika jatah mingguan habis, supaya pet tidak hilang tanpa Essence.
+	if not ProfileStore.ConvertPet(player, petId, essence) then
+		return fail("WeeklyEssenceLimit")
 	end
 	return { Ok = true, Data = { PetId = petId, Essence = essence } }
 end
 
 local function sellPet(player: Player, petId: string): Remotes.Result
-	if not RemoteGuard.Allow(player, "SellPet", 0.5) then
-		return fail("RateLimited")
-	end
 	local profile = ProfileStore.Get(player)
 	if not profile then
 		return fail("ProfileNotLoaded")
@@ -151,6 +141,9 @@ local function sellPet(player: Player, petId: string): Remotes.Result
 	local coins = Constants.SellCoins[pet.TierId]
 	if not coins then
 		return fail("TierNotSellable")
+	end
+	if pet.Untradable then
+		return fail("PetNotSellable")
 	end
 	if table.find(profile.PartyIds, petId) then
 		return fail("PetInTeam")
@@ -169,6 +162,6 @@ local function sellPet(player: Player, petId: string): Remotes.Result
 	return { Ok = true, Data = { PetId = petId, Coins = coins } }
 end
 
-Remotes.Functions.FusePets.OnServerInvoke = RemoteGuard.Wrap({ Args = { isPetIdList } }, fusePets)
-Remotes.Functions.ConvertPet.OnServerInvoke = RemoteGuard.Wrap({ Args = { isString } }, convertPet)
-Remotes.Functions.SellPet.OnServerInvoke = RemoteGuard.Wrap({ Args = { isString } }, sellPet)
+Remotes.Functions.FusePets.OnServerInvoke = RemoteGuard.Wrap({ Cooldown = 0.8, Args = { isPetIdList } }, fusePets)
+Remotes.Functions.ConvertPet.OnServerInvoke = RemoteGuard.Wrap({ Cooldown = 0.5, Args = { isString } }, convertPet)
+Remotes.Functions.SellPet.OnServerInvoke = RemoteGuard.Wrap({ Cooldown = 0.5, Args = { isString } }, sellPet)

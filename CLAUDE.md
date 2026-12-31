@@ -96,14 +96,14 @@ Setiap Model punya 4 socket berupa `Attachment`, dengan nama persis:
 - Pemilihan tim aktif: tab Team di InventoryPanel, remote `SetParty`, dan `PartyIds` di profil. Tim kosong diisi otomatis dengan pet ber-damage tertinggi.
 - Cuaca aktif (`src/server/Modules/WeatherService.luau`): memengaruhi mutasi panen, waktu tumbuh bibit, dan damage pet tertentu.
 - Ritual Demi-God aktif di PlotService: `DemiGodRitualSeed` (Astral Crown) siap dipanen setelah 24 jam penuh dan melewati Rain, Sunburst, dan SporeNight selama pemiliknya ada di server. Waktunya tidak bisa dipercepat (cuaca, pass, Dew Drop, Chrono Dew). Hasil panen murni 35% Demi-God / 65% Ancient, tanpa pity. Progres disimpan di `Plot.RitualSteps` (gabungan bit di `SeedCatalog.RitualCheckpoints`).
-- Penyimpanan: satu DataStore `PlayerSave_v1` (`player_<UserId>` dan `trade_<id>`), `SchemaVersion` 4 (versi 3: `DailyCoinsEarned` dan `DailyCoinDay`; versi 4: `WeeklyCoinPacksBought` dan `WeeklyShardPacksBought`).
+- Penyimpanan: satu DataStore `PlayerSave_v1` (`player_<UserId>` dan `trade_<id>`), `SchemaVersion` 5 (versi 3: `DailyCoinsEarned` dan `DailyCoinDay`; versi 4: `WeeklyCoinPacksBought` dan `WeeklyShardPacksBought`; versi 5: `DailyShardsEarned`, `WeeklyMythicsReceived`, dan `HighestFloor`).
 - Ritual Demi-God (harga, batas 1 aktif, progres cuaca, panen, tampilan desktop dan ponsel) sudah diuji di Roblox Studio.
 - [Selesai] Persistensi Play -> Stop -> Play di `PlayerSave_v1_Studio` sudah diuji di place yang di-publish (privat): seluruh profil termasuk `RitualSteps` utuh, dan lantai dungeon kembali ke 0.
 - Dungeon (3 wave, boss lantai 5, keluar, dan kalah) serta panel Team dan Dungeon di desktop dan ponsel sudah diuji di Roblox Studio. Gacha, Fuse, Trade, dan Shop baru diuji lewat simulasi.
 - Saldo (Coins, Essence, Shards) ada di bar atas Roblox (`ScreenInsets.TopbarSafeInsets`), supaya tidak tertutup daftar pemain bawaan. Nama mata uang selalu tampil utuh, dengan warna tetap: Coins emas, Essence hijau, Shards biru.
 - Ekonomi bibit (harga Essence, nama botani, waktu tumbuh 12/24 jam, dan peluang 35%/65%) sudah diuji di Roblox Studio, di desktop dan ponsel.
 - Ekonomi Coins (harga, hadiah lantai, jual pet, batas harian, dan migrasi data versi 2 ke 3) sudah diuji di Roblox Studio, termasuk Play -> Stop -> Play.
-- Trade 2 pemain (tukar, batal, konfirmasi bersamaan, keluar di tengah trade) dan pembatasan PolicyService sudah diuji di Roblox Studio dengan 2 client lokal. Trade dengan DataStore asli belum diuji.
+- Trade 2 pemain (tukar, batal, konfirmasi bersamaan, keluar di tengah trade) dan pembatasan PolicyService sudah diuji di Roblox Studio dengan 2 client lokal. Trade dengan DataStore asli belum diuji. Client lokal Studio selalu berumur akun 0 hari, jadi untuk menguji trade turunkan `TradeMinAccountAge` sementara.
 - Max Players place 15, sama dengan `Constants.MaxPlots`. Studio selalu melaporkan 60, jadi pengecekannya di PlotService hanya berjalan di server asli.
 
 ## Catatan Teknis
@@ -113,14 +113,19 @@ Setiap Model punya 4 socket berupa `Attachment`, dengan nama persis:
 - [Belum] Modifier lantai dan efek khusus skill (`SkillDesc`) baru berupa teks, kecuali `SkillMultiplier` dan bonus damage cuaca.
 - [Belum] Skema `PlotRituals` di ProfileStore sengaja belum dipakai sampai sistem Vitality, Mood, dan pupuk dibuat.
 - [Selesai] Ritual dibatasi 1 tanaman aktif per pemain (`SeedCatalog.MaxActiveRituals`), termasuk yang siap tetapi belum dipanen.
-- [Selesai] Batas 24 per minggu berlaku untuk **Essence** dari dungeon (`Constants.WeeklyEssenceCap`), bukan Shards. Shards tidak dibatasi. Refund konversi pet (Mythic = 1 Essence) tidak dihitung dalam batas ini.
-- [Selesai] Sumber Coins gratis: tiap lantai dungeon memberi 10 + 2 x nomor lantai (`Constants.CoinsPerFloor`), dan jual pet lewat remote `SellPet` di FuseService (Common 10, Uncommon 25, Rare 60, Mythic 200; `Constants.SellCoins`). Pet di `PartyIds`, 3 pet terakhir, Ancient, dan Demi-God tidak bisa dijual.
-- [Selesai] Soft cap 6.000 Coins per hari (`Constants.DailyCoinCap`) untuk dungeon dan penjualan digabung, dibayar penuh, reset pukul 00:00 UTC. Setelah habis, hadiah dungeon menjadi 25% (`Constants.DailyCoinOverRate`, dibulatkan ke bawah). Penjualan ditolak jika sisa jatah kurang dari harga jual. `DailyCoinsEarned` hanya mencatat Coins yang dibayar penuh. Coins dari Robux tidak dihitung.
+- [Selesai] Batas 24 per minggu berlaku untuk **Essence** dari dungeon dan konversi pet digabung (`Constants.WeeklyEssenceCap`). Konversi Mythic (1 Essence) ditolak dengan `WeeklyEssenceLimit` jika jatahnya habis, supaya pet tidak hilang percuma.
+- [Selesai] Sumber Coins gratis: tiap lantai dungeon memberi 10 + 2 x nomor lantai (`Constants.CoinsPerFloor`), dan jual pet lewat remote `SellPet` di FuseService (Common 10, Uncommon 25, Rare 60, Mythic 200; `Constants.SellCoins`). Pet di `PartyIds`, 3 pet terakhir, pet `Untradable` (Starter Sprout), Ancient, dan Demi-God tidak bisa dijual.
+- [Selesai] Soft cap 6.000 Coins per hari (`Constants.DailyCoinCap`) untuk dungeon dan penjualan digabung, dibayar penuh, reset pukul 00:00 UTC. Setelah habis, hadiah dungeon menjadi 25% (`Constants.DailyCoinOverRate`, dibulatkan ke bawah), lalu berhenti di 9.000 Coins (`Constants.DailyCoinHardCap`). Penjualan ditolak jika sisa jatah kurang dari harga jual. `DailyCoinsEarned` mencatat semua Coins gratis yang diterima. Coins dari Robux tidak dihitung.
+- [Selesai] Soft cap 15.000 Shards per hari dari dungeon (`Constants.DailyShardCap`), lalu 25% (`Constants.DailyShardOverRate`) tanpa batas keras. Reset bersama Coins (`DailyCoinDay`).
+- [Selesai] Syarat trade: pernah mencapai lantai 5 (`HighestFloor`, `Constants.TradeMinFloor`) dan umur akun minimal 7 hari (`Constants.TradeMinAccountAge`). Maksimal 5 Mythic diterima per minggu (`Constants.WeeklyMythicTradeCap`). Jeda 15 detik untuk kedua pemain setelah trade dieksekusi (`TradeCooldownSec`) dan 15 detik sebelum mengajak pemain yang sama lagi (`TradeRequestCooldownSec`). Confirm terkunci 3 detik setiap kali tawaran berubah (`TradeConfirmLockSec`), diperiksa server.
+- [Selesai] Maksimal 500 pet per pemain (`Constants.MaxPets`). Gacha, panen, dan trade memeriksanya lewat `ProfileStore.IsInventoryFull` atau `GetReceiveError` sebelum memotong biaya.
+- [Selesai] Batas frekuensi remote diatur lewat `Cooldown` di `RemoteGuard.Wrap`, diperiksa sebelum validasi argumen. `RemoteGuard.Allow` sudah dihapus.
 - [Selesai] Starter Sprout terkunci setelah Codex berisi 3 spesies (`MaxCodexSpecies` di SeedCatalog), supaya bibit gratis tidak bisa diputar menjadi Coins. Terbuka lagi selama pemain tidak punya pet, paling banyak 3 tanaman sekaligus (`MaxRescuePlants`, jangan melebihi `Constants.MinPetsAfterSell`). Pet hasilnya ditandai `Pet.Untradable` dan ditolak TradeService (`PetUntradable`), supaya tidak bisa dipindahkan ke akun kedua.
 - [Selesai] Harga Gacha 250 Coins. Harga bibit: Meadow Sprout (`CommonSeed`) 50 Coins, Breeze Clover (`UncommonSeed`) 200 Coins, Azure Bud (`RareSeed`) 900 Coins, Spore Lotus (`MythicSeed`) 4 Essence, Sunrelic Seed (`AncientSeed`, 12 jam) 8 Essence, Astral Crown (`DemiGodRitualSeed`) 12 Essence. Id bibit tersimpan di data pemain, jadi jangan diubah.
 - [Selesai] Di ponsel mendatar, kotak stat di tab Pets dan Team pindah ke samping kartu (`layoutSkill` di InventoryPanel).
 - [Selesai] `PolicyGuard` (server) memeriksa PolicyService saat pemain masuk dan mengisi atribut Player `GachaRestricted` dan `TradeRestricted` (`Constants.PolicyAttributes`). Gacha ditolak dengan `GachaRestricted`. Trade ditutup seluruhnya bagi pemain yang dibatasi, karena asal pet (Coins gratis atau Robux) tidak dicatat. Selama PolicyService gagal menjawab, Gacha dan Trade tetap terbuka, tetapi Coins dan Shards belum bisa dibeli (`CurrencyPurchaseAllowed` kosong); pemeriksaan diulang terus.
 - [Selesai] Batas pembelian per siklus mingguan (`WeeklyResetAt`, sama dengan Essence): 4 paket Coins (`Constants.WeeklyCoinPackCap`) dan 3 paket Shards (`Constants.WeeklyShardPackCap`). TopupService menolak jendela beli jika batas tercapai (`WeeklyPackLimit`), pemain dibatasi (`PurchaseRestricted`), atau kebijakan belum terbaca (`PolicyUnknown`). Receipt yang sudah dibayar lewat jalan lain tetap diberi hadiah, karena Roblox tidak mengembalikan Robux-nya. Bibit Coins dan Fuse tetap terbuka bagi pemain yang dibatasi, dengan mata uang dari bermain. Semua `ProductId` masih 0.
+- [Belum] **Wajib selesai sebelum `ProductId` diisi:** (1) paket yang dibayar melewati batas mingguan ditahan sebagai titipan dan cair di minggu berikutnya, dan pemain yang dibatasi PolicyService mendapat hadiah tanpa unsur acak, karena client bisa membuka jendela beli tanpa lewat server; (2) GachaPanel menampilkan peluang terkini yang sudah dipengaruhi pity, bukan hanya peluang dasar.
 
 ## Backlog Pasca-Rilis
 
@@ -161,3 +166,16 @@ Setelah selesai mengubah kode:
    - Lakukan siklus Play -> Stop -> Play (dengan UseDataStoreInStudio aktif) jika perubahan menyentuh data pemain/profil, untuk memastikan persistensi di PlayerSave_v1_Studio tetap utuh.
    - Jika menyentuh UI, cek tampilan di ukuran layar desktop serta ponsel (tegak dan mendatar).
 3. Laporkan ringkasan hasil uji di Studio (termasuk log penting jika ada) sebelum melakukan commit di branch main tanpa push.
+
+Tolong kunci patokan Art Direction resmi proyek "Pet Dungeon Farm: Repeat" (PDF Repeat) di dalam CLAUDE.md agar seluruh aset 3D, ikon UI, dan prompt generator ke depan konsisten:
+
+- Referensi Gaya Utama: Seal Online (Lytogame) — chibi / super-deformed anime 3D yang cerah, hangat, dan ramah layar mobile.
+- Proporsi: Kepala besar (rasio 1:1 sampai 1:1.5), bentuk bulat/gemuk yang lucu, siluet sangat jelas dari jauh, mata besar ekspresif.
+- Tekstur & Material: Hand-painted stylized / diffuse bersih (bukan realistis/PBR berat), warna lembut-cerah, kontras tinggi antara objek aktif (pet/musuh/tanaman) dan latar belakang.
+- Palet:
+  - Hub & Kebun: hijau rumput cerah, kayu hangat, krem, langit pastel.
+  - Dungeon: batu abu-abu hangat & biru-ungu lembut dengan pencahayaan kristal hangat/emas.
+- Performa: Low-to-mid poly agar ringan di perangkat mobile, animasi idle sederhana, hitbox non-solid untuk NPC.
+- Sertakan catatan NPC ikonik Lumi (Daily Quests & Login 7 Hari): Roh Tunas Bercahaya (emerald green sprout spirit) membawa lentera kayu/emas kecil dan tas selempang berisi gulungan misi, dibuat mengikuti gaya Seal Online di atas.
+
+Jangan ubah kode game apa pun. Setelah CLAUDE.md diperbarui, commit di branch main.

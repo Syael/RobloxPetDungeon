@@ -23,6 +23,7 @@ local TAB_HEIGHT = 38
 type Session = {
 	PartnerUserId: number,
 	Version: number,
+	ConfirmLockSec: number, -- sisa kunci Confirm saat state dikirim
 	YourOffer: { State.Pet },
 	PartnerOffer: { State.Pet },
 	YouConfirmed: boolean,
@@ -109,6 +110,22 @@ local function createOfferColumn(layoutOrder: number): OfferColumn
 	}
 end
 
+-- Semua syarat trade yang belum dipenuhi, atau nil jika sudah boleh. Server memeriksanya lagi.
+local function getLockText(): string?
+	if localPlayer:GetAttribute(TRADE_RESTRICTED) == true then
+		return "Trading is not available in your region."
+	end
+	local reasons: { string } = {}
+	local profile = State.Get()
+	if profile and profile.HighestFloor < Constants.TradeMinFloor then
+		table.insert(reasons, `Reach Dungeon Floor {Constants.TradeMinFloor} to unlock trading.`)
+	end
+	if localPlayer.AccountAge < Constants.TradeMinAccountAge then
+		table.insert(reasons, `Your Roblox account must be at least {Constants.TradeMinAccountAge} days old to trade.`)
+	end
+	return if #reasons > 0 then table.concat(reasons, "\n") else nil
+end
+
 local TradePanel = {}
 
 -- onRequestCount dipanggil saat jumlah ajakan masuk berubah.
@@ -124,6 +141,8 @@ function TradePanel.Create(parent: Instance, onRequestCount: (count: number) -> 
 	-- Pet yang dipilih pemain. Dikirim bertahap karena server membatasi frekuensinya.
 	local picked: { string } = {}
 	local isDirty, isSending = false, false
+	local confirmableAt = 0 -- os.clock(); Confirm terkunci sebentar setiap kali tawaran berubah
+	local shownLockText: string? = nil
 
 	window = Window.Create(parent, "Trade", function()
 		refresh()
@@ -258,8 +277,9 @@ function TradePanel.Create(parent: Instance, onRequestCount: (count: number) -> 
 			})
 		end
 		local waitingId = if outgoing then outgoing.UserId else nil
-		local isRestricted = localPlayer:GetAttribute(TRADE_RESTRICTED) == true
-		local players = if isRestricted then {} else Players:GetPlayers()
+		local lockText = getLockText()
+		shownLockText = lockText
+		local players = if lockText then {} else Players:GetPlayers()
 		table.sort(players, function(a: Player, b: Player): boolean
 			return string.lower(a.DisplayName) < string.lower(b.DisplayName)
 		end)
@@ -284,10 +304,8 @@ function TradePanel.Create(parent: Instance, onRequestCount: (count: number) -> 
 				lobbyRows,
 				Kit.Label({
 					Parent = lobbyPage,
-					Size = UDim2.new(1, -10, 0, 60),
-					Text = if isRestricted
-						then "Trading is not available in your region."
-						else "No one else is here to trade with yet.",
+					Size = UDim2.new(1, -10, 0, 80),
+					Text = lockText or "No one else is here to trade with yet.",
 					TextColor3 = Theme.TextMuted,
 					TextXAlignment = Enum.TextXAlignment.Center,
 				})
@@ -410,13 +428,15 @@ function TradePanel.Create(parent: Instance, onRequestCount: (count: number) -> 
 		end
 
 		local isEmpty = #current.YourOffer + #current.PartnerOffer == 0
+		local lockLeft = math.ceil(confirmableAt - os.clock())
 		-- Tidak bisa konfirmasi selama tawaran yang terlihat belum sama dengan yang ada di server.
-		confirm.SetEnabled(not (current.YouConfirmed or isConfirming or isEmpty or isDirty or isSending))
+		confirm.SetEnabled(not (current.YouConfirmed or isConfirming or isEmpty or isDirty or isSending or lockLeft > 0))
 		confirm.SetText(
 			if isConfirming
 				then "Confirming..."
 				elseif current.YouConfirmed then "Waiting for partner"
 				elseif isDirty or isSending then "Updating..."
+				elseif lockLeft > 0 and not isEmpty then `Confirm ({lockLeft})`
 				else "Confirm"
 		)
 	end
@@ -431,6 +451,15 @@ function TradePanel.Create(parent: Instance, onRequestCount: (count: number) -> 
 			refreshSession(session)
 		else
 			refreshLobby()
+		end
+	end
+
+	-- Memperbarui hitung mundur di tombol Confirm sampai kuncinya terbuka atau tawaran berubah lagi.
+	local function runConfirmCountdown(unlockAt: number)
+		while session and confirmableAt == unlockAt and os.clock() < unlockAt do
+			local left = unlockAt - os.clock()
+			task.wait(left - math.ceil(left) + 1)
+			refresh()
 		end
 	end
 
@@ -461,6 +490,10 @@ function TradePanel.Create(parent: Instance, onRequestCount: (count: number) -> 
 		elseif state.Status == "Active" then
 			local isNew = session == nil
 			session = state
+			if isNew or state.ConfirmLockSec > 0 then
+				confirmableAt = os.clock() + state.ConfirmLockSec
+				task.spawn(runConfirmCountdown, confirmableAt)
+			end
 			if isNew then
 				outgoing = nil
 				activeTab = "Offers"
@@ -505,7 +538,7 @@ function TradePanel.Create(parent: Instance, onRequestCount: (count: number) -> 
 		task.defer(setIncoming, player.UserId, nil)
 	end)
 	State.OnChanged(function()
-		if session then
+		if session or shownLockText ~= getLockText() then
 			refresh()
 		end
 	end)

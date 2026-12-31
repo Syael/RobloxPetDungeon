@@ -59,9 +59,6 @@ local function fail(reason: string): Remotes.Result
 end
 
 local function promptPurchase(player: Player, productKey: string): Remotes.Result
-	if not RemoteGuard.Allow(player, "PromptPurchase", 1) then
-		return fail("RateLimited")
-	end
 	local isPass = productKey == SWIFT_GROW_KEY
 	local product = Constants.TopupProducts[productKey]
 	if not isPass and not product then
@@ -186,7 +183,7 @@ MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passI
 	releaseLock(player, passId)
 end)
 
-Remotes.Functions.PromptPurchase.OnServerInvoke = RemoteGuard.Wrap({ Args = { isString } }, promptPurchase)
+Remotes.Functions.PromptPurchase.OnServerInvoke = RemoteGuard.Wrap({ Cooldown = 1, Args = { isString } }, promptPurchase)
 
 Players.PlayerAdded:Connect(PassOwnership.Refresh)
 Players.PlayerRemoving:Connect(function(player)

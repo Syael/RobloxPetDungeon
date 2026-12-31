@@ -281,9 +281,6 @@ local function withLock(session: Session, action: () -> Remotes.Result): Remotes
 end
 
 local function enterDungeon(player: Player, requestedFloor: number?): Remotes.Result
-	if not RemoteGuard.Allow(player, "EnterDungeon", 0.5) then
-		return fail("RateLimited")
-	end
 	local session = getSession(player)
 	return withLock(session, function(): Remotes.Result
 		local profile = ProfileStore.Get(player)
@@ -324,9 +321,6 @@ local function enterDungeon(player: Player, requestedFloor: number?): Remotes.Re
 end
 
 local function clearFloor(player: Player): Remotes.Result
-	if not RemoteGuard.Allow(player, "ClearFloor", 0.5) then
-		return fail("RateLimited")
-	end
 	local session = getSession(player)
 	return withLock(session, function(): Remotes.Result
 		local profile = ProfileStore.Get(player)
@@ -381,9 +375,6 @@ local function clearFloor(player: Player): Remotes.Result
 end
 
 local function leaveDungeon(player: Player): Remotes.Result
-	if not RemoteGuard.Allow(player, "LeaveDungeon", 0.5) then
-		return fail("RateLimited")
-	end
 	local session = getSession(player)
 	return withLock(session, function(): Remotes.Result
 		-- Jangan ada kode yang yield di antara cleanup profil dan sesi.
@@ -399,9 +390,6 @@ local function leaveDungeon(player: Player): Remotes.Result
 end
 
 local function getDungeonState(player: Player): Remotes.Result
-	if not RemoteGuard.Allow(player, "GetDungeonState", 0.5) then
-		return fail("RateLimited")
-	end
 	ProfileStore.RefreshWeeklyEssence(player)
 	local profile = ProfileStore.Get(player) -- sudah berupa salinan
 	if not profile then
@@ -424,18 +412,12 @@ end
 
 -- petIds menggantikan seluruh tim. Daftar kosong mengembalikan pilihan otomatis.
 local function setParty(player: Player, petIds: { string }): Remotes.Result
-	if not RemoteGuard.Allow(player, "SetParty", 0.3) then
-		return fail("RateLimited")
-	end
 	local profile = ProfileStore.Get(player)
 	if not profile then
 		return fail("ProfileNotLoaded")
 	end
 	if profile.InDungeon == true then
 		return fail("InDungeon")
-	end
-	if #petIds > Constants.DungeonTeamSize then
-		return fail("PartyFull")
 	end
 	local seen: { [string]: boolean } = {}
 	for _, petId in petIds do
@@ -453,7 +435,7 @@ local function setParty(player: Player, petIds: { string }): Remotes.Result
 	return { Ok = true, Data = { PartyIds = petIds } }
 end
 
--- Satu serangan satu pet. Batas frekuensinya per pet sesuai AttackCooldown, jadi tidak memakai RemoteGuard.Allow.
+-- Satu serangan satu pet. Batas frekuensinya per pet sesuai AttackCooldown, jadi tidak memakai Cooldown.
 -- Kerusakan selalu dihitung server. Dari efek skill, baru SkillMultiplier dan bonus cuaca yang diterapkan.
 local function petAttackTick(player: Player, petId: string): Remotes.Result
 	local session = getSession(player)
@@ -504,17 +486,17 @@ local function isString(value: any): boolean
 	return type(value) == "string"
 end
 
--- Hanya array berisi string, tanpa kunci lain.
+-- Hanya array berisi string, tanpa kunci lain, paling banyak DungeonTeamSize.
 local function isPetIdList(value: any): boolean
 	if type(value) ~= "table" then
 		return false
 	end
 	local count = 0
 	for _, petId in value do
-		if type(petId) ~= "string" then
+		count += 1
+		if count > Constants.DungeonTeamSize or type(petId) ~= "string" then
 			return false
 		end
-		count += 1
 	end
 	return count == #value
 end
@@ -538,15 +520,15 @@ local function onPlayerRemoving(player: Player)
 	end)
 end
 
-local guardedEnterDungeon = RemoteGuard.Wrap({ Args = { isOptionalNumber } }, enterDungeon)
+local guardedEnterDungeon = RemoteGuard.Wrap({ Cooldown = 0.5, Args = { isOptionalNumber } }, enterDungeon)
 Remotes.Functions.EnterDungeon.OnServerInvoke = function(player: Player, requestedFloor: any): Remotes.Result
 	-- Selalu meneruskan satu argumen, supaya InvokeServer() tanpa requestedFloor tetap lolos hitungan argumen.
 	return guardedEnterDungeon(player, requestedFloor)
 end
-Remotes.Functions.ClearFloor.OnServerInvoke = RemoteGuard.Wrap({ Args = {} }, clearFloor)
-Remotes.Functions.LeaveDungeon.OnServerInvoke = RemoteGuard.Wrap({ Args = {} }, leaveDungeon)
-Remotes.Functions.GetDungeonState.OnServerInvoke = RemoteGuard.Wrap({ Args = {} }, getDungeonState)
+Remotes.Functions.ClearFloor.OnServerInvoke = RemoteGuard.Wrap({ Cooldown = 0.5, Args = {} }, clearFloor)
+Remotes.Functions.LeaveDungeon.OnServerInvoke = RemoteGuard.Wrap({ Cooldown = 0.5, Args = {} }, leaveDungeon)
+Remotes.Functions.GetDungeonState.OnServerInvoke = RemoteGuard.Wrap({ Cooldown = 0.5, Args = {} }, getDungeonState)
 Remotes.Functions.PetAttackTick.OnServerInvoke = RemoteGuard.Wrap({ Args = { isString } }, petAttackTick)
-Remotes.Functions.SetParty.OnServerInvoke = RemoteGuard.Wrap({ Args = { isPetIdList } }, setParty)
+Remotes.Functions.SetParty.OnServerInvoke = RemoteGuard.Wrap({ Cooldown = 0.3, Args = { isPetIdList } }, setParty)
 
 Players.PlayerRemoving:Connect(onPlayerRemoving)

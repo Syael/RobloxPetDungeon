@@ -20,9 +20,6 @@ local function getLuck(player: Player): number
 end
 
 local function rollGacha(player: Player): Remotes.Result
-	if not RemoteGuard.Allow(player, "RollGacha", 0.5) then
-		return { Ok = false, Error = "RateLimited" }
-	end
 	if PolicyGuard.IsGachaRestricted(player) then
 		return { Ok = false, Error = "GachaRestricted" }
 	end
@@ -32,6 +29,9 @@ local function rollGacha(player: Player): Remotes.Result
 	end
 	if profile.InDungeon == true then
 		return { Ok = false, Error = "InDungeon" }
+	end
+	if ProfileStore.IsInventoryFull(player) then
+		return { Ok = false, Error = "InventoryFull" }
 	end
 	-- Jangan menambah kode yang yield di antara potong koin dan AddPet:
 	-- pemain bisa keluar di tengahnya dan kehilangan koin tanpa mendapat pet.
@@ -48,4 +48,4 @@ local function rollGacha(player: Player): Remotes.Result
 	return { Ok = true, Data = { Pet = pet, IsNew = isNew, Pity = pity } }
 end
 
-Remotes.Functions.RollGacha.OnServerInvoke = RemoteGuard.Wrap({ Args = {} }, rollGacha)
+Remotes.Functions.RollGacha.OnServerInvoke = RemoteGuard.Wrap({ Cooldown = 0.5, Args = {} }, rollGacha)

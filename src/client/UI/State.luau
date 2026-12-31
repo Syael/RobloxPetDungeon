@@ -30,13 +30,16 @@ export type Profile = {
 	UnlockedPlots: number,
 	Plots: { Plot },
 	WeeklyEssenceEarned: number,
+	WeeklyMythicsReceived: number,
 	WeeklyResetAt: number,
 	DailyCoinsEarned: number,
+	DailyShardsEarned: number,
 	DailyCoinDay: number,
 	WeeklyCoinPacksBought: number,
 	WeeklyShardPacksBought: number,
 	ClaimedMilestoneFloors: { number },
 	CurrentFloor: number,
+	HighestFloor: number,
 	InDungeon: boolean,
 }
 

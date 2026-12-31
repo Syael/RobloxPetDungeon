@@ -181,29 +181,43 @@ local function createPetsPage(page: Frame, requestRefresh: () -> ()): (profile: 
 		local count = grid.Refresh(profile, function()
 			return true
 		end, if selectedId then { [selectedId] = true } else {})
-		local canSell = false
+		local canSell, canConvert = false, false
 		if not pet then
-			info.Text = `{Catalog.Number(count)} pets. Tap one to select it.`
+			info.Text = `{Catalog.Number(count)}/{Constants.MaxPets} pets. Tap one to select it.`
 		else
 			local coins = Constants.SellCoins[pet.TierId]
 			local essence = CONVERT_ESSENCE[pet.TierId]
-			local earned = Catalog.DailyCoins(profile)
+			local earned = Catalog.DailyEarned(profile)
 			if not coins or not essence then
 				info.Text = `{Catalog.TierName(pet.TierId)} pets can't be sold or converted.`
-			elseif table.find(profile.PartyIds, pet.Id) then
-				info.Text = `Can't sell: in your team. Converts into {essence} Essence.`
-			elseif count <= Constants.MinPetsAfterSell then
-				info.Text = `Can't sell your last {Constants.MinPetsAfterSell} pets. Converts into {essence} Essence.`
-			elseif earned + coins > Constants.DailyCoinCap then
-				info.Text = `Can't sell until the daily Coin reset. Converts into {essence} Essence.`
 			else
-				info.Text = `Sells for {coins} Coins. Converts into {essence} Essence.`
-				canSell = true
+				local weeklyEssence = if workspace:GetServerTimeNow() >= profile.WeeklyResetAt
+					then 0
+					else profile.WeeklyEssenceEarned
+				canConvert = essence == 0 or weeklyEssence + essence <= Constants.WeeklyEssenceCap
+				local sellText = `Sells for {coins} Coins.`
+				if pet.Untradable then
+					sellText = "Starter Sprout pets can't be sold."
+				elseif table.find(profile.PartyIds, pet.Id) then
+					sellText = "Can't sell: in your team."
+				elseif count <= Constants.MinPetsAfterSell then
+					sellText = `Can't sell your last {Constants.MinPetsAfterSell} pets.`
+				elseif earned + coins > Constants.DailyCoinCap then
+					sellText = "Can't sell until the daily Coin reset."
+				else
+					canSell = true
+				end
+				info.Text = sellText
+					.. (
+						if canConvert
+							then ` Converts into {essence} Essence.`
+							else " Can't convert until the weekly Essence reset."
+					)
 			end
 		end
 		showSkill(skill, grid.Scroll, pet)
 		sell.SetEnabled(canSell)
-		convert.SetEnabled(pet ~= nil and CONVERT_ESSENCE[pet.TierId] ~= nil)
+		convert.SetEnabled(canConvert)
 	end
 end
 

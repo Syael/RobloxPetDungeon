@@ -18,7 +18,8 @@ local STORE_NAME = "PlayerSave_v1" -- profil pemain dan hasil trade
 -- Naikkan setiap kali bentuk Profile berubah, dan tambahkan langkahnya di MIGRATIONS jika perlu.
 -- Versi 2: PartyIds. Versi 3: DailyCoinsEarned dan DailyCoinDay.
 -- Versi 4: WeeklyCoinPacksBought dan WeeklyShardPacksBought, menggantikan CoinPurchaseWeek dan CoinsPurchased.
-local SCHEMA_VERSION = 4
+-- Versi 5: DailyShardsEarned, WeeklyMythicsReceived, dan HighestFloor.
+local SCHEMA_VERSION = 5
 local LOCK_RENEW_INTERVAL = 110 -- detik; sedikit di bawah dua kali jeda autosave, jadi lock diperpanjang tiap 2 menit
 local LOCK_WAIT = 60 -- detik menunggu server lain melepas profil
 local LOCK_RETRY = 3
@@ -86,12 +87,15 @@ export type Profile = {
 	UnlockedPlots: number, -- BaseUnlockedPlots sampai MaxUnlockedPlots
 	Plots: { Plot }, -- indeks 1 sampai UnlockedPlots
 	PlotRituals: { [string]: PlotRitual }, -- kunci: tostring(nomor slot); hanya ritual yang sedang berjalan
-	WeeklyEssenceEarned: number, -- Essence dari dungeon pada siklus mingguan ini
+	WeeklyEssenceEarned: number, -- Essence dari dungeon dan konversi pet pada siklus mingguan ini
+	WeeklyMythicsReceived: number, -- pet Mythic yang diterima lewat trade pada siklus mingguan ini
 	WeeklyResetAt: number, -- os.time() saat siklus mingguan berikutnya dimulai
-	DailyCoinsEarned: number, -- Coins penuh dari dungeon dan penjualan pet pada DailyCoinDay, paling banyak DailyCoinCap
-	DailyCoinDay: number, -- nomor hari UTC sejak 1970
+	DailyCoinsEarned: number, -- Coins dari dungeon dan penjualan pet pada DailyCoinDay, paling banyak DailyCoinHardCap
+	DailyShardsEarned: number, -- Shards dari dungeon pada DailyCoinDay
+	DailyCoinDay: number, -- nomor hari UTC sejak 1970, untuk Coins dan Shards
 	ClaimedMilestoneFloors: { number }, -- lantai yang bonus milestone-nya sudah dibayar pada siklus ini
 	CurrentFloor: number, -- lantai dungeon yang sedang dijalani; 0 = di luar dungeon
+	HighestFloor: number, -- lantai tertinggi yang pernah dicapai; syarat membuka trade
 	PurchaseIds: { string }, -- Developer Product yang hadiahnya sudah diberikan, terlama di depan
 	WeeklyCoinPacksBought: number, -- paket Coins dari Robux pada siklus mingguan ini
 	WeeklyShardPacksBought: number, -- paket Shards dari Robux pada siklus mingguan ini
@@ -100,8 +104,8 @@ export type Profile = {
 
 export type FloorReward = {
 	Floor: number, -- lantai yang baru diselesaikan
-	Coins: number, -- setelah dikurangi DailyCoinOverRate jika jatah harian habis
-	Shards: number,
+	Coins: number, -- setelah batas harian
+	Shards: number, -- setelah batas harian
 	Essence: number, -- termasuk MilestoneEssence, setelah dibatasi WeeklyEssenceCap
 	MilestoneEssence: number,
 	CurrentFloor: number, -- 0 jika run selesai
@@ -189,11 +193,14 @@ local function copyProfile(profile: Profile): Profile
 		Plots = plots,
 		PlotRituals = plotRituals,
 		WeeklyEssenceEarned = profile.WeeklyEssenceEarned,
+		WeeklyMythicsReceived = profile.WeeklyMythicsReceived,
 		WeeklyResetAt = profile.WeeklyResetAt,
 		DailyCoinsEarned = profile.DailyCoinsEarned,
+		DailyShardsEarned = profile.DailyShardsEarned,
 		DailyCoinDay = profile.DailyCoinDay,
 		ClaimedMilestoneFloors = table.clone(profile.ClaimedMilestoneFloors),
 		CurrentFloor = profile.CurrentFloor,
+		HighestFloor = profile.HighestFloor,
 		PurchaseIds = table.clone(profile.PurchaseIds),
 		WeeklyCoinPacksBought = profile.WeeklyCoinPacksBought,
 		WeeklyShardPacksBought = profile.WeeklyShardPacksBought,
@@ -349,13 +356,16 @@ local function createProfile(saved: any): Profile
 		Plots = createPlots(source.Plots, unlockedPlots),
 		PlotRituals = createPlotRituals(source.PlotRituals),
 		WeeklyEssenceEarned = if type(source.WeeklyEssenceEarned) == "number" then source.WeeklyEssenceEarned else 0,
+		WeeklyMythicsReceived = if type(source.WeeklyMythicsReceived) == "number" then source.WeeklyMythicsReceived else 0,
 		WeeklyResetAt = if type(source.WeeklyResetAt) == "number" then source.WeeklyResetAt else os.time() + WEEK_SECONDS,
 		DailyCoinsEarned = if type(source.DailyCoinsEarned) == "number" then source.DailyCoinsEarned else 0,
+		DailyShardsEarned = if type(source.DailyShardsEarned) == "number" then source.DailyShardsEarned else 0,
 		DailyCoinDay = if type(source.DailyCoinDay) == "number" then source.DailyCoinDay else 0,
 		ClaimedMilestoneFloors = if type(source.ClaimedMilestoneFloors) == "table"
 			then source.ClaimedMilestoneFloors
 			else {},
 		CurrentFloor = 0,
+		HighestFloor = if type(source.HighestFloor) == "number" then source.HighestFloor else 0,
 		PurchaseIds = if type(source.PurchaseIds) == "table" then source.PurchaseIds else {},
 		WeeklyCoinPacksBought = if type(source.WeeklyCoinPacksBought) == "number" then source.WeeklyCoinPacksBought else 0,
 		WeeklyShardPacksBought = if type(source.WeeklyShardPacksBought) == "number"
@@ -373,6 +383,7 @@ local function resetWeeklyIfDue(profile: Profile): boolean
 		return false
 	end
 	profile.WeeklyEssenceEarned = 0
+	profile.WeeklyMythicsReceived = 0
 	profile.ClaimedMilestoneFloors = {}
 	profile.WeeklyCoinPacksBought = 0
 	profile.WeeklyShardPacksBought = 0
@@ -381,28 +392,36 @@ local function resetWeeklyIfDue(profile: Profile): boolean
 	return true
 end
 
--- Sisa jatah Coins penuh hari ini. Hari hanya boleh maju, supaya beda jam antar server tidak membuka jatah dua kali.
-local function getDailyCoinsLeft(profile: Profile): number
-	local today = os.time() // DAY_SECONDS
-	if today > profile.DailyCoinDay then
-		return Constants.DailyCoinCap
-	end
-	return math.max(0, Constants.DailyCoinCap - profile.DailyCoinsEarned)
-end
-
--- Menambah Coins gratis dan mengembalikan jumlah yang masuk: penuh sampai jatah harian habis, sisanya
--- memakai DailyCoinOverRate. Tidak memberi tahu perubahan.
-local function addDailyCoins(profile: Profile, amount: number): number
-	local left = getDailyCoinsLeft(profile)
-	local granted = Constants.GetDungeonCoins(amount, left)
+-- Hari hanya boleh maju, supaya beda jam antar server tidak membuka jatah dua kali. Tidak memberi tahu perubahan.
+local function resetDailyIfDue(profile: Profile)
 	local today = os.time() // DAY_SECONDS
 	if today > profile.DailyCoinDay then
 		profile.DailyCoinDay = today
 		profile.DailyCoinsEarned = 0
+		profile.DailyShardsEarned = 0
 	end
-	profile.Coins += granted
-	profile.DailyCoinsEarned += math.min(amount, left)
-	return granted
+end
+
+-- Pet yang dimiliki, termasuk tempat untuk trade yang hasilnya belum diketahui.
+local function countPets(profile: Profile): number
+	local count = 0
+	for _ in profile.Pets do
+		count += 1
+	end
+	for _, pending in profile.PendingTrades do
+		count += math.max(#pending.Give, #pending.Receive)
+	end
+	return count
+end
+
+local function countMythics(pets: { Pet }): number
+	local count = 0
+	for _, pet in pets do
+		if pet.TierId == "Mythic" then
+			count += 1
+		end
+	end
+	return count
 end
 
 -- Aturan untuk membuka jendela beli. Pembelian yang sudah dibayar tidak ditolak dengan aturan ini.
@@ -462,6 +481,8 @@ local function finishTrade(player: Player, tradeId: string, outcome: ProfileData
 	end
 	profile.PendingTrades[tradeId] = nil
 	if outcome == "Committed" then
+		resetWeeklyIfDue(profile)
+		profile.WeeklyMythicsReceived += countMythics(pending.Receive)
 		for _, pet in pending.Receive do
 			profile.Pets[pet.Id] = pet
 			-- Hanya menandai spesies baru; hitungan yang sudah ada tidak dinaikkan oleh trade.
@@ -692,10 +713,32 @@ end
 function ProfileStore.SellPet(player: Player, petId: string, coins: number): boolean
 	assertAmount(coins)
 	local profile = profiles[player]
-	if not profile or not profile.Pets[petId] or getDailyCoinsLeft(profile) < coins then
+	if not profile or not profile.Pets[petId] then
 		return false
 	end
-	addDailyCoins(profile, coins) -- jatahnya cukup, jadi selalu dibayar penuh
+	resetDailyIfDue(profile)
+	if profile.DailyCoinsEarned + coins > Constants.DailyCoinCap then
+		return false
+	end
+	profile.Coins += coins
+	profile.DailyCoinsEarned += coins
+	return ProfileStore.RemovePets(player, { petId })
+end
+
+-- Menghapus satu pet dan memberi Essence dari jatah mingguan, sekaligus atau tidak sama sekali. essence boleh 0.
+-- false jika profil belum dimuat, pet tidak dimiliki, atau sisa jatah kurang dari essence.
+function ProfileStore.ConvertPet(player: Player, petId: string, essence: number): boolean
+	assert(essence >= 0 and essence < math.huge and essence % 1 == 0, "Essence harus bilangan bulat nol atau lebih")
+	local profile = profiles[player]
+	if not profile or not profile.Pets[petId] then
+		return false
+	end
+	resetWeeklyIfDue(profile)
+	if essence > 0 and profile.WeeklyEssenceEarned + essence > Constants.WeeklyEssenceCap then
+		return false
+	end
+	profile.Essence += essence
+	profile.WeeklyEssenceEarned += essence
 	return ProfileStore.RemovePets(player, { petId })
 end
 
@@ -719,18 +762,6 @@ function ProfileStore.SpendShards(player: Player, amount: number): boolean
 		return false
 	end
 	profile.Shards -= amount
-	notifyChanged(player, profile)
-	return true
-end
-
--- false jika profil belum dimuat.
-function ProfileStore.AddEssence(player: Player, amount: number): boolean
-	assertAmount(amount)
-	local profile = profiles[player]
-	if not profile then
-		return false
-	end
-	profile.Essence += amount
 	notifyChanged(player, profile)
 	return true
 end
@@ -762,7 +793,34 @@ function ProfileStore.SpendFuseMaterials(player: Player, essence: number, shards
 	return true
 end
 
+-- true jika tidak ada tempat untuk satu pet lagi. Periksa ini sebelum memotong biaya dan memanggil AddPet.
+function ProfileStore.IsInventoryFull(player: Player): boolean
+	local profile = profiles[player]
+	return profile ~= nil and countPets(profile) >= Constants.MaxPets
+end
+
+-- Alasan player tidak boleh menerima pets sambil menyerahkan giveCount pet, atau nil jika boleh. Tidak yield.
+function ProfileStore.GetReceiveError(player: Player, pets: { Pet }, giveCount: number): string?
+	local profile = profiles[player]
+	if not profile then
+		return "ProfileNotLoaded"
+	end
+	local mythics = countMythics(pets)
+	local received = if os.time() >= profile.WeeklyResetAt then 0 else profile.WeeklyMythicsReceived
+	for _, pending in profile.PendingTrades do
+		received += countMythics(pending.Receive)
+	end
+	if mythics > 0 and received + mythics > Constants.WeeklyMythicTradeCap then
+		return "MythicTradeLimit"
+	end
+	if #pets > giveCount and countPets(profile) - giveCount + #pets > Constants.MaxPets then
+		return "InventoryFull"
+	end
+	return nil
+end
+
 -- Menambah pet dan mencatatnya di Codex. Tanpa mutationId dan sizeId, pet memakai stat dasar.
+-- Batas MaxPets diperiksa pemanggil lewat IsInventoryFull, supaya biaya tidak terpotong tanpa hasil.
 -- Mengembalikan salinan pet baru dan apakah spesiesnya baru di Codex, atau nil jika profil belum dimuat.
 function ProfileStore.AddPet(
 	player: Player,
@@ -934,6 +992,7 @@ function ProfileStore.SetInDungeon(player: Player, inDungeon: boolean, currentFl
 	end
 	profile.InDungeon = inDungeon
 	profile.CurrentFloor = currentFloor
+	profile.HighestFloor = math.max(profile.HighestFloor, currentFloor)
 	notifyChanged(player, profile)
 	return true
 end
@@ -951,7 +1010,7 @@ function ProfileStore.RefreshWeeklyEssence(player: Player): boolean
 end
 
 -- Menyelesaikan CurrentFloor dalam satu transaksi tanpa yield: reset mingguan jika perlu, beri Coins
--- (lihat addDailyCoins), Shards, dan Essence (lantai + milestone yang belum diklaim, dibatasi WeeklyEssenceCap), lalu naik lantai atau mengakhiri run setelah lantai terakhir.
+-- dan Shards (setelah batas harian), dan Essence (lantai + milestone yang belum diklaim, dibatasi WeeklyEssenceCap), lalu naik lantai atau mengakhiri run setelah lantai terakhir.
 -- nil jika profil belum dimuat, pemain di luar dungeon, atau CurrentFloor tidak valid.
 function ProfileStore.CompleteFloor(player: Player): FloorReward?
 	local profile = profiles[player]
@@ -975,13 +1034,19 @@ function ProfileStore.CompleteFloor(player: Player): FloorReward?
 		table.insert(profile.ClaimedMilestoneFloors, floor)
 	end
 	local essence = floorEssence + milestoneEssence
-	local coins = addDailyCoins(profile, Constants.CoinsPerFloor[floor])
+	resetDailyIfDue(profile)
+	local coins = Constants.GetDungeonCoins(Constants.CoinsPerFloor[floor], profile.DailyCoinsEarned)
+	shards = Constants.GetDungeonShards(shards, profile.DailyShardsEarned)
+	profile.Coins += coins
+	profile.DailyCoinsEarned += coins
 	profile.Shards += shards
+	profile.DailyShardsEarned += shards
 	profile.Essence += essence
 	profile.WeeklyEssenceEarned += essence
 
 	local completed = floor >= Constants.MaxFloors
 	profile.CurrentFloor = if completed then 0 else floor + 1
+	profile.HighestFloor = math.max(profile.HighestFloor, profile.CurrentFloor)
 	profile.InDungeon = not completed
 	notifyChanged(player, profile)
 	return {

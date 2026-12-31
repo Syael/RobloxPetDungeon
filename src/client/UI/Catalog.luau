@@ -57,11 +57,14 @@ function Catalog.LongDuration(seconds: number): string
 	return `{days}d {math.floor(seconds % 86400 / 3600)}h`
 end
 
--- Coins gratis yang sudah didapat hari ini (UTC) dan detik sampai jatahnya dibuka lagi.
-function Catalog.DailyCoins(profile: State.Profile): (number, number)
+-- Coins dan Shards gratis yang sudah didapat hari ini (UTC), dan detik sampai jatahnya dibuka lagi.
+function Catalog.DailyEarned(profile: State.Profile): (number, number, number)
 	local now = workspace:GetServerTimeNow()
-	local earned = if now // 86400 > profile.DailyCoinDay then 0 else profile.DailyCoinsEarned
-	return earned, 86400 - now % 86400
+	local resetIn = 86400 - now % 86400
+	if now // 86400 > profile.DailyCoinDay then
+		return 0, 0, resetIn
+	end
+	return profile.DailyCoinsEarned, profile.DailyShardsEarned, resetIn
 end
 
 -- Bobot per tier menjadi "Common 70% · Rare 30%", urut dari tier terendah.

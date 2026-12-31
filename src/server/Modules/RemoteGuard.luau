@@ -10,12 +10,11 @@ local Remotes = require(ReplicatedStorage.RemotesBootstrap)
 type Handler = (player: Player, ...any) -> Remotes.Result
 
 export type Options = {
-	Cooldown: number?, -- jeda minimal antar panggilan (detik); nil jika handler memakai Allow sendiri
+	Cooldown: number?, -- jeda minimal antar panggilan (detik), diperiksa sebelum Args; nil = tanpa batas
 	Args: { (value: any) -> boolean }, -- satu validator per argumen, jumlahnya harus pas
 }
 
 local lastCallTables: { { [Player]: number } } = {}
-local lastCallsByAction: { [string]: { [Player]: number } } = {}
 
 Players.PlayerRemoving:Connect(function(player)
 	for _, lastCalls in lastCallTables do
@@ -46,17 +45,6 @@ local function tryCall(lastCalls: { [Player]: number }, player: Player, cooldown
 end
 
 local RemoteGuard = {}
-
--- false jika pemain memanggil action yang sama lebih cepat dari cooldown (detik).
-function RemoteGuard.Allow(player: Player, action: string, cooldown: number): boolean
-	local lastCalls = lastCallsByAction[action]
-	if not lastCalls then
-		lastCalls = {}
-		lastCallsByAction[action] = lastCalls
-		table.insert(lastCallTables, lastCalls)
-	end
-	return tryCall(lastCalls, player, cooldown)
-end
 
 -- Error yang mungkin dibalas: "RateLimited", "BadRequest", "InternalError".
 function RemoteGuard.Wrap(options: Options, handler: Handler): Handler

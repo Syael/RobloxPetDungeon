@@ -25,12 +25,16 @@ type Trade = {
 	Offers: { [Player]: { string } }, -- PetId
 	Confirmed: { [Player]: boolean },
 	Version: number,
+	ConfirmableAt: number, -- os.clock() paling awal ConfirmTrade diterima
 	Executing: boolean, -- kedua pemain sudah konfirmasi dan pet sedang ditukar; trade tidak bisa diubah atau dibatalkan
 }
 
 local requests: { [Player]: Request } = {} -- kunci: pengirim, satu ajakan per pemain
 local trades: { [Player]: Trade } = {} -- trade yang sama tercatat untuk kedua pemain
 local lastVersion = 0 -- tidak pernah berulang, juga antar trade
+-- Kuncinya UserId, supaya masuk ulang tidak melewati jeda. Dihapus sendiri setelah jedanya habis.
+local tradeCooldowns: { [number]: boolean } = {}
+local requestCooldowns: { [string]: boolean } = {} -- "<UserId pengirim>:<UserId tujuan>"
 
 local function fail(reason: string): Remotes.Result
 	return { Ok = false, Error = reason }
@@ -72,11 +76,12 @@ local function getRequest(sender: Player): Request?
 	return request
 end
 
--- Membatalkan semua konfirmasi. Dipanggil setiap kali isi tawaran berubah.
+-- Membatalkan semua konfirmasi dan mengunci Confirm sebentar. Dipanggil setiap kali isi tawaran berubah.
 local function renewVersion(trade: Trade)
 	lastVersion += 1
 	trade.Version = lastVersion
 	trade.Confirmed = {}
+	trade.ConfirmableAt = os.clock() + Constants.TradeConfirmLockSec
 end
 
 local function getOfferedPets(trade: Trade, player: Player): { ProfileStore.Pet }
@@ -102,6 +107,7 @@ local function sendTradeState(trade: Trade)
 			Status = "Active",
 			PartnerUserId = partner.UserId,
 			Version = trade.Version,
+			ConfirmLockSec = math.max(0, trade.ConfirmableAt - os.clock()),
 			YourOffer = if isA then petsA else petsB,
 			PartnerOffer = if isA then petsB else petsA,
 			YouConfirmed = trade.Confirmed[player] == true,
@@ -135,7 +141,25 @@ local function getBlockReason(player: Player): string?
 	if not profile then
 		return "ProfileNotLoaded"
 	end
+	if player.AccountAge < Constants.TradeMinAccountAge then
+		return "TradeAccountTooNew"
+	elseif profile.HighestFloor < Constants.TradeMinFloor then
+		return "TradeFloorLocked"
+	elseif tradeCooldowns[player.UserId] then
+		return "TradeCooldown"
+	end
 	return if profile.InDungeon then "InDungeon" else nil
+end
+
+-- Kedua pemain baru bisa trade lagi setelah TradeCooldownSec.
+local function startTradeCooldown(trade: Trade)
+	for _, player in { trade.PlayerA, trade.PlayerB } do
+		local userId = player.UserId
+		tradeCooldowns[userId] = true
+		task.delay(Constants.TradeCooldownSec, function()
+			tradeCooldowns[userId] = nil
+		end)
+	end
 end
 
 local function getPairBlockReason(player: Player, partner: Player): string?
@@ -147,9 +171,6 @@ local function getPairBlockReason(player: Player, partner: Player): string?
 end
 
 local function requestTrade(player: Player, targetUserId: number): Remotes.Result
-	if not RemoteGuard.Allow(player, "RequestTrade", 1) then
-		return fail("RateLimited")
-	end
 	local target = Players:GetPlayerByUserId(targetUserId)
 	if not target or target == player then
 		return fail("InvalidTarget")
@@ -167,6 +188,14 @@ local function requestTrade(player: Player, targetUserId: number): Remotes.Resul
 	if reason then
 		return fail(reason)
 	end
+	local pairKey = `{player.UserId}:{target.UserId}`
+	if requestCooldowns[pairKey] then
+		return fail("RequestCooldown")
+	end
+	requestCooldowns[pairKey] = true
+	task.delay(Constants.TradeRequestCooldownSec, function()
+		requestCooldowns[pairKey] = nil
+	end)
 	requests[player] = { Target = target, ExpiresAt = os.clock() + Constants.TradeRequestTimeoutSec }
 	Remotes.Events.TradeStateChanged:FireClient(target, {
 		Status = "Requested",
@@ -177,9 +206,6 @@ local function requestTrade(player: Player, targetUserId: number): Remotes.Resul
 end
 
 local function respondTrade(player: Player, senderUserId: number, accepted: boolean): Remotes.Result
-	if not RemoteGuard.Allow(player, "RespondTrade", 0.5) then
-		return fail("RateLimited")
-	end
 	local sender = Players:GetPlayerByUserId(senderUserId)
 	local request = if sender then getRequest(sender) else nil
 	if not sender or not request or request.Target ~= player then
@@ -209,6 +235,7 @@ local function respondTrade(player: Player, senderUserId: number, accepted: bool
 		Offers = { [sender] = {}, [player] = {} },
 		Confirmed = {},
 		Version = 0,
+		ConfirmableAt = 0,
 		Executing = false,
 	}
 	renewVersion(trade)
@@ -220,9 +247,6 @@ end
 
 -- petIds menggantikan seluruh tawaran sebelumnya.
 local function setTradeOffer(player: Player, petIds: { string }): Remotes.Result
-	if not RemoteGuard.Allow(player, "SetTradeOffer", 0.3) then
-		return fail("RateLimited")
-	end
 	local trade = trades[player]
 	if not trade then
 		return fail("NotInTrade")
@@ -238,6 +262,7 @@ local function setTradeOffer(player: Player, petIds: { string }): Remotes.Result
 		return fail("InDungeon")
 	end
 	local seen: { [string]: boolean } = {}
+	local pets: { ProfileStore.Pet } = {}
 	for _, petId in petIds do
 		local pet = profile.Pets[petId]
 		if seen[petId] then
@@ -250,6 +275,11 @@ local function setTradeOffer(player: Player, petIds: { string }): Remotes.Result
 			return fail("PetUntradable")
 		end
 		seen[petId] = true
+		table.insert(pets, pet)
+	end
+	-- Tempat di inventory diperiksa saat konfirmasi, karena tergantung tawaran kedua pemain.
+	if ProfileStore.GetReceiveError(getPartner(trade, player), pets, #pets) == "MythicTradeLimit" then
+		return fail("PartnerMythicTradeLimit")
 	end
 	trade.Offers[player] = table.clone(petIds)
 	renewVersion(trade)
@@ -269,9 +299,6 @@ local function pruneOffers(trade: Trade)
 end
 
 local function confirmTrade(player: Player, version: number): Remotes.Result
-	if not RemoteGuard.Allow(player, "ConfirmTrade", 0.5) then
-		return fail("RateLimited")
-	end
 	local trade = trades[player]
 	if not trade then
 		return fail("NotInTrade")
@@ -282,10 +309,22 @@ local function confirmTrade(player: Player, version: number): Remotes.Result
 	if version ~= trade.Version then
 		return fail("OfferChanged")
 	end
+	if os.clock() < trade.ConfirmableAt then
+		return fail("ConfirmLocked")
+	end
 	local partner = getPartner(trade, player)
 	local reason = getPairBlockReason(player, partner)
 	if reason then
 		return fail(reason)
+	end
+	local yourPets, partnerPets = getOfferedPets(trade, player), getOfferedPets(trade, partner)
+	local receiveError = ProfileStore.GetReceiveError(player, partnerPets, #yourPets)
+	if receiveError then
+		return fail(receiveError)
+	end
+	local partnerError = ProfileStore.GetReceiveError(partner, yourPets, #partnerPets)
+	if partnerError then
+		return fail(`Partner{partnerError}`)
 	end
 	local offerA, offerB = trade.Offers[trade.PlayerA], trade.Offers[trade.PlayerB]
 	if #offerA + #offerB == 0 then
@@ -301,6 +340,9 @@ local function confirmTrade(player: Player, version: number): Remotes.Result
 	trade.Executing = true
 	local ok, result = pcall(ProfileStore.TradePets, trade.PlayerA, offerA, trade.PlayerB, offerB)
 	trade.Executing = false
+	if not ok or result ~= "Invalid" then
+		startTradeCooldown(trade) -- hanya "Invalid" yang tidak menulis DataStore
+	end
 	if not ok then
 		endTrade(trade, "Pending")
 		error(result, 0)
@@ -324,9 +366,6 @@ end
 
 -- Membatalkan trade yang berjalan, atau ajakan yang belum dijawab.
 local function cancelTrade(player: Player): Remotes.Result
-	if not RemoteGuard.Allow(player, "CancelTrade", 0.5) then
-		return fail("RateLimited")
-	end
 	local trade = trades[player]
 	if trade then
 		if trade.Executing then
@@ -358,10 +397,10 @@ local function onPlayerRemoving(player: Player)
 	end
 end
 
-Remotes.Functions.RequestTrade.OnServerInvoke = RemoteGuard.Wrap({ Args = { isInteger } }, requestTrade)
-Remotes.Functions.RespondTrade.OnServerInvoke = RemoteGuard.Wrap({ Args = { isInteger, isBoolean } }, respondTrade)
-Remotes.Functions.SetTradeOffer.OnServerInvoke = RemoteGuard.Wrap({ Args = { isPetIdList } }, setTradeOffer)
-Remotes.Functions.ConfirmTrade.OnServerInvoke = RemoteGuard.Wrap({ Args = { isInteger } }, confirmTrade)
-Remotes.Functions.CancelTrade.OnServerInvoke = RemoteGuard.Wrap({ Args = {} }, cancelTrade)
+Remotes.Functions.RequestTrade.OnServerInvoke = RemoteGuard.Wrap({ Cooldown = 1, Args = { isInteger } }, requestTrade)
+Remotes.Functions.RespondTrade.OnServerInvoke = RemoteGuard.Wrap({ Cooldown = 0.5, Args = { isInteger, isBoolean } }, respondTrade)
+Remotes.Functions.SetTradeOffer.OnServerInvoke = RemoteGuard.Wrap({ Cooldown = 0.3, Args = { isPetIdList } }, setTradeOffer)
+Remotes.Functions.ConfirmTrade.OnServerInvoke = RemoteGuard.Wrap({ Cooldown = 0.5, Args = { isInteger } }, confirmTrade)
+Remotes.Functions.CancelTrade.OnServerInvoke = RemoteGuard.Wrap({ Cooldown = 0.5, Args = {} }, cancelTrade)
 
 Players.PlayerRemoving:Connect(onPlayerRemoving)
