@@ -49,6 +49,7 @@ local Remotes = {
 		ProfileUpdated = getEvent("ProfileUpdated"),
 		DungeonStateChanged = getEvent("DungeonStateChanged"),
 		TradeStateChanged = getEvent("TradeStateChanged"),
+		PurchaseNotice = getEvent("PurchaseNotice"),
 	},
 	-- Client -> server, selalu membalas Result
 	Functions = {

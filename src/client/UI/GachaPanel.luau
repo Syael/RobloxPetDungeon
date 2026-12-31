@@ -1,11 +1,12 @@
 --!strict
--- GachaPanel: undi pet, tampilkan hasil terakhir, pity, dan peluang dasar per tier.
+-- GachaPanel: undi pet, tampilkan hasil terakhir, pity, dan peluang terkini per tier.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Constants = require(ReplicatedStorage:WaitForChild("Constants"))
+local GachaOdds = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("GachaOdds"))
 local Remotes = require(ReplicatedStorage:WaitForChild("RemotesBootstrap"))
 local Api = require(script.Parent.Api)
 local Catalog = require(script.Parent.Catalog)
@@ -39,12 +40,15 @@ function GachaPanel.Create(parent: Instance): Window.Window
 	local pityBar = Kit.Bar(Theme.Gold, { Position = UDim2.fromOffset(0, 24), Size = UDim2.new(1, 0, 0, 12) })
 
 	local odds: { Instance } = { Kit.List(4) }
-	local totalWeight = 0
-	for _, tier in Constants.PetTiers do
-		totalWeight += tier.GachaWeight
-	end
-	for _, tier in Constants.PetTiers do
+	local oddsLabels: { [number]: TextLabel } = {} -- kunci: indeks di PetTiers
+	for index, tier in Constants.PetTiers do
 		if tier.GachaWeight > 0 then
+			local label = Kit.Label({
+				FontFace = Theme.Bold,
+				Position = UDim2.fromOffset(122, 0),
+				Size = UDim2.new(1, -122, 0, 22),
+			})
+			oddsLabels[index] = label
 			table.insert(
 				odds,
 				Kit.Create("Frame", {
@@ -53,12 +57,7 @@ function GachaPanel.Create(parent: Instance): Window.Window
 					Size = UDim2.new(1, 0, 0, 24),
 				}, {
 					Kit.TierChip(tier.Id, { Size = UDim2.fromOffset(110, 22) }),
-					Kit.Label({
-						FontFace = Theme.Bold,
-						Position = UDim2.fromOffset(122, 0),
-						Size = UDim2.new(1, -122, 0, 22),
-						Text = string.format("%.4g%%", tier.GachaWeight / totalWeight * 100),
-					}),
+					label,
 				})
 			)
 		end
@@ -153,6 +152,13 @@ function GachaPanel.Create(parent: Instance): Window.Window
 			then `Next roll is {pityTier} or better!`
 			else `{pityTier} or better guaranteed within {left} rolls`
 		pityBar.Set(profile.GachaPity / (Constants.GachaPityLimit - 1))
+		local weights, total = GachaOdds.GetWeights(profile.GachaPity, GachaOdds.GetLuck(localPlayer))
+		local baseWeights, baseTotal = GachaOdds.GetWeights(0, 1)
+		for index, label in oddsLabels do
+			local now = string.format("%.4g%%", weights[index] / total * 100)
+			local base = string.format("%.4g%%", baseWeights[index] / baseTotal * 100)
+			label.Text = if now == base then now else `{now} (base {base})`
+		end
 		local isRestricted = localPlayer:GetAttribute(GACHA_RESTRICTED) == true
 		roll.SetText(if isRestricted then "Not available in your region" else ROLL_TEXT)
 		roll.SetEnabled(not isRestricted and profile.Coins >= Constants.GachaCost)
@@ -173,7 +179,7 @@ function GachaPanel.Create(parent: Instance): Window.Window
 			AutomaticSize = Enum.AutomaticSize.Y,
 			LayoutOrder = 3,
 			Size = UDim2.new(1, -10, 0, 0),
-			Text = `Base odds. {Catalog.TierName(Constants.GachaPityTierId)} and better become more likely after {Constants.GachaSoftPityStart} misses in a row.\nMutations: {Catalog.WeightedOdds(Constants.MutationWeights, "None")}\nSizes: {Catalog.WeightedOdds(
+			Text = `Odds for your next roll. {Catalog.TierName(Constants.GachaPityTierId)} and better become more likely after {Constants.GachaSoftPityStart} misses in a row.\nMutations: {Catalog.WeightedOdds(Constants.MutationWeights, "None")}\nSizes: {Catalog.WeightedOdds(
 				Constants.SizeWeights,
 				""
 			)}`,
@@ -192,6 +198,7 @@ function GachaPanel.Create(parent: Instance): Window.Window
 	showResult(nil, false)
 	State.OnChanged(refresh)
 	localPlayer:GetAttributeChangedSignal(GACHA_RESTRICTED):Connect(refresh)
+	localPlayer:GetAttributeChangedSignal("Luck"):Connect(refresh)
 	return window
 end
 

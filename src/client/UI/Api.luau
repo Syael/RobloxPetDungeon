@@ -21,7 +21,7 @@ local MESSAGES: { [string]: string } = {
 	RitualActive = "You can only grow one ritual at a time.",
 	SeedLocked = "This seed is only for new players or when you have no pets.",
 	TierNotSellable = "That tier can't be sold.",
-	PetNotSellable = "Pets from Starter Sprout can't be sold.",
+	PetNotSellable = "This pet can't be sold.",
 	WeeklyEssenceLimit = "You reached this week's Essence limit. Convert this pet after the reset.",
 	InventoryFull = "Your pet inventory is full. Sell, convert or fuse some pets first.",
 	PetInTeam = "Remove this pet from your team first.",
@@ -51,7 +51,7 @@ local MESSAGES: { [string]: string } = {
 	TradeExecuting = "The trade is being completed.",
 	EmptyOffer = "Add at least one pet to the trade.",
 	TierNotTradable = "That tier can't be traded.",
-	PetUntradable = "Pets from Starter Sprout can't be traded.",
+	PetUntradable = "This pet can't be traded.",
 	-- Dungeon
 	NotInDungeon = "You're not in a dungeon.",
 	InvalidRun = "This run has ended. Leave and enter again.",

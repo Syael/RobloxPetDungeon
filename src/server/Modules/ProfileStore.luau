@@ -20,7 +20,8 @@ local STORE_NAME = "PlayerSave_v1" -- profil pemain dan hasil trade
 -- Versi 4: WeeklyCoinPacksBought dan WeeklyShardPacksBought, menggantikan CoinPurchaseWeek dan CoinsPurchased.
 -- Versi 5: DailyShardsEarned, WeeklyMythicsReceived, dan HighestFloor.
 -- Versi 6: ShowTitle dan AutoReplant.
-local SCHEMA_VERSION = 6
+-- Versi 7: HeldPurchases.
+local SCHEMA_VERSION = 7
 local LOCK_RENEW_INTERVAL = 110 -- detik; sedikit di bawah dua kali jeda autosave, jadi lock diperpanjang tiap 2 menit
 local LOCK_WAIT = 60 -- detik menunggu server lain melepas profil
 local LOCK_RETRY = 3
@@ -74,6 +75,13 @@ export type PendingTrade = {
 	Receive: { Pet }, -- masuk ke Pets jika trade berhasil
 }
 
+-- Paket yang sudah dibayar tetapi belum boleh diterima. PurchaseId-nya sudah ada di PurchaseIds.
+export type HeldPurchase = {
+	PurchaseId: string,
+	Coins: number?,
+	Shards: number?,
+}
+
 export type Profile = {
 	SchemaVersion: number,
 	Coins: number,
@@ -98,6 +106,7 @@ export type Profile = {
 	CurrentFloor: number, -- lantai dungeon yang sedang dijalani; 0 = di luar dungeon
 	HighestFloor: number, -- lantai tertinggi yang pernah dicapai; syarat membuka trade
 	PurchaseIds: { string }, -- Developer Product yang hadiahnya sudah diberikan, terlama di depan
+	HeldPurchases: { HeldPurchase }, -- terlama di depan; diserahkan lewat ReleaseHeldPurchases
 	WeeklyCoinPacksBought: number, -- paket Coins dari Robux pada siklus mingguan ini
 	WeeklyShardPacksBought: number, -- paket Shards dari Robux pada siklus mingguan ini
 	ShowTitle: boolean, -- title tampil di atas kepala
@@ -128,8 +137,10 @@ export type PurchaseGrant =
 	"ProfileNotLoaded" -- satu-satunya hasil tanpa hadiah
 	| "Granted"
 	| "AlreadyGranted"
-	| "GrantedOverPackLimit" -- paket diberikan walaupun melewati batas mingguan
-	| "PlotsConverted" -- plot sudah maksimal, diganti Shards
+	| "Held" -- disimpan di HeldPurchases
+	| "Substituted" -- diganti pet tetap dari Constants.PurchaseSubstitutes
+
+export type ReleasedPurchase = { Status: PurchaseGrant, Coins: number?, Shards: number?, Pet: Pet? }
 
 export type TradeResult =
 	"Invalid" -- tidak ada yang berubah
@@ -180,6 +191,10 @@ local function copyProfile(profile: Profile): Profile
 	for index, plot in profile.Plots do
 		plots[index] = table.clone(plot)
 	end
+	local heldPurchases: { HeldPurchase } = {}
+	for index, held in profile.HeldPurchases do
+		heldPurchases[index] = table.clone(held)
+	end
 	local plotRituals: { [string]: PlotRitual } = {}
 	for slot, ritual in profile.PlotRituals do
 		plotRituals[slot] = copyPlotRitual(ritual)
@@ -208,6 +223,7 @@ local function copyProfile(profile: Profile): Profile
 		CurrentFloor = profile.CurrentFloor,
 		HighestFloor = profile.HighestFloor,
 		PurchaseIds = table.clone(profile.PurchaseIds),
+		HeldPurchases = heldPurchases,
 		WeeklyCoinPacksBought = profile.WeeklyCoinPacksBought,
 		WeeklyShardPacksBought = profile.WeeklyShardPacksBought,
 		ShowTitle = profile.ShowTitle,
@@ -375,6 +391,7 @@ local function createProfile(saved: any): Profile
 		CurrentFloor = 0,
 		HighestFloor = if type(source.HighestFloor) == "number" then source.HighestFloor else 0,
 		PurchaseIds = if type(source.PurchaseIds) == "table" then source.PurchaseIds else {},
+		HeldPurchases = if type(source.HeldPurchases) == "table" then source.HeldPurchases else {},
 		WeeklyCoinPacksBought = if type(source.WeeklyCoinPacksBought) == "number" then source.WeeklyCoinPacksBought else 0,
 		WeeklyShardPacksBought = if type(source.WeeklyShardPacksBought) == "number"
 			then source.WeeklyShardPacksBought
@@ -434,6 +451,12 @@ local function countMythics(pets: { Pet }): number
 	return count
 end
 
+-- true jika satu paket lagi melewati batas mingguan. coinPacks dan shardPacks adalah jumlah pada siklus ini.
+local function isPackLimitReached(reward: Constants.TopupReward, coinPacks: number, shardPacks: number): boolean
+	return (reward.Coins ~= nil and coinPacks >= Constants.WeeklyCoinPackCap)
+		or (reward.Shards ~= nil and shardPacks >= Constants.WeeklyShardPackCap)
+end
+
 -- Aturan untuk membuka jendela beli. Pembelian yang sudah dibayar tidak ditolak dengan aturan ini.
 local function getPurchaseError(profile: Profile, reward: Constants.TopupReward): PurchaseError?
 	if reward.PlotTier then
@@ -444,16 +467,18 @@ local function getPurchaseError(profile: Profile, reward: Constants.TopupReward)
 			return "PlotTierLocked"
 		end
 	end
-	if os.time() >= profile.WeeklyResetAt then
-		return nil -- siklus baru, hitungannya direset saat hadiah diberikan
+	-- Di siklus baru hitungannya mulai dari 0; direset saat hadiah diberikan. Titipan ikut memakai jatah.
+	local isNewWeek = os.time() >= profile.WeeklyResetAt
+	local coinPacks = if isNewWeek then 0 else profile.WeeklyCoinPacksBought
+	local shardPacks = if isNewWeek then 0 else profile.WeeklyShardPacksBought
+	for _, held in profile.HeldPurchases do
+		if held.Coins then
+			coinPacks += 1
+		else
+			shardPacks += 1
+		end
 	end
-	if
-		(reward.Coins and profile.WeeklyCoinPacksBought >= Constants.WeeklyCoinPackCap)
-		or (reward.Shards and profile.WeeklyShardPacksBought >= Constants.WeeklyShardPackCap)
-	then
-		return "WeeklyPackLimit"
-	end
-	return nil
+	return if isPackLimitReached(reward, coinPacks, shardPacks) then "WeeklyPackLimit" else nil
 end
 
 local function writeAndUnlock(player: Player, token: string, data: any)
@@ -480,6 +505,53 @@ end
 
 local function recordCodexKey(profile: Profile, pet: Pet)
 	profile.CodexKeys[PetCatalog.BuildCodexKey(pet.SpeciesId, pet.MutationId or "None", pet.SizeId or "Normal")] = true
+end
+
+-- Tidak memberi tahu perubahan. Mengembalikan pet yang tersimpan dan apakah spesiesnya baru di Codex.
+local function insertPet(
+	profile: Profile,
+	speciesId: string,
+	mutationId: string?,
+	sizeId: string?,
+	isUntradable: boolean?
+): (Pet, boolean)
+	local pet: Pet = {
+		Id = HttpService:GenerateGUID(false),
+		SpeciesId = speciesId,
+		TierId = assert(tierBySpecies[speciesId], `Spesies pet tidak dikenal: {speciesId}`),
+		MutationId = mutationId,
+		SizeId = sizeId,
+		Untradable = if isUntradable then true else nil,
+	}
+	profile.Pets[pet.Id] = pet
+	local obtained = profile.Codex[speciesId] or 0
+	profile.Codex[speciesId] = obtained + 1
+	recordCodexKey(profile, pet)
+	return pet, obtained == 0
+end
+
+-- Menyerahkan satu paket Coins atau Shards. currencyError dari PolicyGuard.GetCurrencyError; nil = boleh diterima.
+-- Tidak yield dan tidak memberi tahu perubahan. Pemanggil sudah memanggil resetWeeklyIfDue.
+local function deliverPack(profile: Profile, reward: Constants.TopupReward, currencyError: string?): (PurchaseGrant, Pet?)
+	if currencyError == "PurchaseRestricted" then
+		local substitute = if reward.Coins then Constants.PurchaseSubstitutes.Coins else Constants.PurchaseSubstitutes.Shards
+		local pet = insertPet(profile, substitute.SpeciesId, substitute.MutationId, nil, true)
+		return "Substituted", table.clone(pet)
+	end
+	if
+		currencyError ~= nil
+		or isPackLimitReached(reward, profile.WeeklyCoinPacksBought, profile.WeeklyShardPacksBought)
+	then
+		return "Held", nil
+	end
+	if reward.Coins then
+		profile.Coins += reward.Coins
+		profile.WeeklyCoinPacksBought += 1
+	elseif reward.Shards then
+		profile.Shards += reward.Shards
+		profile.WeeklyShardPacksBought += 1
+	end
+	return "Granted", nil
 end
 
 -- Tidak yield. Tidak berbuat apa-apa jika profil sudah dilepas: catatannya tersimpan dan diselesaikan saat dimuat lagi.
@@ -839,25 +911,13 @@ function ProfileStore.AddPet(
 	sizeId: string?,
 	isUntradable: boolean?
 ): (Pet?, boolean)
-	local tierId = assert(tierBySpecies[speciesId], `Spesies pet tidak dikenal: {speciesId}`)
 	local profile = profiles[player]
 	if not profile then
 		return nil, false
 	end
-	local pet: Pet = {
-		Id = HttpService:GenerateGUID(false),
-		SpeciesId = speciesId,
-		TierId = tierId,
-		MutationId = mutationId,
-		SizeId = sizeId,
-		Untradable = if isUntradable then true else nil,
-	}
-	profile.Pets[pet.Id] = pet
-	local obtained = profile.Codex[speciesId] or 0
-	profile.Codex[speciesId] = obtained + 1
-	recordCodexKey(profile, pet)
+	local pet, isNew = insertPet(profile, speciesId, mutationId, sizeId, isUntradable)
 	notifyChanged(player, profile)
-	return table.clone(pet), obtained == 0
+	return table.clone(pet), isNew
 end
 
 -- Menghapus semua pet sekaligus, atau tidak sama sekali.
@@ -1097,15 +1157,21 @@ end
 
 -- Memberi hadiah Developer Product dan mencatat PurchaseId dalam satu transaksi tanpa yield, jadi
 -- keduanya selalu tersimpan bersama. PurchaseId yang sudah tercatat tidak memberi hadiah lagi.
--- Robux pemain sudah terpakai, jadi urutan tier dan kuota mingguan tidak menolak hadiah di sini.
--- Pemanggil tetap harus menyimpan profil.
-function ProfileStore.GrantPurchase(player: Player, purchaseId: string, reward: Constants.TopupReward): PurchaseGrant
+-- Robux pemain sudah terpakai, jadi pembelian tidak pernah ditolak di sini: Coins dan Shards yang melewati batas
+-- mingguan atau belum lolos kebijakan menjadi titipan, dan pemain yang dibatasi mendapat pet pengganti.
+-- currencyError dari PolicyGuard.GetCurrencyError. Pemanggil tetap harus menyimpan profil.
+function ProfileStore.GrantPurchase(
+	player: Player,
+	purchaseId: string,
+	reward: Constants.TopupReward,
+	currencyError: string?
+): (PurchaseGrant, Pet?)
 	local profile = profiles[player]
 	if not profile then
-		return "ProfileNotLoaded"
+		return "ProfileNotLoaded", nil
 	end
 	if table.find(profile.PurchaseIds, purchaseId) then
-		return "AlreadyGranted"
+		return "AlreadyGranted", nil
 	end
 	table.insert(profile.PurchaseIds, purchaseId)
 	if #profile.PurchaseIds > MAX_PURCHASE_IDS then
@@ -1113,11 +1179,11 @@ function ProfileStore.GrantPurchase(player: Player, purchaseId: string, reward: 
 	end
 
 	resetWeeklyIfDue(profile)
-	local result: PurchaseGrant = "Granted"
+	local pack: Constants.TopupReward = reward
 	if reward.PlotTier then
 		if profile.UnlockedPlots >= Constants.MaxUnlockedPlots then
-			profile.Shards += Constants.MaxedPlotShards[reward.PlotTier]
-			result = "PlotsConverted"
+			-- Plot sudah maksimal: diganti Shards dengan aturan yang sama seperti paket Shards.
+			pack = { Shards = Constants.MaxedPlotShards[reward.PlotTier] } :: Constants.TopupReward
 		else
 			local addedPlots = Constants.PlotExpansions[reward.PlotTier].AddedPlots
 			local totalPlots = math.min(profile.UnlockedPlots + addedPlots, Constants.MaxUnlockedPlots)
@@ -1127,22 +1193,40 @@ function ProfileStore.GrantPurchase(player: Player, purchaseId: string, reward: 
 			profile.UnlockedPlots = totalPlots
 		end
 	end
-	if reward.Coins then
-		profile.Coins += reward.Coins
-		profile.WeeklyCoinPacksBought += 1
-		if profile.WeeklyCoinPacksBought > Constants.WeeklyCoinPackCap then
-			result = "GrantedOverPackLimit"
-		end
-	end
-	if reward.Shards then
-		profile.Shards += reward.Shards
-		profile.WeeklyShardPacksBought += 1
-		if profile.WeeklyShardPacksBought > Constants.WeeklyShardPackCap then
-			result = "GrantedOverPackLimit"
+	local result: PurchaseGrant, pet: Pet? = "Granted", nil
+	if pack.Coins or pack.Shards then
+		result, pet = deliverPack(profile, pack, currencyError)
+		if result == "Held" then
+			table.insert(profile.HeldPurchases, { PurchaseId = purchaseId, Coins = pack.Coins, Shards = pack.Shards })
 		end
 	end
 	notifyChanged(player, profile)
-	return result
+	return result, pet
+end
+
+-- Menyerahkan titipan yang sekarang sudah boleh diterima, terlama lebih dulu. Titipan dihapus dalam transaksi yang sama
+-- dengan hadiahnya, tanpa yield, jadi tidak bisa diterima dua kali. Hasilnya hanya berisi yang diserahkan.
+function ProfileStore.ReleaseHeldPurchases(player: Player, currencyError: string?): { ReleasedPurchase }
+	local released: { ReleasedPurchase } = {}
+	local profile = profiles[player]
+	if not profile or #profile.HeldPurchases == 0 then
+		return released
+	end
+	local hasNewWeek = resetWeeklyIfDue(profile)
+	local remaining: { HeldPurchase } = {}
+	for _, held in profile.HeldPurchases do
+		local status, pet = deliverPack(profile, { Coins = held.Coins, Shards = held.Shards }, currencyError)
+		if status == "Held" then
+			table.insert(remaining, held)
+		else
+			table.insert(released, { Status = status, Coins = held.Coins, Shards = held.Shards, Pet = pet })
+		end
+	end
+	profile.HeldPurchases = remaining
+	if hasNewWeek or #released > 0 then
+		notifyChanged(player, profile)
+	end
+	return released
 end
 
 return table.freeze(ProfileStore)

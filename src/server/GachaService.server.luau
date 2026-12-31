@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Constants = require(ReplicatedStorage.Constants)
+local GachaOdds = require(ReplicatedStorage.Modules.GachaOdds)
 local GachaTable = require(ServerScriptService.Modules.GachaTable)
 local PolicyGuard = require(ServerScriptService.Modules.PolicyGuard)
 local ProfileStore = require(ServerScriptService.Modules.ProfileStore)
@@ -13,11 +14,6 @@ local RemoteGuard = require(ServerScriptService.Modules.RemoteGuard)
 local Remotes = require(ReplicatedStorage.RemotesBootstrap)
 
 local random = Random.new()
-
-local function getLuck(player: Player): number
-	local luck = player:GetAttribute("Luck")
-	return if type(luck) == "number" and luck == luck then luck else 1
-end
 
 local function rollGacha(player: Player): Remotes.Result
 	if PolicyGuard.IsGachaRestricted(player) then
@@ -38,7 +34,7 @@ local function rollGacha(player: Player): Remotes.Result
 	if not ProfileStore.SpendCoins(player, Constants.GachaCost) then
 		return { Ok = false, Error = "InsufficientCoins" }
 	end
-	local tierId = GachaTable.PickTier(random:NextNumber(), profile.GachaPity, getLuck(player))
+	local tierId = GachaTable.PickTier(random:NextNumber(), profile.GachaPity, GachaOdds.GetLuck(player))
 	local speciesId = GachaTable.PickSpecies(random:NextNumber(), tierId)
 	local pity = GachaTable.NextPity(profile.GachaPity, tierId)
 	ProfileStore.SetGachaPity(player, pity)

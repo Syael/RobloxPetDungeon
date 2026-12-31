@@ -2,7 +2,8 @@
 -- TopupService: membuka jendela beli Robux dari server dan memproses pembeliannya.
 -- ProcessReceipt hanya boleh dipasang di satu skrip, yaitu di sini.
 -- Urutan tier, kuota mingguan, dan PolicyService dijaga di PromptPurchase. Pembelian yang sudah dibayar lewat jalan lain
--- (client curang, tab Store) tetap diberi hadiah, karena Roblox tidak mengembalikan Robux-nya.
+-- (client curang, tab Store) tetap diselesaikan, karena Roblox tidak mengembalikan Robux-nya: paket yang melewati batas
+-- menjadi titipan untuk minggu berikutnya, dan pemain yang dibatasi PolicyService mendapat pet tetap tanpa undian.
 
 local AnalyticsService = game:GetService("AnalyticsService")
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -18,6 +19,7 @@ local RemoteGuard = require(ServerScriptService.Modules.RemoteGuard)
 local Remotes = require(ReplicatedStorage.RemotesBootstrap)
 
 local PROFILE_TIMEOUT = 30
+local RELEASE_INTERVAL = 30 -- detik antar pemeriksaan titipan
 local PROMPT_LOCK_TIMEOUT = 120 -- detik; pengaman jika event penutupan jendela atau receipt tidak datang
 
 type ReceiptInfo = {
@@ -104,8 +106,8 @@ end
 
 -- Kejadian yang dicatat ke telemetri. Kunci: hasil GrantPurchase.
 local TELEMETRY_EVENTS: { [string]: string } = {
-	GrantedOverPackLimit = "TopupPackLimitExceeded",
-	PlotsConverted = "TopupPlotConverted",
+	Held = "TopupHeld",
+	Substituted = "TopupSubstituted",
 }
 
 local function logTelemetry(player: Player, receipt: ReceiptInfo, eventName: string)
@@ -130,12 +132,14 @@ local function processReceipt(player: Player, receipt: ReceiptInfo): Enum.Produc
 	if not ProfileStore.WaitFor(player, PROFILE_TIMEOUT) then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
-	local grant = ProfileStore.GrantPurchase(player, receipt.PurchaseId, reward)
+	local grant, pet =
+		ProfileStore.GrantPurchase(player, receipt.PurchaseId, reward, PolicyGuard.GetCurrencyError(player))
 	if grant == "ProfileNotLoaded" then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	local eventName = TELEMETRY_EVENTS[grant]
 	if eventName then
+		Remotes.Events.PurchaseNotice:FireClient(player, { Status = grant, Pet = pet })
 		logTelemetry(player, receipt, eventName)
 	end
 	local status = ProfileStore.Save(player)
@@ -187,4 +191,15 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 for _, player in Players:GetPlayers() do
 	task.spawn(PassOwnership.Refresh, player)
+end
+
+-- Titipan diserahkan setelah minggu berganti atau setelah PolicyService menjawab. Profil disimpan autosave; jika server
+-- mati sebelum itu, titipannya masih utuh.
+while true do
+	task.wait(RELEASE_INTERVAL)
+	for _, player in Players:GetPlayers() do
+		for _, released in ProfileStore.ReleaseHeldPurchases(player, PolicyGuard.GetCurrencyError(player)) do
+			Remotes.Events.PurchaseNotice:FireClient(player, released)
+		end
+	end
 end

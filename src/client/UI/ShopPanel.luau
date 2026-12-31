@@ -39,15 +39,26 @@ local function createPack(
 	key: string,
 	name: string,
 	text: string,
+	currency: "Coins" | "Shards",
 	cap: number,
 	getBought: (profile: State.Profile) -> number
 ): Item
 	local function isRestricted(): boolean
 		return localPlayer:GetAttribute(PolicyAttributes.GachaRestricted) == true
 	end
+	local function getHeld(profile: State.Profile): number
+		local count = 0
+		for _, held in profile.HeldPurchases do
+			if (held :: any)[currency] then
+				count += 1
+			end
+		end
+		return count
+	end
+	-- Titipan ikut memakai jatah, sama dengan aturan di server.
 	local function getLeft(profile: State.Profile): number
 		local isNewWeek = workspace:GetServerTimeNow() >= profile.WeeklyResetAt
-		return if isNewWeek then cap else math.max(0, cap - getBought(profile))
+		return math.max(0, cap - getHeld(profile) - (if isNewWeek then 0 else getBought(profile)))
 	end
 	return {
 		Key = key,
@@ -56,9 +67,11 @@ local function createPack(
 		Name = name,
 		Text = text,
 		GetNote = function(profile: State.Profile): string
-			return if isRestricted()
-				then "Not available in your region"
-				else `Weekly Limit: {getLeft(profile)} / {cap} left`
+			if isRestricted() then
+				return "Not available in your region"
+			end
+			local held = getHeld(profile)
+			return `Weekly Limit: {getLeft(profile)} / {cap} left` .. (if held > 0 then ` · {held} saved` else "")
 		end,
 		GetBlock = function(profile: State.Profile): string?
 			if isRestricted() then
@@ -135,7 +148,7 @@ local function createItems(): { Item }
 		local text = `{Catalog.Number(shards.Reward.Shards)} Shards`
 		table.insert(
 			items,
-			createPack("ShardPack", "Shard Pack", text, Constants.WeeklyShardPackCap, function(profile)
+			createPack("ShardPack", "Shard Pack", text, "Shards", Constants.WeeklyShardPackCap, function(profile)
 				return profile.WeeklyShardPacksBought
 			end)
 		)
@@ -145,7 +158,7 @@ local function createItems(): { Item }
 		local text = `{Catalog.Number(coins.Reward.Coins)} Coins`
 		table.insert(
 			items,
-			createPack("CoinPack", "Coin Pack", text, Constants.WeeklyCoinPackCap, function(profile)
+			createPack("CoinPack", "Coin Pack", text, "Coins", Constants.WeeklyCoinPackCap, function(profile)
 				return profile.WeeklyCoinPacksBought
 			end)
 		)
@@ -241,6 +254,18 @@ function ShopPanel.Create(parent: Instance): Window.Window
 		table.insert(rows, { Item = item, Button = button, Text = text })
 	end
 
+	-- Paket yang dititipkan, diganti, atau titipan yang baru diserahkan.
+	Remotes.Events.PurchaseNotice.OnClientEvent:Connect(function(data: any)
+		if data.Status == "Held" then
+			Toast.Show("Your pack is saved. It arrives automatically once your weekly limit or region check allows.")
+		elseif data.Status == "Substituted" then
+			Toast.Show(`This pack isn't available in your region. You got {Catalog.PetName(data.Pet)} instead.`)
+		elseif data.Coins then
+			Toast.Show(`Your saved pack arrived: +{Catalog.Number(data.Coins)} Coins`)
+		elseif data.Shards then
+			Toast.Show(`Your saved pack arrived: +{Catalog.Number(data.Shards)} Shards`)
+		end
+	end)
 	MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId, _productId, isPurchased)
 		if userId == localPlayer.UserId and isPurchased then
 			Toast.Show("Thank you! Your items are on the way.")

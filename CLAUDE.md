@@ -86,6 +86,31 @@ Berlaku untuk semua aset 3D, ikon UI, dan prompt generator.
 |---|---|---|---|
 | Lumi | Daily Quests dan Login 7 Hari | Roh Tunas Bercahaya hijau zamrud, membawa lentera kecil dari kayu dan emas serta tas selempang berisi gulungan misi | Belum dibuat (model dan fiturnya) |
 
+### Daftar monster dungeon (resmi)
+
+11 monster dari 7 base mesh. Modelnya belum dibuat, dan kode dungeon belum memakai nama ini.
+
+| Lantai | Monster biasa | Boss (wave terakhir di lantai kelipatan 5) |
+|---|---|---|
+| 1–5 | Gloom Slime, Pebble Imp | King Gloom Slime (5) |
+| 6–10 | Pebble Imp, Lantern Wisp | Boulder Golem (10) |
+| 11–15 | Lantern Wisp, Crystal Bat | Lantern Warden (15) |
+| 16–20 | Crystal Bat, Dusk Slime | Crystal Golem (20) |
+| 21–25 | Dusk Slime, Rune Imp | Astral Guardian (25) |
+
+| Base mesh | Dipakai untuk | Pembeda |
+|---|---|---|
+| Slime | Gloom Slime, Dusk Slime, King Gloom Slime | Warna; King lebih besar dan bermahkota |
+| Imp | Pebble Imp, Rune Imp | Tekstur batu biasa atau batu dengan rune menyala |
+| Wisp | Lantern Wisp | - |
+| Bat | Crystal Bat | - |
+| Golem | Boulder Golem, Crystal Golem | Tekstur batu atau kristal |
+| Warden | Lantern Warden | - |
+| Guardian | Astral Guardian | - |
+
+- Varian memakai mesh dan animasi yang sama. Perbedaan ukuran dibuat di aplikasi 3D sebelum ekspor, supaya skala aset tetap (1, 1, 1).
+- Nama di atas sudah dikunci. Jangan menambah atau mengganti nama tanpa diminta.
+
 ## Checklist aset
 
 - [ ] Depan menghadap -Z
@@ -115,7 +140,7 @@ Berlaku untuk semua aset 3D, ikon UI, dan prompt generator.
 - Pemilihan tim aktif: tab Team di InventoryPanel, remote `SetParty`, dan `PartyIds` di profil. Tim kosong diisi otomatis dengan pet ber-damage tertinggi.
 - Cuaca aktif (`src/server/Modules/WeatherService.luau`): memengaruhi mutasi panen, waktu tumbuh bibit, dan damage pet tertentu.
 - Ritual Demi-God aktif di PlotService: `DemiGodRitualSeed` (Astral Crown) siap dipanen setelah 24 jam penuh dan melewati Rain, Sunburst, dan SporeNight selama pemiliknya ada di server. Waktunya tidak bisa dipercepat (cuaca, pass, Dew Drop, Chrono Dew). Hasil panen murni 35% Demi-God / 65% Ancient, tanpa pity. Progres disimpan di `Plot.RitualSteps` (gabungan bit di `SeedCatalog.RitualCheckpoints`).
-- Penyimpanan: satu DataStore `PlayerSave_v1` (`player_<UserId>` dan `trade_<id>`), `SchemaVersion` 6 (versi 3: `DailyCoinsEarned` dan `DailyCoinDay`; versi 4: `WeeklyCoinPacksBought` dan `WeeklyShardPacksBought`; versi 5: `DailyShardsEarned`, `WeeklyMythicsReceived`, dan `HighestFloor`; versi 6: `ShowTitle` dan `AutoReplant`).
+- Penyimpanan: satu DataStore `PlayerSave_v1` (`player_<UserId>` dan `trade_<id>`), `SchemaVersion` 7 (versi 3: `DailyCoinsEarned` dan `DailyCoinDay`; versi 4: `WeeklyCoinPacksBought` dan `WeeklyShardPacksBought`; versi 5: `DailyShardsEarned`, `WeeklyMythicsReceived`, dan `HighestFloor`; versi 6: `ShowTitle` dan `AutoReplant`; versi 7: `HeldPurchases`).
 - Ritual Demi-God (harga, batas 1 aktif, progres cuaca, panen, tampilan desktop dan ponsel) sudah diuji di Roblox Studio.
 - [Selesai] Persistensi Play -> Stop -> Play di `PlayerSave_v1_Studio` sudah diuji di place yang di-publish (privat): seluruh profil termasuk `RitualSteps` utuh, dan lantai dungeon kembali ke 0.
 - Dungeon (3 wave, boss lantai 5, keluar, dan kalah) serta panel Team dan Dungeon di desktop dan ponsel sudah diuji di Roblox Studio. Gacha, Fuse, Trade, dan Shop baru diuji lewat simulasi.
@@ -146,16 +171,42 @@ Berlaku untuk semua aset 3D, ikon UI, dan prompt generator.
 - [Selesai] Harga Gacha 250 Coins. Harga bibit: Meadow Sprout (`CommonSeed`) 50 Coins, Breeze Clover (`UncommonSeed`) 200 Coins, Azure Bud (`RareSeed`) 900 Coins, Spore Lotus (`MythicSeed`) 4 Essence, Sunrelic Seed (`AncientSeed`, 12 jam) 8 Essence, Astral Crown (`DemiGodRitualSeed`) 12 Essence. Id bibit tersimpan di data pemain, jadi jangan diubah.
 - [Selesai] Di ponsel mendatar, kotak stat di tab Pets dan Team pindah ke samping kartu (`layoutSkill` di InventoryPanel).
 - [Selesai] `PolicyGuard` (server) memeriksa PolicyService saat pemain masuk dan mengisi atribut Player `GachaRestricted` dan `TradeRestricted` (`Constants.PolicyAttributes`). Gacha ditolak dengan `GachaRestricted`. Trade ditutup seluruhnya bagi pemain yang dibatasi, karena asal pet (Coins gratis atau Robux) tidak dicatat. Selama PolicyService gagal menjawab, Gacha dan Trade tetap terbuka, tetapi Coins dan Shards belum bisa dibeli (`CurrencyPurchaseAllowed` kosong); pemeriksaan diulang terus.
-- [Selesai] Batas pembelian per siklus mingguan (`WeeklyResetAt`, sama dengan Essence): 4 paket Coins (`Constants.WeeklyCoinPackCap`) dan 3 paket Shards (`Constants.WeeklyShardPackCap`). TopupService menolak jendela beli jika batas tercapai (`WeeklyPackLimit`), pemain dibatasi (`PurchaseRestricted`), atau kebijakan belum terbaca (`PolicyUnknown`). Receipt yang sudah dibayar lewat jalan lain tetap diberi hadiah, karena Roblox tidak mengembalikan Robux-nya. Bibit Coins dan Fuse tetap terbuka bagi pemain yang dibatasi, dengan mata uang dari bermain. Semua `ProductId` masih 0.
+- [Selesai] Batas pembelian per siklus mingguan (`WeeklyResetAt`, sama dengan Essence): 4 paket Coins (`Constants.WeeklyCoinPackCap`) dan 3 paket Shards (`Constants.WeeklyShardPackCap`). TopupService menolak jendela beli jika batas tercapai (`WeeklyPackLimit`), pemain dibatasi (`PurchaseRestricted`), atau kebijakan belum terbaca (`PolicyUnknown`). Receipt yang sudah dibayar lewat jalan lain tetap diselesaikan (lihat titipan di bawah), karena Roblox tidak mengembalikan Robux-nya. Bibit Coins dan Fuse tetap terbuka bagi pemain yang dibatasi, dengan mata uang dari bermain. Semua `ProductId` masih 0.
 - [Selesai] Harga referensi (`Constants.ReferenceRobux`; harga asli diatur di Creator Dashboard dan dibaca Shop dari Roblox): `PlotExpansion1` 149 Robux, `PlotExpansion2` 299, `SwiftGrowPassId` 249, `RoyalKeeperPassId` 199, `CoinPack` (1.000 Coins, maksimal 4 per minggu) 49, `ShardPack` (1.500 Shards, maksimal 3 per minggu) 79. Semua ID masih 0.
 - [Selesai] Royal Keeper Pass (tanpa efek pada pertarungan, batas harian, atau waktu tumbuh): WalkSpeed +10% (`RoyalKeeperService`), Auto-Replant (`harvestCrop` di PlotService), dan Quick Menu (Hud). Tidak ada inventaris bibit, jadi Auto-Replant membayar harga bibit seperti biasa; Astral Crown tidak ditanam ulang, dan pemilik pass bisa mematikannya di panel Garden. Kepemilikan pass disimpan `PassOwnership` di server dan dikirim ke client lewat `Constants.PassAttributes`, hanya untuk tampilan.
 - [Selesai] Title di atas kepala (`TitleService`, MaxDistance 40), satu per pemain menurut prioritas: Astral Tamer (punya Demi-God), Dungeon Sovereign (pernah mencapai lantai 25), Royal Keeper, Grand Gardener (15 plot), Sprout Patron (Swift Grow Pass). Tombol tampil/sembunyi ada di tab Codex dan disimpan lewat remote `SetPreference`.
-- [Belum] **Wajib selesai sebelum `ProductId` diisi:** (1) paket yang dibayar melewati batas mingguan ditahan sebagai titipan dan cair di minggu berikutnya, dan pemain yang dibatasi PolicyService mendapat hadiah tanpa unsur acak, karena client bisa membuka jendela beli tanpa lewat server; (2) GachaPanel menampilkan peluang terkini yang sudah dipengaruhi pity, bukan hanya peluang dasar.
+- [Selesai] Paket yang telanjur dibayar tanpa lewat server: jika batas mingguan penuh atau PolicyService belum terbaca, paket menjadi titipan di `HeldPurchases` dan cair otomatis (TopupService memeriksa tiap 30 detik), dengan memakai jatah minggu baru. Pemain yang dibatasi PolicyService mendapat pet tetap (`Constants.PurchaseSubstitutes`): Golden Fern Fox untuk paket Coins, Crystal Cinder Mantis untuk paket Shards. Pet pengganti harus tetap `Untradable` dan bertier di bawah Mythic, supaya tidak bisa dijual, ditukar, atau di-fuse menjadi hasil acak. `PurchaseId` dicatat dalam transaksi yang sama, jadi hadiah tidak bisa ganda. Ekspansi plot yang dibeli saat plot sudah maksimal diganti Shards dengan aturan yang sama.
+- [Selesai] GachaPanel menampilkan peluang undian berikutnya (pity dan luck) dari `src/shared/Modules/GachaOdds.luau`, modul yang sama dengan yang dipakai server untuk mengundi. Jangan menghitung peluang di tempat lain.
+- [Selesai] Kedua syarat wajib sebelum `ProductId` diisi sudah dikerjakan dan lolos simulasi di Roblox Studio. Pembelian dengan Robux asli belum diuji, karena semua ID masih 0.
 
 ## Backlog Pasca-Rilis
 
 - Update 1.1: Pet Equip. Belum dirancang; jangan dikerjakan sebelum rilis kecuali diminta.
 - Mining sudah dikeluarkan dari scope. Jangan dirancang atau dikerjakan kecuali diminta lagi.
+
+## Roadmap Update Pasca-Rilis (Fase 5+)
+
+Baru rencana. Jangan dirancang atau dikerjakan sebelum rilis kecuali diminta.
+
+### Fase 5.1: Guild (MVP sosial)
+
+- Tag [GUILD] di atas nama pemain (bersama sistem Title), papan peringkat total lantai dan panen, dan misi mingguan bersama.
+- Penyimpanan lintas server yang aman (`DataStoreService` / `MemoryStoreService`) dan moderasi nama lewat `TextService:FilterStringAsync`.
+
+### Fase 5.2: Arena 1v1 (tag-team 3 pet, gaya Genshin/WuWa)
+
+- Pemain membawa 3 pet: 1 aktif di arena, 2 siap ditukar (quick-swap dengan cooldown sekitar 3 detik).
+- Kontrol manual ringan yang ramah ponsel (tombol Swap 1/2/3, Skill, dan Dash/Dodge), server-authoritative.
+- Hadiah fokus ke prestise (poin rank, Title Arena, kosmetik), tanpa mengganggu Essence atau Astral Crown.
+
+### Fase 5.3: Guild War / Skirmish 5v5 (1 pet per pemain)
+
+- Pertarungan 5 lawan 5 pemain secara real-time; tiap pemain mengendalikan 1 pet andalan.
+- Performa ponsel dijaga: maksimal 10 entitas aktif dengan aset low-poly chibi.
+
+### Catatan balancing PvP
+
+- Mode 1v1 dan 5v5 memakai pengali stat dan efek khusus Arena, terutama untuk skill Demi-God seperti Verdant Dragon dan Eclipse Phoenix. Balancing PvE dungeon lantai 1–25 tidak diubah.
 
 ## Template Prompt
 

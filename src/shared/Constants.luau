@@ -53,6 +53,9 @@ export type TopupReward = {
 	Shards: number?,
 }
 
+-- Pet tetap (tanpa undian) untuk pemain yang tidak boleh menerima Coins atau Shards berbayar.
+export type PurchaseSubstitute = { SpeciesId: string, MutationId: string }
+
 export type TopupProduct = {
 	ProductId: number, -- 0 = belum dibuat di Creator Dashboard, produk nonaktif
 	Reward: TopupReward,
@@ -217,6 +220,14 @@ for _, product in TOPUP_PRODUCTS do
 end
 table.freeze(TOPUP_PRODUCTS)
 
+-- Pengganti satu paket Coins atau Shards. Pet-nya Untradable dan bertier Rare, jadi tidak bisa dijual, ditukar, atau
+-- di-fuse menjadi hasil acak.
+local PURCHASE_SUBSTITUTES: { Coins: PurchaseSubstitute, Shards: PurchaseSubstitute } = {
+	Coins = { SpeciesId = "FernFox", MutationId = "Golden" },
+	Shards = { SpeciesId = "CinderMantis", MutationId = "Crystal" },
+}
+table.freeze(PURCHASE_SUBSTITUTES)
+
 -- Harga Robux yang harus dipasang di Creator Dashboard. Hanya catatan; UI membaca harga asli dari Roblox.
 local REFERENCE_ROBUX: { [string]: number } = {
 	PlotExpansion1 = 149,
@@ -303,6 +314,7 @@ local Constants = {
 	-- Topup
 	TopupProducts = TOPUP_PRODUCTS,
 	MaxedPlotShards = MAXED_PLOT_SHARDS,
+	PurchaseSubstitutes = PURCHASE_SUBSTITUTES,
 	ReferenceRobux = REFERENCE_ROBUX,
 	SwiftGrowPassId = 0, -- Game Pass; 0 = belum dibuat, nonaktif
 	RoyalKeeperPassId = 0, -- Game Pass; 0 = belum dibuat, nonaktif

@@ -35,6 +35,7 @@ export type Profile = {
 	DailyCoinsEarned: number,
 	DailyShardsEarned: number,
 	DailyCoinDay: number,
+	HeldPurchases: { { Coins: number?, Shards: number? } }, -- paket dibayar yang menunggu diserahkan
 	WeeklyCoinPacksBought: number,
 	WeeklyShardPacksBought: number,
 	ClaimedMilestoneFloors: { number },

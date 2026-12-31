@@ -207,7 +207,7 @@ local function createPetsPage(page: Frame, requestRefresh: () -> ()): (profile: 
 				canConvert = essence == 0 or weeklyEssence + essence <= Constants.WeeklyEssenceCap
 				local sellText = `Sells for {coins} Coins.`
 				if pet.Untradable then
-					sellText = "Starter Sprout pets can't be sold."
+					sellText = "Untradable pets can't be sold."
 				elseif table.find(profile.PartyIds, pet.Id) then
 					sellText = "Can't sell: in your team."
 				elseif count <= Constants.MinPetsAfterSell then
