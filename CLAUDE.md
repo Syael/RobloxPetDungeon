@@ -129,8 +129,10 @@ Berlaku untuk semua aset 3D, ikon UI, dan prompt generator.
 
 - [Selesai] Validasi lantai masuk di `EnterDungeon` sudah dikunci: hanya menerima `startFloor` kosong atau 1, lainnya ditolak dengan `InvalidFloor`.
 - [Selesai] `ClearFloor` hanya diterima setelah semua wave kalah dan minimal 20 detik sejak lantai dimulai.
-- [Belum] Modifier lantai dan efek khusus skill pertama (`SkillDesc`) baru berupa teks, kecuali `SkillMultiplier` dan bonus damage cuaca.
-- [Selesai] Tiga pet Demi-God punya skill kedua (`Skill2` di `PetCatalog.CombatStats`, bertipe `SecondSkill`), dijalankan DungeonService dari angka di data itu: Solstice Momentum (Solstice Fox, +2% damage per serangan, maksimal +20%, reset tiap lantai), Verdant Canopy (Verdant Dragon, damage ke tim -12% dan pulih 4% HP tiap 10 detik, tidak menumpuk), dan Eclipse Rebirth (Eclipse Phoenix, sekali per lantai bangkit dengan 30% HP dan membalas 300% ATK). Jika angkanya diubah, ubah juga `Desc`.
+- [Belum] Modifier lantai baru berupa teks.
+- [Selesai] Semua skill 27 pet memakai satu format: daftar `Skills` di `PetCatalog.CombatStats`, dengan efek berupa angka (`SkillEffects`) yang dijalankan DungeonService. Teks skill di UI dibuat otomatis dari angka yang sama (`Catalog.SkillText`), jadi jangan menulis deskripsi skill secara manual. Efek baru butuh tiga hal: field di `SkillEffects`, logikanya di DungeonService, dan teksnya di `Catalog.SkillText`. Efek tim, Coins, dan Shards tidak menumpuk (dipakai yang terbesar); bonus Coins dan Shards tetap tunduk pada batas harian. Crit, armor, dan racun sengaja tidak ada sebelum rilis.
+- [Selesai] Skill kedua Demi-God (pasif): Solstice Momentum (Solstice Fox), Verdant Canopy (Verdant Dragon, heal 3% tiap 10 detik), dan Eclipse Rebirth (Eclipse Phoenix, sekali per lantai).
+- [Selesai] Kelas Tank menerima damage lebih kecil (`TankReduction`): 20% untuk Common sampai Rare, 25% untuk Support/Tank (Mist Axolotl dan Lotus Koi), 30% untuk Jade Turtle.
 - [Belum] Skema `PlotRituals` di ProfileStore sengaja belum dipakai sampai sistem Vitality, Mood, dan pupuk dibuat.
 - [Selesai] Ritual dibatasi 1 tanaman aktif per pemain (`SeedCatalog.MaxActiveRituals`), termasuk yang siap tetapi belum dipanen.
 - [Selesai] Batas 24 per minggu berlaku untuk **Essence** dari dungeon dan konversi pet digabung (`Constants.WeeklyEssenceCap`). Konversi Mythic (1 Essence) ditolak dengan `WeeklyEssenceLimit` jika jatahnya habis, supaya pet tidak hilang percuma.

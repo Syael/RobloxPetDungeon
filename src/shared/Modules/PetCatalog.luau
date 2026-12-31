@@ -28,42 +28,59 @@ export type PetDef = {
 	SilhouetteHint: string,
 }
 
--- Skill tambahan. Efeknya dijalankan DungeonService dari angka di sini; field yang kosong = tanpa efek itu.
--- Desc harus sama dengan angkanya. Efek tim tidak menumpuk: dipakai yang terbesar dari pet yang masih hidup.
-export type SecondSkill = {
-	Name: string,
-	Desc: string,
-	Kind: "Passive" | "Active",
-	MomentumPerHit: number?, -- tambahan damage pet ini per serangan sebelumnya di lantai ini; 0.02 = 2%
+-- Efek skill. Semuanya dijalankan DungeonService, dan teksnya di UI dibuat dari angka yang sama (Catalog.SkillText).
+-- Field kosong = tanpa efek itu. 0.10 = 10%. Satu efek hanya boleh ada di satu skill per pet.
+-- Efek Team, CoinBonus, dan ShardBonus tidak menumpuk: dipakai yang terbesar di tim.
+export type SkillEffects = {
+	StrikeMultiplier: number?, -- pengali ATK pada setiap serangan ke-Constants.SkillEveryHits
+	-- Bonus damage pet ini; semuanya dijumlahkan
+	DamageBonus: number?,
+	DamageMaxFloor: number?, -- DamageBonus hanya berlaku sampai lantai ini
+	DamagePerFloor: number?, -- per nomor lantai, sampai DamagePerFloorMax
+	DamagePerFloorMax: number?,
+	BossDamageBonus: number?,
+	WeatherDamageBonus: number?, -- hanya saat Weather
+	Weather: WeatherType?,
+	MomentumPerHit: number?, -- per serangan sebelumnya di lantai ini, sampai MomentumMax
 	MomentumMax: number?,
-	TeamDamageReduction: number?, -- 0.12 = tim menerima damage 12% lebih kecil
-	TeamHealPercent: number?, -- bagian HP maksimal yang pulih untuk setiap pet hidup
-	TeamHealInterval: number?, -- detik
+	SpeedBonus: number?, -- kecepatan serang pet ini
+	DamageReduction: number?, -- damage yang diterima pet ini berkurang
 	RebirthHPPercent: number?, -- sekali per lantai, bangkit dengan HP ini saat seharusnya kalah
 	RebirthStrike: number?, -- pengali ATK serangan balasan saat bangkit
+	-- Efek tim; berlaku selama pet ini hidup, kecuali TeamSpeedBonus yang berlaku sepanjang run
+	TeamDamageBonus: number?,
+	TeamSpeedBonus: number?,
+	TeamDamageReduction: number?,
+	TeamHealPercent: number?, -- bagian HP maksimal yang pulih untuk setiap pet hidup
+	TeamHealInterval: number?, -- detik
+	CoinBonus: number?, -- hadiah lantai, sebelum batas harian
+	ShardBonus: number?,
+}
+
+export type PetSkill = {
+	Name: string,
+	Kind: "Passive" | "Active",
+	Effects: SkillEffects,
 }
 
 export type CombatStat = {
 	BaseHP: number,
 	BaseATK: number,
 	AttackSpeed: number, -- hit per detik
-	SkillMultiplier: number,
 	Archetype: PetArchetype,
-	SkillName: string,
-	SkillDesc: string,
-	Skill2: SecondSkill?,
+	TankReduction: number?, -- pengurangan damage bawaan kelas Tank, dikalikan dengan efek skill
+	Skills: { PetSkill }, -- yang pertama selalu punya StrikeMultiplier
 }
 
 export type ResolvedCombatStat = {
 	HP: number,
 	ATK: number,
-	AttackSpeed: number,
-	SkillMultiplier: number,
+	AttackSpeed: number, -- termasuk SpeedBonus
 	AttackCooldown: number, -- 1 / AttackSpeed (untuk validasi server di PetAttackTick)
 	Archetype: PetArchetype,
-	SkillName: string,
-	SkillDesc: string,
-	Skill2: SecondSkill?,
+	TankReduction: number,
+	Skills: { PetSkill },
+	Effects: SkillEffects, -- gabungan semua Skills
 }
 
 -- =====================
@@ -116,133 +133,178 @@ PetCatalog.Pets = {
 PetCatalog.CombatStats = {
 	-- COMMON (5)
 	MossPup = {
-		BaseHP = 120, BaseATK = 18, AttackSpeed = 1.00, SkillMultiplier = 1.8, Archetype = "Balanced",
-		SkillName = "Shard Sniff", SkillDesc = "+12% Shards",
+		BaseHP = 120, BaseATK = 18, AttackSpeed = 1.00, Archetype = "Balanced",
+		Skills = {
+			{ Name = "Shard Sniff", Kind = "Active", Effects = { StrikeMultiplier = 1.8, ShardBonus = 0.12 } },
+		},
 	},
 	BerryHedgehog = {
-		BaseHP = 150, BaseATK = 17, AttackSpeed = 0.90, SkillMultiplier = 1.8, Archetype = "Tank",
-		SkillName = "Nut Stash", SkillDesc = "+8% / +16% Shards", -- Padanan AcornSquirrel
+		BaseHP = 175, BaseATK = 17, AttackSpeed = 0.90, Archetype = "Tank", TankReduction = 0.20,
+		Skills = {
+			{ Name = "Nut Stash", Kind = "Active", Effects = { StrikeMultiplier = 1.8, ShardBonus = 0.08 } },
+		},
 	},
 	SproutBunny = {
-		BaseHP = 125, BaseATK = 21, AttackSpeed = 1.20, SkillMultiplier = 1.8, Archetype = "Striker",
-		SkillName = "Dew Hop", SkillDesc = "+6% Dew Drop", -- Padanan LeafBunny
+		BaseHP = 125, BaseATK = 21, AttackSpeed = 1.20, Archetype = "Striker",
+		Skills = {
+			{ Name = "Dew Hop", Kind = "Active", Effects = { StrikeMultiplier = 1.8, SpeedBonus = 0.06 } },
+		},
 	},
 	ClayWorm = {
-		BaseHP = 170, BaseATK = 20, AttackSpeed = 0.85, SkillMultiplier = 1.9, Archetype = "Tank",
-		SkillName = "Sprout Peck", SkillDesc = "+8% DMG on Floors 1-3", -- Padanan SeedChick
+		BaseHP = 170, BaseATK = 20, AttackSpeed = 0.85, Archetype = "Tank", TankReduction = 0.20,
+		Skills = {
+			{ Name = "Sprout Peck", Kind = "Active", Effects = { StrikeMultiplier = 1.9, DamageBonus = 0.08, DamageMaxFloor = 3 } },
+		},
 	},
 	PebbleFrog = {
-		BaseHP = 165, BaseATK = 25, AttackSpeed = 1.05, SkillMultiplier = 1.9, Archetype = "Balanced",
-		SkillName = "Coin Leap", SkillDesc = "+15% Coins",
+		BaseHP = 165, BaseATK = 25, AttackSpeed = 1.05, Archetype = "Balanced",
+		Skills = {
+			{ Name = "Coin Leap", Kind = "Active", Effects = { StrikeMultiplier = 1.9, CoinBonus = 0.15 } },
+		},
 	},
 
 	-- UNCOMMON (5)
 	CloverCat = {
-		BaseHP = 220, BaseATK = 36, AttackSpeed = 1.25, SkillMultiplier = 2.0, Archetype = "Striker",
-		SkillName = "Lucky Purr", SkillDesc = "+6% Crit, +5% Coins",
+		BaseHP = 220, BaseATK = 36, AttackSpeed = 1.25, Archetype = "Striker",
+		Skills = {
+			{ Name = "Lucky Purr", Kind = "Active", Effects = { StrikeMultiplier = 2.0, DamageBonus = 0.05, CoinBonus = 0.05 } },
+		},
 	},
 	DewSnail = {
-		BaseHP = 290, BaseATK = 32, AttackSpeed = 0.85, SkillMultiplier = 2.0, Archetype = "Tank",
-		SkillName = "Dew Trail", SkillDesc = "+8% party SPD",
+		BaseHP = 290, BaseATK = 32, AttackSpeed = 0.85, Archetype = "Tank", TankReduction = 0.20,
+		Skills = {
+			{ Name = "Dew Trail", Kind = "Active", Effects = { StrikeMultiplier = 2.0, TeamSpeedBonus = 0.08 } },
+		},
 	},
 	PollenBee = {
-		BaseHP = 210, BaseATK = 42, AttackSpeed = 1.40, SkillMultiplier = 2.1, Archetype = "Assassin",
-		SkillName = "Honey Rush", SkillDesc = "+12% SPD at floor start", -- Padanan AmberBee
+		BaseHP = 210, BaseATK = 42, AttackSpeed = 1.40, Archetype = "Assassin",
+		Skills = {
+			{ Name = "Honey Rush", Kind = "Active", Effects = { StrikeMultiplier = 2.1, SpeedBonus = 0.06 } },
+		},
 	},
 	SunChick = {
-		BaseHP = 250, BaseATK = 41, AttackSpeed = 1.15, SkillMultiplier = 2.1, Archetype = "Balanced",
-		SkillName = "Calm Wing", SkillDesc = "-10% burst cooldown", -- Padanan MistMoth
+		BaseHP = 250, BaseATK = 41, AttackSpeed = 1.15, Archetype = "Balanced",
+		Skills = {
+			{ Name = "Calm Wing", Kind = "Active", Effects = { StrikeMultiplier = 2.1, TeamHealPercent = 0.02, TeamHealInterval = 10 } },
+		},
 	},
 	LeafGecko = {
-		BaseHP = 275, BaseATK = 43, AttackSpeed = 1.10, SkillMultiplier = 2.1, Archetype = "Bruiser",
-		SkillName = "Shell Guard", SkillDesc = "-10% damage taken", -- Padanan BarkBeetle
+		BaseHP = 275, BaseATK = 43, AttackSpeed = 1.10, Archetype = "Bruiser",
+		Skills = {
+			{ Name = "Shell Guard", Kind = "Active", Effects = { StrikeMultiplier = 2.1, DamageReduction = 0.10 } },
+		},
 	},
 
 	-- RARE (5)
 	FernFox = {
-		BaseHP = 420, BaseATK = 68, AttackSpeed = 1.25, SkillMultiplier = 2.3, Archetype = "Striker",
-		SkillName = "Razor Leaf", SkillDesc = "+14% Crit Chance",
+		BaseHP = 420, BaseATK = 68, AttackSpeed = 1.25, Archetype = "Striker",
+		Skills = {
+			{ Name = "Razor Leaf", Kind = "Active", Effects = { StrikeMultiplier = 2.3, DamageBonus = 0.10 } },
+		},
 	},
 	MistAxolotl = {
-		BaseHP = 510, BaseATK = 64, AttackSpeed = 1.05, SkillMultiplier = 2.4, Archetype = "Support/Tank",
-		SkillName = "Chill Bite", SkillDesc = "+12% DMG vs mini-bosses", -- Padanan FrostPip
+		BaseHP = 510, BaseATK = 64, AttackSpeed = 1.05, Archetype = "Support/Tank", TankReduction = 0.25,
+		Skills = {
+			{ Name = "Chill Bite", Kind = "Active", Effects = { StrikeMultiplier = 2.4, TeamHealPercent = 0.03, TeamHealInterval = 10 } },
+		},
 	},
 	GlowShroom = {
-		BaseHP = 540, BaseATK = 66, AttackSpeed = 0.95, SkillMultiplier = 2.4, Archetype = "Tank",
-		SkillName = "Spore Rot", SkillDesc = "3s poison every 6s",
+		BaseHP = 540, BaseATK = 66, AttackSpeed = 0.95, Archetype = "Tank", TankReduction = 0.20,
+		Skills = {
+			{ Name = "Spore Rot", Kind = "Active", Effects = { StrikeMultiplier = 2.4, TeamDamageReduction = 0.06 } },
+		},
 	},
 	AmberBeetle = {
-		BaseHP = 560, BaseATK = 72, AttackSpeed = 0.90, SkillMultiplier = 2.4, Archetype = "Bruiser",
-		SkillName = "Crusher Claw", SkillDesc = "+10% damage taken", -- Padanan CoralCrab
+		BaseHP = 560, BaseATK = 72, AttackSpeed = 0.90, Archetype = "Bruiser",
+		Skills = {
+			{ Name = "Crusher Claw", Kind = "Active", Effects = { StrikeMultiplier = 2.4, DamageBonus = 0.12 } },
+		},
 	},
 	CinderMantis = {
-		BaseHP = 440, BaseATK = 88, AttackSpeed = 1.35, SkillMultiplier = 2.5, Archetype = "Assassin",
-		SkillName = "Solar Glint", SkillDesc = "+15% Crit DMG on normal floors", -- Padanan SunGecko
+		BaseHP = 440, BaseATK = 76, AttackSpeed = 1.35, Archetype = "Assassin",
+		Skills = {
+			{ Name = "Solar Glint", Kind = "Active", Effects = { StrikeMultiplier = 2.5, BossDamageBonus = 0.10 } },
+		},
 	},
 
 	-- MYTHIC (5)
 	LotusKoi = {
-		BaseHP = 920, BaseATK = 125, AttackSpeed = 1.05, SkillMultiplier = 2.7, Archetype = "Support/Tank",
-		SkillName = "Tidal Surge", SkillDesc = "+20% DMG in Rain",
+		BaseHP = 920, BaseATK = 125, AttackSpeed = 1.05, Archetype = "Support/Tank", TankReduction = 0.25,
+		Skills = {
+			{ Name = "Tidal Surge", Kind = "Active", Effects = { StrikeMultiplier = 2.7, TeamDamageBonus = 0.10, WeatherDamageBonus = 0.20, Weather = "Rain" } },
+		},
 	},
 	BrambleWolf = {
-		BaseHP = 900, BaseATK = 145, AttackSpeed = 1.25, SkillMultiplier = 2.7, Archetype = "Bruiser",
-		SkillName = "Solar Fang", SkillDesc = "+20% DMG in Sunburst", -- Padanan FlareHound
+		BaseHP = 900, BaseATK = 145, AttackSpeed = 1.25, Archetype = "Bruiser",
+		Skills = {
+			{ Name = "Solar Fang", Kind = "Active", Effects = { StrikeMultiplier = 2.7, WeatherDamageBonus = 0.20, Weather = "Sunburst" } },
+		},
 	},
 	SporeMoth = {
-		BaseHP = 820, BaseATK = 150, AttackSpeed = 1.30, SkillMultiplier = 2.8, Archetype = "Striker",
-		SkillName = "Spore Crown", SkillDesc = "+22% DMG in SporeNight", -- Padanan MycelStag
+		BaseHP = 820, BaseATK = 150, AttackSpeed = 1.30, Archetype = "Striker",
+		Skills = {
+			{ Name = "Spore Crown", Kind = "Active", Effects = { StrikeMultiplier = 2.8, WeatherDamageBonus = 0.22, Weather = "SporeNight" } },
+		},
 	},
 	ThornGriffin = {
-		BaseHP = 980, BaseATK = 155, AttackSpeed = 1.15, SkillMultiplier = 2.8, Archetype = "Bruiser",
-		SkillName = "Gale Talon", SkillDesc = "Every 5th attack hits twice", -- Padanan StormOwl
+		BaseHP = 980, BaseATK = 155, AttackSpeed = 1.15, Archetype = "Bruiser",
+		Skills = {
+			{ Name = "Gale Talon", Kind = "Active", Effects = { StrikeMultiplier = 2.8, DamageBonus = 0.08 } },
+		},
 	},
 	AuroraJelly = {
-		BaseHP = 950, BaseATK = 162, AttackSpeed = 1.20, SkillMultiplier = 2.9, Archetype = "Mage/AoE",
-		SkillName = "Prism Rend", SkillDesc = "Ignores 20% armor", -- Padanan CrystalLynx
+		BaseHP = 950, BaseATK = 162, AttackSpeed = 1.20, Archetype = "Mage/AoE",
+		Skills = {
+			{ Name = "Prism Rend", Kind = "Active", Effects = { StrikeMultiplier = 2.9, BossDamageBonus = 0.15 } },
+		},
 	},
 
 	-- ANCIENT (4)
 	JadeTurtle = {
-		BaseHP = 2050, BaseATK = 210, AttackSpeed = 0.85, SkillMultiplier = 3.0, Archetype = "Heavy Tank",
-		SkillName = "Bastion Roar", SkillDesc = "+25% Boss DMG, buffs last +2s",
+		BaseHP = 2050, BaseATK = 210, AttackSpeed = 0.85, Archetype = "Heavy Tank", TankReduction = 0.30,
+		Skills = {
+			{ Name = "Bastion Roar", Kind = "Active", Effects = { StrikeMultiplier = 3.0, TeamDamageReduction = 0.10, BossDamageBonus = 0.25 } },
+		},
 	},
 	SolarStag = {
-		BaseHP = 1620, BaseATK = 265, AttackSpeed = 1.20, SkillMultiplier = 3.1, Archetype = "Striker",
-		SkillName = "Crown Strike", SkillDesc = "+30% Boss DMG, +10% Boss Shards", -- Padanan GildedGriffin
+		BaseHP = 1620, BaseATK = 265, AttackSpeed = 1.20, Archetype = "Striker",
+		Skills = {
+			{ Name = "Crown Strike", Kind = "Active", Effects = { StrikeMultiplier = 3.1, BossDamageBonus = 0.30, ShardBonus = 0.10 } },
+		},
 	},
 	MyceliumOwl = {
-		BaseHP = 1580, BaseATK = 280, AttackSpeed = 1.25, SkillMultiplier = 3.2, Archetype = "Mage/AoE",
-		SkillName = "Rift Howl", SkillDesc = "+25% party Crit DMG for 4s", -- Padanan AetherWolf
+		BaseHP = 1580, BaseATK = 280, AttackSpeed = 1.25, Archetype = "Mage/AoE",
+		Skills = {
+			{ Name = "Rift Howl", Kind = "Active", Effects = { StrikeMultiplier = 3.2, TeamDamageBonus = 0.05 } },
+		},
 	},
 	ObsidianBoar = {
-		BaseHP = 2150, BaseATK = 275, AttackSpeed = 0.95, SkillMultiplier = 3.1, Archetype = "Bruiser",
-		SkillName = "Titanic Charge", SkillDesc = "+4% DMG per floor, up to +20%",
+		BaseHP = 2150, BaseATK = 275, AttackSpeed = 0.95, Archetype = "Bruiser",
+		Skills = {
+			{ Name = "Titanic Charge", Kind = "Active", Effects = { StrikeMultiplier = 3.1, DamagePerFloor = 0.04, DamagePerFloorMax = 0.20 } },
+		},
 	},
 
 	-- DEMIGOD (3)
 	SolsticeFox = {
-		BaseHP = 3150, BaseATK = 530, AttackSpeed = 1.45, SkillMultiplier = 3.4, Archetype = "Burst/Assassin",
-		SkillName = "Solar Flare", SkillDesc = "260% DPS and 4s burn (Apex Strike every 10s)",
-		Skill2 = {
-			Name = "Solstice Momentum", Kind = "Passive", Desc = "+2% DMG per hit, up to +20%. Resets each floor",
-			MomentumPerHit = 0.02, MomentumMax = 0.20,
+		BaseHP = 3150, BaseATK = 530, AttackSpeed = 1.45, Archetype = "Burst/Assassin",
+		Skills = {
+			{ Name = "Solar Flare", Kind = "Active", Effects = { StrikeMultiplier = 3.4, BossDamageBonus = 0.10 } },
+			{ Name = "Solstice Momentum", Kind = "Passive", Effects = { MomentumPerHit = 0.02, MomentumMax = 0.20 } },
 		},
 	},
 	VerdantDragon = {
-		BaseHP = 3850, BaseATK = 520, AttackSpeed = 1.15, SkillMultiplier = 3.5, Archetype = "Apex Bruiser",
-		SkillName = "Verdant Roar", SkillDesc = "240% DPS, +10% SPD and regen for 5s (Apex Strike every 10s)",
-		Skill2 = {
-			Name = "Verdant Canopy", Kind = "Passive", Desc = "Team takes 12% less DMG and heals 4% HP every 10s",
-			TeamDamageReduction = 0.12, TeamHealPercent = 0.04, TeamHealInterval = 10,
+		BaseHP = 3850, BaseATK = 520, AttackSpeed = 1.15, Archetype = "Apex Bruiser",
+		Skills = {
+			{ Name = "Verdant Roar", Kind = "Active", Effects = { StrikeMultiplier = 3.5, TeamSpeedBonus = 0.05 } },
+			{ Name = "Verdant Canopy", Kind = "Passive", Effects = { TeamDamageReduction = 0.12, TeamHealPercent = 0.03, TeamHealInterval = 10 } },
 		},
 	},
 	EclipsePhoenix = {
-		BaseHP = 3400, BaseATK = 580, AttackSpeed = 1.30, SkillMultiplier = 3.5, Archetype = "Apex Nuker",
-		SkillName = "Eclipse Execute", SkillDesc = "280% DPS, +40% DMG to bosses at 30% HP or less (Apex Strike every 10s)",
-		Skill2 = {
-			Name = "Eclipse Rebirth", Kind = "Passive", Desc = "Once per floor, revives with 30% HP and strikes for 300% ATK",
-			RebirthHPPercent = 0.30, RebirthStrike = 3.0,
+		BaseHP = 3400, BaseATK = 580, AttackSpeed = 1.30, Archetype = "Apex Nuker",
+		Skills = {
+			{ Name = "Eclipse Execute", Kind = "Active", Effects = { StrikeMultiplier = 3.5, BossDamageBonus = 0.20 } },
+			{ Name = "Eclipse Rebirth", Kind = "Passive", Effects = { RebirthHPPercent = 0.30, RebirthStrike = 3.0 } },
 		},
 	},
 } :: { [string]: CombatStat }
@@ -344,6 +406,23 @@ function PetCatalog.GetSpeciesByTier(tier: PetTier): { PetDef }
 	return PetCatalog.ByTier[tier] or {}
 end
 
+-- Menggabungkan efek semua skill satu spesies. Error jika satu efek ada di dua skill.
+local function mergeEffects(speciesId: string, skills: { PetSkill }): SkillEffects
+	local merged: { [string]: any } = {}
+	for _, skill in skills do
+		for key, value in skill.Effects :: any do
+			assert(merged[key] == nil, `Efek {key} ganda di {speciesId}`)
+			merged[key] = value
+		end
+	end
+	return merged :: any
+end
+
+local effectsBySpecies: { [string]: SkillEffects } = {}
+for speciesId, stat in PetCatalog.CombatStats do
+	effectsBySpecies[speciesId] = mergeEffects(speciesId, stat.Skills)
+end
+
 function PetCatalog.GetCombatStats(
 	speciesId: string,
 	mutationId: string?,
@@ -359,18 +438,18 @@ function PetCatalog.GetCombatStats(
 
 	local finalHP = math.round(base.BaseHP * mutMult * sizeMult.HP)
 	local finalATK = math.round(base.BaseATK * mutMult * sizeMult.ATK)
-	local finalASPD = math.max(0.25, base.AttackSpeed * sizeMult.ASPD)
+	local effects = effectsBySpecies[speciesId]
+	local finalASPD = math.max(0.25, base.AttackSpeed * sizeMult.ASPD * (1 + (effects.SpeedBonus or 0)))
 
 	return {
 		HP = finalHP,
 		ATK = finalATK,
 		AttackSpeed = finalASPD,
-		SkillMultiplier = base.SkillMultiplier,
 		AttackCooldown = 1 / finalASPD,
 		Archetype = base.Archetype,
-		SkillName = base.SkillName,
-		SkillDesc = base.SkillDesc,
-		Skill2 = base.Skill2,
+		TankReduction = base.TankReduction or 0,
+		Skills = base.Skills,
+		Effects = effects,
 	}
 end
 

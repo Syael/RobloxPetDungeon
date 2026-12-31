@@ -3,7 +3,7 @@
 -- ModuleScript, supaya bisa di-require. Siklus cuaca mulai saat modul pertama kali dimuat.
 -- Mengatur siklus cuaca global (Clear, Rain, Sunburst, SporeNight),
 -- sinkronisasi ke klien via Attribute di ReplicatedStorage,
--- serta helper multiplier untuk PlotService & DungeonService.
+-- serta peluang mutasi panen untuk PlotService. Bonus damage cuaca ada di PetCatalog (WeatherDamageBonus).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local PetCatalog = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("PetCatalog"))
@@ -30,13 +30,6 @@ local WEATHER_MUTATION_MAP: { [WeatherType]: { MutationId: string, BonusChance: 
 	Rain = { MutationId = "Dewlit", BonusChance = 0.20 },
 	Sunburst = { MutationId = "Sunburst", BonusChance = 0.20 },
 	SporeNight = { MutationId = "Spore", BonusChance = 0.25 },
-}
-
--- Bonus DMG berbasis cuaca (sesuai SkillDesc di PetCatalog.CombatStats)
-local WEATHER_SKILL_BONUS: { [string]: { Weather: WeatherType, BonusMult: number } } = {
-	LotusKoi = { Weather = "Rain", BonusMult = 0.20 },      -- +20% DMG Rain
-	BrambleWolf = { Weather = "Sunburst", BonusMult = 0.20 }, -- +20% DMG Sunburst
-	SporeMoth = { Weather = "SporeNight", BonusMult = 0.22 }, -- +22% DMG SporeNight
 }
 
 -- =====================
@@ -88,15 +81,6 @@ function WeatherService.RollWeatherMutation(): string?
 		return rule.MutationId
 	end
 	return nil
-end
-
--- Dipanggil oleh DungeonService saat menghitung damage pet
-function WeatherService.GetWeatherDamageMultiplier(speciesId: string): number
-	local rule = WEATHER_SKILL_BONUS[speciesId]
-	if rule and rule.Weather == currentWeather then
-		return 1 + rule.BonusMult
-	end
-	return 1.00
 end
 
 -- =====================

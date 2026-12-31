@@ -67,6 +67,56 @@ function Catalog.DailyEarned(profile: State.Profile): (number, number, number)
 	return profile.DailyCoinsEarned, profile.DailyShardsEarned, resetIn
 end
 
+local WEATHER_NAMES: { [string]: string } = {
+	Rain = "Rain",
+	Sunburst = "Sunburst",
+	SporeNight = "Spore Night",
+}
+
+local function percent(value: number): string
+	return `{math.round(value * 100)}%`
+end
+
+-- "Dew Hop: 180% ATK every 5th hit, +6% SPD". Dibuat dari angka yang dipakai DungeonService, jadi selalu cocok.
+function Catalog.SkillText(skill: PetCatalog.PetSkill): string
+	local effects = skill.Effects
+	local parts: { string } = {}
+	local function add(value: number?, text: string)
+		if value then
+			-- Lewat fungsi, karena "%" di teks pengganti gsub punya arti khusus.
+			local filled = string.gsub(text, "#", function(): string
+				return percent(value)
+			end)
+			table.insert(parts, filled)
+		end
+	end
+	add(effects.StrikeMultiplier, `# ATK every {Constants.SkillEveryHits}th hit`)
+	add(
+		effects.DamageBonus,
+		if effects.DamageMaxFloor then `+# DMG on Floors 1-{effects.DamageMaxFloor}` else "+# DMG"
+	)
+	add(effects.DamagePerFloor, `+# DMG per floor, up to +{percent(effects.DamagePerFloorMax or 0)}`)
+	add(effects.BossDamageBonus, "+# DMG to bosses")
+	add(effects.WeatherDamageBonus, `+# DMG in {WEATHER_NAMES[effects.Weather or ""] or "?"}`)
+	add(effects.MomentumPerHit, `+# DMG per hit, up to +{percent(effects.MomentumMax or 0)}, resets each floor`)
+	add(effects.SpeedBonus, "+# SPD")
+	add(effects.DamageReduction, "takes # less DMG")
+	add(
+		effects.RebirthHPPercent,
+		`once per floor, revives with # HP and strikes for {percent(effects.RebirthStrike or 0)} ATK`
+	)
+	local ownCount = #parts
+	add(effects.TeamDamageBonus, "team +# DMG")
+	add(effects.TeamSpeedBonus, "team +# SPD")
+	add(effects.TeamDamageReduction, "team takes # less DMG")
+	add(effects.TeamHealPercent, `team heals # HP every {effects.TeamHealInterval}s`)
+	add(effects.CoinBonus, "+# Coins")
+	add(effects.ShardBonus, "+# Shards")
+	local kind = if skill.Kind == "Passive" then " (Passive)" else ""
+	local note = if #parts > ownCount then " (team bonus doesn't stack)" else ""
+	return `{skill.Name}{kind}: {table.concat(parts, ", ")}{note}`
+end
+
 -- Bobot per tier menjadi "Common 70% · Rare 30%", urut dari tier terendah.
 function Catalog.Odds(weights: { [string]: number }): string
 	local total = 0

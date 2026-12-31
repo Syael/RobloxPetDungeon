@@ -22,7 +22,7 @@ local CONVERT_ESSENCE: { [string]: number } = { Common = 0, Uncommon = 0, Rare =
 local TAB_HEIGHT = 38
 local FOOTER_HEIGHT = 56
 local SKILL_HEIGHT = 56 -- hanya dipakai saat pet yang dipilih punya stat pertarungan
-local TWO_SKILLS_HEIGHT = 100 -- pengganti SKILL_HEIGHT untuk pet dengan Skill2
+local TWO_SKILLS_HEIGHT = 100 -- pengganti SKILL_HEIGHT untuk pet dengan dua skill
 local PETS_BUTTON_WIDTH = 92 -- Sell dan Convert di tab Pets
 local SHORT_PAGE = 260 -- di bawah tinggi ini (ponsel mendatar) stat pindah ke samping kartu
 
@@ -79,7 +79,7 @@ end
 -- Stat ada di atas footer, atau di samping kartu jika halamannya pendek.
 local function layoutSkill(skill: TextLabel, scroll: ScrollingFrame)
 	local page = skill.Parent :: Frame
-	local height = if skill:GetAttribute("HasSkill2") then TWO_SKILLS_HEIGHT else SKILL_HEIGHT
+	local height = if skill:GetAttribute("HasTwoSkills") then TWO_SKILLS_HEIGHT else SKILL_HEIGHT
 	if page.AbsoluteSize.Y < SHORT_PAGE then
 		skill.AnchorPoint = Vector2.new(1, 0)
 		skill.Position = UDim2.fromScale(1, 0)
@@ -99,10 +99,14 @@ local function showSkill(skill: TextLabel, scroll: ScrollingFrame, pet: State.Pe
 	skill.Visible = stats ~= nil
 	if pet and stats then
 		local untradable = if pet.Untradable then " · Untradable" else ""
-		local skill2 = stats.Skill2
-		skill:SetAttribute("HasSkill2", skill2 ~= nil)
-		skill.Text = `{stats.Archetype} · HP {Catalog.Number(stats.HP)} · ATK {Catalog.Number(stats.ATK)}{untradable}\n{stats.SkillName}: {stats.SkillDesc}`
-			.. (if skill2 then `\n{skill2.Name} ({skill2.Kind}): {skill2.Desc}` else "")
+		local tank = if stats.TankReduction > 0 then ` · takes {math.round(stats.TankReduction * 100)}% less DMG` else ""
+		local lines =
+			{ `{stats.Archetype} · HP {Catalog.Number(stats.HP)} · ATK {Catalog.Number(stats.ATK)}{tank}{untradable}` }
+		for _, petSkill in stats.Skills do
+			table.insert(lines, Catalog.SkillText(petSkill))
+		end
+		skill:SetAttribute("HasTwoSkills", #stats.Skills > 1)
+		skill.Text = table.concat(lines, "\n")
 	end
 	layoutSkill(skill, scroll)
 end

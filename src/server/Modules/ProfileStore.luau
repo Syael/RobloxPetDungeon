@@ -1011,8 +1011,9 @@ end
 
 -- Menyelesaikan CurrentFloor dalam satu transaksi tanpa yield: reset mingguan jika perlu, beri Coins
 -- dan Shards (setelah batas harian), dan Essence (lantai + milestone yang belum diklaim, dibatasi WeeklyEssenceCap), lalu naik lantai atau mengakhiri run setelah lantai terakhir.
+-- coinBonus dan shardBonus berasal dari skill pet, 0.15 = +15%.
 -- nil jika profil belum dimuat, pemain di luar dungeon, atau CurrentFloor tidak valid.
-function ProfileStore.CompleteFloor(player: Player): FloorReward?
+function ProfileStore.CompleteFloor(player: Player, coinBonus: number, shardBonus: number): FloorReward?
 	local profile = profiles[player]
 	if not profile or not profile.InDungeon then
 		return nil
@@ -1035,8 +1036,8 @@ function ProfileStore.CompleteFloor(player: Player): FloorReward?
 	end
 	local essence = floorEssence + milestoneEssence
 	resetDailyIfDue(profile)
-	local coins = Constants.GetDungeonCoins(Constants.CoinsPerFloor[floor], profile.DailyCoinsEarned)
-	shards = Constants.GetDungeonShards(shards, profile.DailyShardsEarned)
+	local coins = Constants.GetDungeonCoins(Constants.CoinsPerFloor[floor], profile.DailyCoinsEarned, coinBonus)
+	shards = Constants.GetDungeonShards(shards, profile.DailyShardsEarned, shardBonus)
 	profile.Coins += coins
 	profile.DailyCoinsEarned += coins
 	profile.Shards += shards

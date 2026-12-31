@@ -32,7 +32,8 @@ type BattleState = {
 -- Urut slot tim. HP 0 = kalah sampai run selesai.
 type TeamMember = { PetId: string, AttackCooldown: number, HP: number, MaxHP: number }
 
-type BattleData = { State: BattleState, Team: { TeamMember } }
+-- CoinBonus dan ShardBonus dari skill pet yang masih hidup; 0.15 = +15%.
+type BattleData = { State: BattleState, Team: { TeamMember }, CoinBonus: number, ShardBonus: number }
 
 type TeamCell = { Instance: Frame, Name: TextLabel, HP: TextLabel, Bar: Kit.Bar }
 
@@ -61,6 +62,7 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 	local lastFetch = -math.huge
 	local battle: BattleState? = nil
 	local team: { TeamMember } = {}
+	local coinBonus, shardBonus = 0, 0
 	local battleId = 0 -- naik setiap pertarungan baru, supaya loop serangan yang lama berhenti
 	local lastHit = ""
 
@@ -120,6 +122,7 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		end
 		battle = data.State
 		team = data.Team
+		coinBonus, shardBonus = data.CoinBonus, data.ShardBonus
 		local id = battleId
 		for _, member in data.Team do
 			task.spawn(function()
@@ -141,6 +144,7 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		elseif battle and data.Battle.State.Floor == battle.Floor then
 			updateBattle(data.Battle.State)
 			team = data.Battle.Team
+			coinBonus, shardBonus = data.Battle.CoinBonus, data.Battle.ShardBonus
 			if data.RebornPetId then
 				Toast.Show(`{getPetName(data.RebornPetId)} was reborn: {data.SkillName}!`, Theme.Gold)
 			end
@@ -362,8 +366,8 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		local coinsEarned, shardsEarned, dailyResetIn = Catalog.DailyEarned(profile)
 		if profile.InDungeon then
 			local floor = profile.CurrentFloor
-			local coinReward = Constants.GetDungeonCoins(Constants.CoinsPerFloor[floor] or 0, coinsEarned)
-			local shardReward = Constants.GetDungeonShards(Constants.ShardsPerFloor[floor] or 0, shardsEarned)
+			local coinReward = Constants.GetDungeonCoins(Constants.CoinsPerFloor[floor] or 0, coinsEarned, coinBonus)
+			local shardReward = Constants.GetDungeonShards(Constants.ShardsPerFloor[floor] or 0, shardsEarned, shardBonus)
 			title.Text = `Floor {floor} of {Constants.MaxFloors}`
 			status.Text = `Modifier: {modifier or "..."}\nReward: {coinReward} Coins, {shardReward} Shards, up to {Constants.EssencePerFloor[floor] or 0} Essence`
 		else

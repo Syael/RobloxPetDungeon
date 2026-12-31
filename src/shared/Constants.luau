@@ -248,7 +248,7 @@ local Constants = {
 	ModifierPool = MODIFIER_POOL,
 	-- Pertarungan dungeon. Semua angka di bagian ini nilai sementara.
 	DungeonTeamSize = 3, -- jumlah slot tim; pemain yang belum memilih memakai pet terkuatnya
-	SkillEveryHits = 5, -- serangan ke-5, ke-10, dan seterusnya memakai SkillMultiplier
+	SkillEveryHits = 5, -- serangan ke-5, ke-10, dan seterusnya memakai StrikeMultiplier
 	EnemyBaseHP = 1000, -- total HP lantai 1
 	EnemyHPGrowth = 1.24, -- pengali HP per lantai
 	WaveHPShares = WAVE_HP_SHARES,
@@ -298,10 +298,10 @@ local function applyDailyCap(amount: number, earned: number, softCap: number, ov
 	return math.min(reward, math.max(0, hardCap - earned))
 end
 
--- Coins yang diterima dari hadiah dungeon jika hari ini sudah mendapat earned.
-function Constants.GetDungeonCoins(amount: number, earned: number): number
+-- Coins yang diterima dari hadiah dungeon jika hari ini sudah mendapat earned. bonus dari skill pet, 0.15 = +15%.
+function Constants.GetDungeonCoins(amount: number, earned: number, bonus: number): number
 	return applyDailyCap(
-		amount,
+		math.round(amount * (1 + bonus)),
 		earned,
 		Constants.DailyCoinCap,
 		Constants.DailyCoinOverRate,
@@ -309,10 +309,10 @@ function Constants.GetDungeonCoins(amount: number, earned: number): number
 	)
 end
 
--- Shards yang diterima dari hadiah dungeon jika hari ini sudah mendapat earned.
-function Constants.GetDungeonShards(amount: number, earned: number): number
+-- Shards yang diterima dari hadiah dungeon jika hari ini sudah mendapat earned. bonus dari skill pet.
+function Constants.GetDungeonShards(amount: number, earned: number, bonus: number): number
 	return applyDailyCap(
-		amount,
+		math.round(amount * (1 + bonus)),
 		earned,
 		Constants.DailyShardCap,
 		Constants.DailyShardOverRate,
