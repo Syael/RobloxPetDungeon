@@ -1,0 +1,65 @@
+--!strict
+-- Catalog: pencarian tier dan spesies dari Constants, serta format teks untuk UI.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Constants = require(ReplicatedStorage:WaitForChild("Constants"))
+
+local Catalog = {}
+
+Catalog.Tiers = {} :: { [string]: Constants.PetTier }
+for _, tier in Constants.PetTiers do
+	Catalog.Tiers[tier.Id] = tier
+end
+
+Catalog.Species = {} :: { [string]: Constants.PetSpecies }
+for _, species in Constants.PetSpecies do
+	Catalog.Species[species.Id] = species
+end
+
+function Catalog.SpeciesName(speciesId: string): string
+	local species = Catalog.Species[speciesId]
+	return if species then species.DisplayName else speciesId
+end
+
+function Catalog.TierName(tierId: string): string
+	local tier = Catalog.Tiers[tierId]
+	return if tier then tier.DisplayName else tierId
+end
+
+-- 1234567 -> "1,234,567"
+function Catalog.Number(value: number): string
+	local digits = string.format("%d", value)
+	local grouped = string.gsub(string.reverse(digits), "(%d%d%d)", "%1,")
+	local text = string.gsub(string.reverse(grouped), "^,", "")
+	return text
+end
+
+function Catalog.Duration(seconds: number): string
+	local total = math.max(0, math.ceil(seconds))
+	local hours, minutes, rest = total // 3600, total % 3600 // 60, total % 60
+	if hours > 0 then
+		return if minutes > 0 then `{hours}h {minutes}m` else `{hours}h`
+	elseif minutes > 0 then
+		return if rest > 0 then `{minutes}m {rest}s` else `{minutes}m`
+	end
+	return `{rest}s`
+end
+
+-- Bobot per tier menjadi "Common 70% · Rare 30%", urut dari tier terendah.
+function Catalog.Odds(weights: { [string]: number }): string
+	local total = 0
+	for _, weight in weights do
+		total += weight
+	end
+	local parts: { string } = {}
+	for _, tier in Constants.PetTiers do
+		local weight = weights[tier.Id]
+		if weight and weight > 0 then
+			table.insert(parts, string.format("%s %.4g%%", tier.DisplayName, weight / total * 100))
+		end
+	end
+	return table.concat(parts, " · ")
+end
+
+return table.freeze(Catalog)

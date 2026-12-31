@@ -1,0 +1,385 @@
+--!strict
+-- GardenPanel: plot tanam pemain. Tiga tampilan: daftar plot, pilih bibit, dan detail tanaman.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Constants = require(ReplicatedStorage:WaitForChild("Constants"))
+local Remotes = require(ReplicatedStorage:WaitForChild("RemotesBootstrap"))
+local SeedCatalog = require(ReplicatedStorage:WaitForChild("SeedCatalog"))
+local Api = require(script.Parent.Api)
+local Catalog = require(script.Parent.Catalog)
+local Kit = require(script.Parent.Kit)
+local State = require(script.Parent.State)
+local Theme = require(script.Parent.Theme)
+local Toast = require(script.Parent.Toast)
+local Window = require(script.Parent.Window)
+
+local TICK = 0.5
+local CELL_SIZE = Vector2.new(102, 104)
+
+type Cell = {
+	Instance: TextButton,
+	Status: TextLabel,
+	Bar: Kit.Bar,
+}
+
+type SpeedupItem = { Id: string, DisplayName: string, CostShards: number }
+
+local speedupItems: { [string]: SpeedupItem } = SeedCatalog.SpeedupItems :: any
+local SPEEDUP_ORDER = { "DewDrop", "ChronoDew" }
+
+-- Bibit yang bisa ditanam, dari yang paling cepat tumbuh.
+local seeds: { SeedCatalog.SeedDef } = {}
+for _, seed in SeedCatalog.Seeds do
+	if not seed.IsRitual then
+		table.insert(seeds, seed)
+	end
+end
+table.sort(seeds, function(a: SeedCatalog.SeedDef, b: SeedCatalog.SeedDef): boolean
+	return a.BaseDurationSec < b.BaseDurationSec
+end)
+
+-- ReadyAt memakai jam server, jadi hitung mundur tidak boleh memakai jam perangkat pemain.
+local function getRemaining(plot: State.Plot): number
+	return math.max(0, (plot.ReadyAt or 0) - workspace:GetServerTimeNow())
+end
+
+local function getProgress(plot: State.Plot, remaining: number): number
+	local duration = (plot.ReadyAt or 0) - (plot.PlantedAt or 0)
+	return if duration > 0 then 1 - remaining / duration else 1
+end
+
+local function getSeedName(seedId: string): string
+	local seed = SeedCatalog.GetSeed(seedId)
+	return if seed then seed.DisplayName else seedId
+end
+
+local function canAfford(profile: State.Profile, seed: SeedCatalog.SeedDef): boolean
+	if seed.CurrencyType == "Coins" then
+		return profile.Coins >= seed.Price
+	elseif seed.CurrencyType == "Shards" then
+		return profile.Shards >= seed.Price
+	end
+	return true
+end
+
+local GardenPanel = {}
+
+function GardenPanel.Create(parent: Instance): Window.Window
+	local window: Window.Window
+	local view: "Plots" | "Seeds" | "Detail" = "Plots"
+	local plotIndex = 1
+	local refresh: () -> ()
+
+	local function showPlots()
+		view = "Plots"
+		refresh()
+	end
+
+	local function harvest(index: number): boolean
+		local data = Api.Call(Remotes.Functions.HarvestCrop, index)
+		if not data or not data.Pet then
+			return false
+		end
+		local tier = Catalog.Tiers[data.Pet.TierId]
+		local text = `Harvested {Catalog.SpeciesName(data.Pet.SpeciesId)} ({Catalog.TierName(data.Pet.TierId)})`
+		Toast.Show(if data.IsNew then `{text} - new Codex entry!` else text, if tier then tier.Color else nil)
+		return true
+	end
+
+	window = Window.Create(parent, "Garden", function()
+		showPlots()
+	end)
+
+	-- Daftar plot
+	local cells: { Cell } = {}
+	local plotsPage = Kit.Scroll({ Parent = window.Body, Size = UDim2.fromScale(1, 1) }, {
+		Kit.Grid(CELL_SIZE),
+		Kit.Padding(4, 4),
+	})
+	for index = 1, Constants.MaxUnlockedPlots do
+		local status = Kit.Label({
+			Position = UDim2.fromOffset(6, 26),
+			Size = UDim2.new(1, -12, 0, 54),
+			TextSize = 14,
+			TextXAlignment = Enum.TextXAlignment.Center,
+		})
+		local bar = Kit.Bar(Theme.Sage, { Position = UDim2.new(0, 10, 1, -18), Size = UDim2.new(1, -20, 0, 10) })
+		local running = false
+		local button: TextButton = Kit.Create("TextButton", {
+			BackgroundColor3 = Theme.Card,
+			BorderSizePixel = 0,
+			LayoutOrder = index,
+			Parent = plotsPage,
+			Text = "",
+		}, {
+			Kit.Corner(12),
+			Kit.Stroke(Theme.Wood, 1.5),
+			Kit.Label({
+				Position = UDim2.fromOffset(6, 6),
+				Size = UDim2.new(1, -12, 0, 18),
+				Text = `Plot {index}`,
+				TextColor3 = Theme.TextMuted,
+				TextSize = 14,
+				TextXAlignment = Enum.TextXAlignment.Center,
+			}),
+			status,
+			bar.Instance,
+		})
+		button.Activated:Connect(function()
+			local profile = State.Get()
+			if not profile or running then
+				return
+			end
+			local plot = profile.Plots[index]
+			if not plot then
+				Toast.Error("This plot is locked.")
+			elseif plot.SeedId == nil then
+				plotIndex = index
+				view = "Seeds"
+				refresh()
+			elseif getRemaining(plot) > 0 then
+				plotIndex = index
+				view = "Detail"
+				refresh()
+			else
+				running = true
+				harvest(index)
+				running = false
+			end
+		end)
+		cells[index] = { Instance = button, Status = status, Bar = bar }
+	end
+
+	-- Judul dan tombol kembali untuk tampilan bibit dan detail
+	local subPage: Frame = Kit.Create("Frame", {
+		Name = "Sub",
+		BackgroundTransparency = 1,
+		Parent = window.Body,
+		Size = UDim2.fromScale(1, 1),
+		Visible = false,
+	})
+	Kit.Button("Back", Theme.Card, { Parent = subPage, Size = UDim2.fromOffset(76, 34) }, showPlots)
+	local subTitle = Kit.Label({
+		FontFace = Theme.Title,
+		Parent = subPage,
+		Position = UDim2.fromOffset(90, 0),
+		Size = UDim2.new(1, -90, 0, 34),
+		TextSize = 18,
+	})
+
+	-- Pilih bibit
+	local plantButtons: { { Seed: SeedCatalog.SeedDef, Button: Kit.Button } } = {}
+	local seedsPage = Kit.Scroll({
+		Parent = subPage,
+		Position = UDim2.fromOffset(0, 42),
+		Size = UDim2.new(1, 0, 1, -42),
+	}, { Kit.List(8), Kit.Padding(2, 2) })
+	for index, seed in seeds do
+		local plant = Kit.Button(
+			if seed.CurrencyType == "Free" then "Free" else `{Catalog.Number(seed.Price)}\n{seed.CurrencyType}`,
+			Theme.Sage,
+			{ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(86, 48) },
+			function()
+				local data = Api.Call(Remotes.Functions.PlantCrop, plotIndex, seed.Id)
+				if data then
+					Toast.Show(`{seed.DisplayName} planted in Plot {data.PlotIndex}`)
+					showPlots()
+				end
+			end
+		)
+		table.insert(plantButtons, { Seed = seed, Button = plant })
+		Kit.Create("Frame", {
+			Name = seed.Id,
+			BackgroundColor3 = Theme.Card,
+			BorderSizePixel = 0,
+			LayoutOrder = index,
+			Parent = seedsPage,
+			Size = UDim2.new(1, -10, 0, 84),
+		}, {
+			Kit.Corner(12),
+			Kit.Stroke(Theme.Wood, 1.5),
+			Kit.Label({
+				FontFace = Theme.Bold,
+				Position = UDim2.fromOffset(12, 6),
+				Size = UDim2.new(1, -118, 0, 20),
+				Text = seed.DisplayName,
+			}),
+			Kit.Label({
+				Position = UDim2.fromOffset(12, 26),
+				Size = UDim2.new(1, -118, 0, 18),
+				Text = `Base time {Catalog.Duration(seed.BaseDurationSec)}`,
+				TextColor3 = Theme.TextMuted,
+				TextSize = 14,
+			}),
+			Kit.Label({
+				Position = UDim2.fromOffset(12, 44),
+				Size = UDim2.new(1, -118, 0, 36),
+				Text = Catalog.Odds(seed.TierWeights :: any),
+				TextSize = 14,
+				TextYAlignment = Enum.TextYAlignment.Top,
+			}),
+			plant.Instance,
+		})
+	end
+
+	-- Detail tanaman
+	local countdown = Kit.Label({
+		FontFace = Theme.Title,
+		LayoutOrder = 1,
+		Size = UDim2.new(1, -10, 0, 40),
+		TextSize = 30,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
+	local detailBar = Kit.Bar(Theme.Sage, { LayoutOrder = 2, Size = UDim2.new(1, -10, 0, 14) })
+	local harvestButton = Kit.Button("Harvest", Theme.Sage, {
+		LayoutOrder = 3,
+		Size = UDim2.new(1, -10, 0, 48),
+		TextSize = 18,
+	}, function()
+		if harvest(plotIndex) then
+			showPlots()
+		end
+	end)
+	local detailPage = Kit.Scroll({
+		Parent = subPage,
+		Position = UDim2.fromOffset(0, 42),
+		Size = UDim2.new(1, 0, 1, -42),
+	}, { Kit.List(12), Kit.Padding(2, 2), countdown, detailBar.Instance, harvestButton.Instance })
+	local speedups: { [string]: { Row: Frame, Text: TextLabel, Button: Kit.Button } } = {}
+	for index, itemId in SPEEDUP_ORDER do
+		local item = speedupItems[itemId]
+		local text = Kit.Label({
+			Position = UDim2.fromOffset(12, 28),
+			Size = UDim2.new(1, -118, 0, 36),
+			TextColor3 = Theme.TextMuted,
+			TextSize = 14,
+			TextYAlignment = Enum.TextYAlignment.Top,
+		})
+		local button = Kit.Button(`{item.CostShards}\nShards`, Theme.Gold, {
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -10, 0.5, 0),
+			Size = UDim2.fromOffset(86, 48),
+		}, function()
+			if Api.Call(Remotes.Functions.UseSpeedup, plotIndex, itemId) then
+				Toast.Show(`{item.DisplayName} used`)
+			end
+		end)
+		speedups[itemId] = {
+			Row = Kit.Create("Frame", {
+				Name = itemId,
+				BackgroundColor3 = Theme.Card,
+				BorderSizePixel = 0,
+				LayoutOrder = 3 + index,
+				Parent = detailPage,
+				Size = UDim2.new(1, -10, 0, 70),
+			}, {
+				Kit.Corner(12),
+				Kit.Stroke(Theme.Wood, 1.5),
+				Kit.Label({
+					FontFace = Theme.Bold,
+					Position = UDim2.fromOffset(12, 8),
+					Size = UDim2.new(1, -118, 0, 20),
+					Text = item.DisplayName,
+				}),
+				text,
+				button.Instance,
+			}),
+			Text = text,
+			Button = button,
+		}
+	end
+
+	local function refreshPlots(profile: State.Profile)
+		for index, cell in cells do
+			local plot = profile.Plots[index]
+			local color, status, progress = Theme.Card, "", nil :: number?
+			if not plot then
+				color, status = Theme.Disabled, "Locked"
+			elseif plot.SeedId == nil then
+				status = "Empty\nTap to plant"
+			else
+				local remaining = getRemaining(plot)
+				if remaining > 0 then
+					status = `{getSeedName(plot.SeedId)}\n{Catalog.Duration(remaining)}`
+					progress = getProgress(plot, remaining)
+				else
+					color, status = Theme.Sage, `{getSeedName(plot.SeedId)}\nHarvest!`
+				end
+			end
+			cell.Instance.BackgroundColor3 = color
+			cell.Status.Text = status
+			cell.Status.TextColor3 = if plot then Theme.Text else Theme.TextMuted
+			cell.Bar.Instance.Visible = progress ~= nil
+			cell.Bar.Set(progress or 0)
+		end
+	end
+
+	local function refreshDetail(profile: State.Profile, plot: State.Plot, seedId: string)
+		local seed = SeedCatalog.GetSeed(seedId)
+		local remaining = getRemaining(plot)
+		local isReady = remaining <= 0
+		subTitle.Text = `Plot {plotIndex}: {getSeedName(seedId)}`
+		countdown.Text = if isReady then "Ready!" else Catalog.Duration(remaining)
+		detailBar.Set(getProgress(plot, remaining))
+		harvestButton.Instance.Visible = isReady
+		for itemId, row in speedups do
+			local cut = math.min(remaining, SeedCatalog.GetSpeedupReductionSec(itemId, remaining))
+			local text = `Saves {Catalog.Duration(cut)}`
+			local hasUses = true
+			if itemId == "ChronoDew" and seed then
+				local usesLeft = math.max(0, seed.MaxChronoUses - (plot.ChronoUses or 0))
+				hasUses = usesLeft > 0
+				text ..= `\n{usesLeft} of {seed.MaxChronoUses} uses left`
+			end
+			row.Row.Visible = not isReady
+			row.Text.Text = text
+			row.Button.SetEnabled(hasUses and profile.Shards >= speedupItems[itemId].CostShards)
+		end
+	end
+
+	refresh = function()
+		if not window.IsOpen() then
+			return
+		end
+		local profile = State.Get()
+		local plot = if profile then profile.Plots[plotIndex] else nil
+		local seedId = if plot then plot.SeedId else nil
+		-- Kembali ke daftar jika isi plot sudah tidak cocok dengan tampilan yang terbuka.
+		if (view == "Seeds" and seedId ~= nil) or (view == "Detail" and seedId == nil) then
+			view = "Plots"
+		end
+		plotsPage.Visible = view == "Plots"
+		subPage.Visible = view ~= "Plots"
+		seedsPage.Visible = view == "Seeds"
+		detailPage.Visible = view == "Detail"
+		if not profile then
+			return
+		end
+		if view == "Plots" then
+			refreshPlots(profile)
+		elseif view == "Seeds" then
+			subTitle.Text = `Choose a seed for Plot {plotIndex}`
+			for _, entry in plantButtons do
+				entry.Button.SetEnabled(canAfford(profile, entry.Seed))
+			end
+		elseif plot and seedId then
+			refreshDetail(profile, plot, seedId)
+		end
+	end
+
+	State.OnChanged(function()
+		refresh()
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(TICK)
+			if view ~= "Seeds" then
+				refresh()
+			end
+		end
+	end)
+	return window
+end
+
+return table.freeze(GardenPanel)

@@ -1,0 +1,54 @@
+--!strict
+-- State: salinan profil terakhir dari server. Hanya untuk ditampilkan; server tetap penentu semua hasil.
+
+export type Pet = { Id: string, SpeciesId: string, TierId: string }
+
+export type Plot = {
+	SeedId: string?,
+	PlantedAt: number?,
+	ReadyAt: number?,
+	ChronoUses: number?,
+}
+
+-- Bagian Profile di ProfileStore yang dipakai UI.
+export type Profile = {
+	Coins: number,
+	Essence: number,
+	Shards: number,
+	Pets: { [string]: Pet },
+	Codex: { [string]: number },
+	GachaPity: number,
+	UnlockedPlots: number,
+	Plots: { Plot },
+}
+
+local profile: Profile? = nil
+local callbacks: { (profile: Profile) -> () } = {}
+local scheduled = false
+
+local State = {}
+
+function State.Get(): Profile?
+	return profile
+end
+
+-- Satu aksi server bisa mengirim beberapa pembaruan; callback cukup dipanggil sekali untuk semuanya.
+function State.Set(new: Profile)
+	profile = new
+	if scheduled then
+		return
+	end
+	scheduled = true
+	task.defer(function()
+		scheduled = false
+		for _, callback in callbacks do
+			task.spawn(callback, profile :: Profile)
+		end
+	end)
+end
+
+function State.OnChanged(callback: (profile: Profile) -> ())
+	table.insert(callbacks, callback)
+end
+
+return table.freeze(State)
