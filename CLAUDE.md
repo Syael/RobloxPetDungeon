@@ -94,7 +94,8 @@ Setiap Model punya 4 socket berupa `Attachment`, dengan nama persis:
 
 ## Catatan Teknis
 
-- DungeonService masih menerima masuk langsung ke lantai mana pun. Validasinya perlu dikunci di sisi server sebelum rilis.
+- [Selesai] Validasi lantai masuk di `EnterDungeon` sudah dikunci: hanya menerima `startFloor` kosong atau 1, lainnya ditolak dengan `InvalidFloor`.
+- [Belum] `ClearFloor` masih menunggu sistem pertarungan 25 lantai. Saat ini server hanya mengecek jeda 20 detik.
 
 ## Template Prompt
 

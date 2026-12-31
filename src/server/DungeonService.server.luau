@@ -13,6 +13,8 @@ local ProfileStore = require(ServerScriptService.Modules.ProfileStore)
 local RemoteGuard = require(ServerScriptService.Modules.RemoteGuard)
 local Remotes = require(ReplicatedStorage.RemotesBootstrap)
 
+local START_FLOOR = 1 -- setiap run selalu mulai dari sini
+
 type Session = {
 	RunId: string?, -- nil = tidak ada run aktif
 	FloorStartedAt: number,
@@ -87,10 +89,11 @@ local function enterDungeon(player: Player, startFloor: number?): Remotes.Result
 		if session.LastExitAt and os.time() - session.LastExitAt < Constants.ReentryCooldownSec then
 			return fail("ReentryCooldown")
 		end
-		local floor = if startFloor == nil then 1 else startFloor
-		if not isValidFloor(floor) then
+		-- Client tidak boleh memilih lantai: lantai tinggi hanya bisa dicapai dengan menyelesaikan lantai sebelumnya.
+		if startFloor ~= nil and startFloor ~= START_FLOOR then
 			return fail("InvalidFloor")
 		end
+		local floor = START_FLOOR
 
 		-- Mulai dari sini jangan ada kode yang yield: transaksi harus selesai utuh.
 		assert(ProfileStore.SetInDungeon(player, true, floor), "Gagal masuk dungeon")
