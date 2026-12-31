@@ -98,7 +98,7 @@ Setiap Model punya 4 socket berupa `Attachment`, dengan nama persis:
 - Ritual Demi-God aktif di PlotService: `DemiGodRitualSeed` siap dipanen setelah melewati Rain, Sunburst, dan SporeNight selama pemiliknya ada di server. Progres disimpan di `Plot.RitualSteps` (gabungan bit di `SeedCatalog.RitualCheckpoints`).
 - Penyimpanan: satu DataStore `PlayerSave_v1` (`player_<UserId>` dan `trade_<id>`), `SchemaVersion` 2.
 - Ritual Demi-God (harga, batas 1 aktif, progres cuaca, panen, tampilan desktop dan ponsel) sudah diuji di Roblox Studio.
-- [Belum] Persistensi Play -> Stop -> Play di `PlayerSave_v1_Studio` belum diuji, karena place belum di-publish. Simpan dan muat ulang seluruh profil sudah lolos di penyimpanan memori Studio.
+- [Selesai] Persistensi Play -> Stop -> Play di `PlayerSave_v1_Studio` sudah diuji di place yang di-publish (privat): seluruh profil termasuk `RitualSteps` utuh, dan lantai dungeon kembali ke 0.
 - Dungeon (3 wave, boss lantai 5, keluar, dan kalah) serta panel Team dan Dungeon di desktop dan ponsel sudah diuji di Roblox Studio. Gacha, Fuse, Trade, dan Shop baru diuji lewat simulasi.
 - Saldo (Coins, Essence, Shards) ada di bar atas Roblox (`ScreenInsets.TopbarSafeInsets`), supaya tidak tertutup daftar pemain bawaan.
 
