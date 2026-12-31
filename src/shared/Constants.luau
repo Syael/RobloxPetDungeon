@@ -96,6 +96,38 @@ for _, expansion in PLOT_EXPANSIONS do
 end
 table.freeze(PLOT_EXPANSIONS)
 
+-- Hadiah dungeon per clear. Indeks = nomor lantai, satu baris = 5 lantai (F1-F5, F6-F10, dan seterusnya).
+-- stylua: ignore
+local ESSENCE_PER_FLOOR: { number } = {
+	0, 0, 0, 0, 0,
+	1, 1, 1, 1, 1,
+	1, 1, 1, 1, 1,
+	2, 2, 2, 2, 2,
+	4, 4, 4, 4, 4,
+}
+-- Kunci: nomor lantai. Bonus Essence sekali per siklus mingguan, ikut dihitung dalam WeeklyEssenceCap.
+local MILESTONE_ESSENCE_BONUS: { [number]: number } = {
+	[10] = 1,
+	[15] = 1,
+	[20] = 2,
+	[25] = 2,
+}
+-- stylua: ignore
+local SHARDS_PER_FLOOR: { number } = {
+	10, 20, 30, 40, 50,
+	60, 70, 80, 90, 100,
+	110, 120, 130, 140, 150,
+	160, 170, 180, 190, 200,
+	210, 220, 230, 240, 250,
+}
+table.freeze(ESSENCE_PER_FLOOR)
+table.freeze(SHARDS_PER_FLOOR)
+table.freeze(MILESTONE_ESSENCE_BONUS)
+
+-- Modifier lantai dipilih berurutan dari daftar ini sesuai nomor lantai.
+local MODIFIER_POOL: { string } = { "Frenzy", "Fortified", "Haste", "Thorns", "Regeneration" }
+table.freeze(MODIFIER_POOL)
+
 local Constants = {
 	PetTiers = PET_TIERS,
 	PetSpecies = PET_SPECIES,
@@ -111,6 +143,15 @@ local Constants = {
 	BaseUnlockedPlots = 9,
 	MaxUnlockedPlots = 15,
 	PlotExpansions = PLOT_EXPANSIONS,
+	-- Dungeon. Essence dari dungeon dibatasi WeeklyEssenceCap per siklus mingguan.
+	MaxFloors = 25,
+	WeeklyEssenceCap = 24,
+	EssencePerFloor = ESSENCE_PER_FLOOR,
+	MilestoneEssenceBonus = MILESTONE_ESSENCE_BONUS,
+	ShardsPerFloor = SHARDS_PER_FLOOR,
+	MinFloorClearSeconds = 20, -- clear yang lebih cepat dari ini ditolak
+	ReentryCooldownSec = 30, -- jeda masuk lagi setelah keluar sebelum run selesai
+	ModifierPool = MODIFIER_POOL,
 	StartingCoins = 500,
 	GachaCost = 100,
 	-- Hard pity: gacha ke-GachaPityLimit pasti GachaPityTierId ke atas jika sebelumnya belum dapat.

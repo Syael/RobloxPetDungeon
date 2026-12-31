@@ -15,6 +15,7 @@ local ProfileDataStore = require(ServerScriptService.Modules.ProfileDataStore)
 
 local LOCK_WAIT = 60 -- detik menunggu server lain melepas profil
 local LOCK_RETRY = 3
+local WEEK_SECONDS = 7 * 24 * 60 * 60
 
 export type Pet = {
 	Id: string,
@@ -40,7 +41,20 @@ export type Profile = {
 	GachaPity: number, -- jumlah gacha beruntun tanpa tier pity
 	UnlockedPlots: number, -- BaseUnlockedPlots sampai MaxUnlockedPlots
 	Plots: { Plot }, -- indeks 1 sampai UnlockedPlots
-	InDungeon: boolean, -- lock gacha dan fuse; selalu false saat profil dimuat
+	WeeklyEssenceEarned: number, -- Essence dari dungeon pada siklus mingguan ini
+	WeeklyResetAt: number, -- os.time() saat siklus mingguan berikutnya dimulai
+	ClaimedMilestoneFloors: { number }, -- lantai yang bonus milestone-nya sudah dibayar pada siklus ini
+	CurrentFloor: number, -- lantai dungeon yang sedang dijalani; 0 = di luar dungeon
+	InDungeon: boolean, -- lock gacha, fuse, konversi, dan plot; selalu false saat profil dimuat
+}
+
+export type FloorReward = {
+	Floor: number, -- lantai yang baru diselesaikan
+	Shards: number,
+	Essence: number, -- termasuk MilestoneEssence, setelah dibatasi WeeklyEssenceCap
+	MilestoneEssence: number,
+	CurrentFloor: number, -- 0 jika run selesai
+	Completed: boolean,
 }
 
 type ChangedCallback = (player: Player, snapshot: Profile) -> ()
@@ -74,6 +88,10 @@ local function copyProfile(profile: Profile): Profile
 		GachaPity = profile.GachaPity,
 		UnlockedPlots = profile.UnlockedPlots,
 		Plots = plots,
+		WeeklyEssenceEarned = profile.WeeklyEssenceEarned,
+		WeeklyResetAt = profile.WeeklyResetAt,
+		ClaimedMilestoneFloors = table.clone(profile.ClaimedMilestoneFloors),
+		CurrentFloor = profile.CurrentFloor,
 		InDungeon = profile.InDungeon,
 	}
 end
@@ -145,9 +163,28 @@ local function createProfile(saved: any): Profile
 		GachaPity = if type(source.GachaPity) == "number" then source.GachaPity else 0,
 		UnlockedPlots = unlockedPlots,
 		Plots = createPlots(source.Plots, unlockedPlots),
+		WeeklyEssenceEarned = if type(source.WeeklyEssenceEarned) == "number" then source.WeeklyEssenceEarned else 0,
+		WeeklyResetAt = if type(source.WeeklyResetAt) == "number" then source.WeeklyResetAt else os.time() + WEEK_SECONDS,
+		ClaimedMilestoneFloors = if type(source.ClaimedMilestoneFloors) == "table"
+			then source.ClaimedMilestoneFloors
+			else {},
+		CurrentFloor = 0,
 		-- Sengaja tidak dibaca dari data tersimpan: sesi dungeon berakhir saat pemain keluar.
 		InDungeon = false,
 	}
+end
+
+-- Tidak yield dan tidak memberi tahu perubahan. true jika siklus mingguan baru dimulai.
+local function resetWeeklyIfDue(profile: Profile): boolean
+	local overdue = os.time() - profile.WeeklyResetAt
+	if overdue < 0 then
+		return false
+	end
+	profile.WeeklyEssenceEarned = 0
+	profile.ClaimedMilestoneFloors = {}
+	-- Maju dari jadwal lama, melewati minggu yang tidak dimainkan.
+	profile.WeeklyResetAt += (math.floor(overdue / WEEK_SECONDS) + 1) * WEEK_SECONDS
+	return true
 end
 
 local function writeAndUnlock(player: Player, token: string, data: any)
@@ -222,6 +259,9 @@ function ProfileStore.Release(player: Player)
 	if not profile then
 		return
 	end
+	-- Keluar dari game mengakhiri run dungeon.
+	profile.InDungeon = false
+	profile.CurrentFloor = 0
 	profiles[player] = nil
 	tokens[player] = nil
 	writeAndUnlock(player, token, profile)
@@ -388,15 +428,78 @@ function ProfileStore.SetPlot(player: Player, plotIndex: number, plot: Plot?): b
 	return true
 end
 
+-- Mengubah InDungeon dan CurrentFloor sekaligus. currentFloor wajib 0 jika inDungeon false.
 -- false jika profil belum dimuat.
-function ProfileStore.SetInDungeon(player: Player, inDungeon: boolean): boolean
+function ProfileStore.SetInDungeon(player: Player, inDungeon: boolean, currentFloor: number): boolean
+	assert(
+		if inDungeon
+			then currentFloor % 1 == 0 and currentFloor >= 1 and currentFloor <= Constants.MaxFloors
+			else currentFloor == 0,
+		"CurrentFloor tidak sesuai dengan InDungeon"
+	)
 	local profile = profiles[player]
 	if not profile then
 		return false
 	end
 	profile.InDungeon = inDungeon
+	profile.CurrentFloor = currentFloor
 	notifyChanged(player, profile)
 	return true
+end
+
+-- Memulai siklus mingguan baru jika WeeklyResetAt sudah lewat. false jika profil belum dimuat.
+function ProfileStore.RefreshWeeklyEssence(player: Player): boolean
+	local profile = profiles[player]
+	if not profile then
+		return false
+	end
+	if resetWeeklyIfDue(profile) then
+		notifyChanged(player, profile)
+	end
+	return true
+end
+
+-- Menyelesaikan CurrentFloor dalam satu transaksi tanpa yield: reset mingguan jika perlu, beri Shards dan
+-- Essence (lantai + milestone yang belum diklaim, dibatasi WeeklyEssenceCap), lalu naik lantai atau mengakhiri run setelah lantai terakhir.
+-- nil jika profil belum dimuat, pemain di luar dungeon, atau CurrentFloor tidak valid.
+function ProfileStore.CompleteFloor(player: Player): FloorReward?
+	local profile = profiles[player]
+	if not profile or not profile.InDungeon then
+		return nil
+	end
+	local floor = profile.CurrentFloor
+	local shards, baseEssence = Constants.ShardsPerFloor[floor], Constants.EssencePerFloor[floor]
+	if not shards or not baseEssence then
+		return nil
+	end
+
+	resetWeeklyIfDue(profile)
+	local remainingCap = math.max(0, Constants.WeeklyEssenceCap - profile.WeeklyEssenceEarned)
+	local floorEssence = math.min(baseEssence, remainingCap)
+	local milestoneEssence = 0
+	if not table.find(profile.ClaimedMilestoneFloors, floor) then
+		milestoneEssence = math.min(Constants.MilestoneEssenceBonus[floor] or 0, remainingCap - floorEssence)
+	end
+	if milestoneEssence > 0 then
+		table.insert(profile.ClaimedMilestoneFloors, floor)
+	end
+	local essence = floorEssence + milestoneEssence
+	profile.Shards += shards
+	profile.Essence += essence
+	profile.WeeklyEssenceEarned += essence
+
+	local completed = floor >= Constants.MaxFloors
+	profile.CurrentFloor = if completed then 0 else floor + 1
+	profile.InDungeon = not completed
+	notifyChanged(player, profile)
+	return {
+		Floor = floor,
+		Shards = shards,
+		Essence = essence,
+		MilestoneEssence = milestoneEssence,
+		CurrentFloor = profile.CurrentFloor,
+		Completed = completed,
+	}
 end
 
 return table.freeze(ProfileStore)
