@@ -56,8 +56,8 @@ local function isRitual(plot: State.Plot): boolean
 end
 
 local function isReady(plot: State.Plot): boolean
-	if isRitual(plot) then
-		return SeedCatalog.IsBloomReady(plot.RitualSteps or 0)
+	if isRitual(plot) and not SeedCatalog.IsBloomReady(plot.RitualSteps or 0) then
+		return false
 	end
 	return getRemaining(plot) <= 0
 end
@@ -65,6 +65,12 @@ end
 -- "1/3 weathers"
 local function getRitualStatus(steps: number): string
 	return `{SeedCatalog.CountRitualSteps(steps)}/{#SeedCatalog.RitualCheckpoints} weathers`
+end
+
+-- Rata-rata dari waktu tumbuh dan cuaca yang sudah dilalui.
+local function getRitualProgress(plot: State.Plot, remaining: number): number
+	local steps = SeedCatalog.CountRitualSteps(plot.RitualSteps or 0) / #SeedCatalog.RitualCheckpoints
+	return (getProgress(plot, remaining) + steps) / 2
 end
 
 local function getSeedName(seedId: string): string
@@ -77,6 +83,8 @@ local function canAfford(profile: State.Profile, seed: SeedCatalog.SeedDef): boo
 		return profile.Coins >= seed.Price
 	elseif seed.CurrencyType == "Shards" then
 		return profile.Shards >= seed.Price
+	elseif seed.CurrencyType == "Essence" then
+		return profile.Essence >= seed.Price
 	end
 	return true
 end
@@ -197,7 +205,7 @@ function GardenPanel.Create(parent: Instance): Window.Window
 		local plant = Kit.Button(
 			if seed.Price == 0 then "Free" else `{Catalog.Number(seed.Price)}\n{seed.CurrencyType}`,
 			Theme.Sage,
-			{ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(86, 48) },
+			{ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0, 53), Size = UDim2.fromOffset(86, 48) },
 			function()
 				local data = Api.Call(Remotes.Functions.PlantCrop, plotIndex, seed.Id)
 				if data then
@@ -208,14 +216,14 @@ function GardenPanel.Create(parent: Instance): Window.Window
 		)
 		table.insert(plantButtons, { Seed = seed, Button = plant })
 		local growTime = Kit.Label({
-			Position = UDim2.fromOffset(12, 26),
+			Position = UDim2.fromOffset(12, 48),
 			Size = UDim2.new(1, -118, 0, 18),
 			TextColor3 = Theme.TextMuted,
 			TextSize = 14,
 		})
 		local function refreshGrowTime()
 			if seed.IsRitual then
-				growTime.Text = `{#SeedCatalog.RitualCheckpoints} weathers · {SeedCatalog.MaxActiveRituals} at a time`
+				growTime.Text = `Fixed time {Catalog.Duration(seed.BaseDurationSec)}`
 				return
 			end
 			local weather: any = ReplicatedStorage:GetAttribute("ActiveWeather")
@@ -225,13 +233,14 @@ function GardenPanel.Create(parent: Instance): Window.Window
 		end
 		ReplicatedStorage:GetAttributeChangedSignal("ActiveWeather"):Connect(refreshGrowTime)
 		refreshGrowTime()
-		Kit.Create("Frame", {
+		local tier = Catalog.Tiers[seed.TierTag]
+		local row: Frame = Kit.Create("Frame", {
 			Name = seed.Id,
 			BackgroundColor3 = Theme.Card,
 			BorderSizePixel = 0,
 			LayoutOrder = index,
 			Parent = seedsPage,
-			Size = UDim2.new(1, -10, 0, 84),
+			Size = UDim2.new(1, -10, 0, if seed.Description then 164 else 106),
 		}, {
 			Kit.Corner(12),
 			Kit.Stroke(Theme.Wood, 1.5),
@@ -241,9 +250,19 @@ function GardenPanel.Create(parent: Instance): Window.Window
 				Size = UDim2.new(1, -118, 0, 20),
 				Text = seed.DisplayName,
 			}),
+			Kit.Label({
+				BackgroundColor3 = tier.Color,
+				BackgroundTransparency = 0,
+				FontFace = Theme.Bold,
+				Position = UDim2.fromOffset(12, 28),
+				Size = UDim2.fromOffset(80, 18),
+				Text = tier.DisplayName,
+				TextSize = 12,
+				TextXAlignment = Enum.TextXAlignment.Center,
+			}, { Kit.Corner(6) }),
 			growTime,
 			Kit.Label({
-				Position = UDim2.fromOffset(12, 44),
+				Position = UDim2.fromOffset(12, 66),
 				Size = UDim2.new(1, -118, 0, 36),
 				Text = Catalog.Odds(seed.TierWeights :: any),
 				TextSize = 14,
@@ -251,6 +270,17 @@ function GardenPanel.Create(parent: Instance): Window.Window
 			}),
 			plant.Instance,
 		})
+		if seed.Description then
+			Kit.Label({
+				Parent = row,
+				Position = UDim2.fromOffset(12, 102),
+				Size = UDim2.new(1, -24, 0, 56),
+				Text = seed.Description,
+				TextColor3 = Theme.TextMuted,
+				TextSize = 14,
+				TextYAlignment = Enum.TextYAlignment.Top,
+			})
+		end
 	end
 
 	-- Detail tanaman
@@ -279,7 +309,7 @@ function GardenPanel.Create(parent: Instance): Window.Window
 	local ritualText = Kit.Label({
 		LayoutOrder = 4,
 		Parent = detailPage,
-		Size = UDim2.new(1, -10, 0, 110),
+		Size = UDim2.new(1, -10, 0, 150),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Top,
 	})
@@ -340,9 +370,9 @@ function GardenPanel.Create(parent: Instance): Window.Window
 				if isReady(plot) then
 					color, status = Theme.Sage, `{getSeedName(plot.SeedId)}\nHarvest!`
 				elseif isRitual(plot) then
-					local steps = plot.RitualSteps or 0
-					status = `Ritual Seed\n{getRitualStatus(steps)}`
-					progress = SeedCatalog.CountRitualSteps(steps) / #SeedCatalog.RitualCheckpoints
+					local wait = if remaining > 0 then `{Catalog.Duration(remaining)}\n` else ""
+					status = `{getSeedName(plot.SeedId)}\n{wait}{getRitualStatus(plot.RitualSteps or 0)}`
+					progress = getRitualProgress(plot, remaining)
 				else
 					status = `{getSeedName(plot.SeedId)}\n{Catalog.Duration(remaining)}`
 					progress = getProgress(plot, remaining)
@@ -360,22 +390,25 @@ function GardenPanel.Create(parent: Instance): Window.Window
 		local seed = SeedCatalog.GetSeed(seedId)
 		local remaining = getRemaining(plot)
 		local ready, ritual = isReady(plot), isRitual(plot)
-		subTitle.Text = `Plot {plotIndex}: {if ritual then "Ritual Seed" else getSeedName(seedId)}`
+		subTitle.Text = `Plot {plotIndex}: {getSeedName(seedId)}`
 		harvestButton.Instance.Visible = ready
 		ritualText.Visible = ritual
-		if ritual then
+		if ritual and seed then
 			local steps = plot.RitualSteps or 0
-			local lines = {}
+			local lines = { Catalog.Odds(seed.TierWeights :: any) }
 			for _, checkpoint in SeedCatalog.RitualCheckpoints do
 				local done = SeedCatalog.HasRitualStep(steps, checkpoint.Bit)
 				table.insert(lines, `{checkpoint.DisplayName}: {if done then "done" else "waiting"}`)
 			end
-			if not ready then
+			if not SeedCatalog.IsBloomReady(steps) then
 				table.insert(lines, "Stay in the game while the weather changes.")
 			end
 			ritualText.Text = table.concat(lines, "\n")
-			countdown.Text = if ready then "Ready!" else getRitualStatus(steps)
-			detailBar.Set(SeedCatalog.CountRitualSteps(steps) / #SeedCatalog.RitualCheckpoints)
+			countdown.Text = if ready
+				then "Ready!"
+				elseif remaining > 0 then Catalog.Duration(remaining)
+				else getRitualStatus(steps)
+			detailBar.Set(getRitualProgress(plot, remaining))
 		else
 			countdown.Text = if ready then "Ready!" else Catalog.Duration(remaining)
 			detailBar.Set(getProgress(plot, remaining))

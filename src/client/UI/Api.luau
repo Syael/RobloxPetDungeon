@@ -12,6 +12,7 @@ local MESSAGES: { [string]: string } = {
 	InDungeon = "You can't do that inside a dungeon.",
 	InsufficientCoins = "Not enough Coins.",
 	InsufficientShards = "Not enough Shards.",
+	InsufficientEssence = "Not enough Essence.",
 	InsufficientMaterials = "Not enough Essence or Shards.",
 	PetNotOwned = "That pet is no longer available.",
 	PlotOccupied = "Something is already growing there.",

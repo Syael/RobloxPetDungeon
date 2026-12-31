@@ -3,13 +3,15 @@
 
 local SeedCatalog = {}
 
-export type CurrencyType = "Coins" | "Shards" | "Free"
+export type CurrencyType = "Coins" | "Shards" | "Essence" | "Free"
 export type WeatherType = "Clear" | "Rain" | "Sunburst" | "SporeNight"
 export type PetTier = "Common" | "Uncommon" | "Rare" | "Mythic" | "Ancient" | "DemiGod"
 
 export type SeedDef = {
     Id: string,
     DisplayName: string,
+    TierTag: PetTier, -- label tier di UI; tidak memengaruhi hasil panen
+    Description: string?,
     BaseDurationSec: number,
     CurrencyType: CurrencyType,
     Price: number,
@@ -25,6 +27,7 @@ SeedCatalog.Seeds = {
     StarterSprout = {
         Id = "StarterSprout",
         DisplayName = "Starter Sprout",
+        TierTag = "Common",
         BaseDurationSec = 15,
         CurrencyType = "Free",
         Price = 0,
@@ -37,7 +40,8 @@ SeedCatalog.Seeds = {
     },
     CommonSeed = {
         Id = "CommonSeed",
-        DisplayName = "Common Seed",
+        DisplayName = "Meadow Sprout",
+        TierTag = "Common",
         BaseDurationSec = 360,
         CurrencyType = "Coins",
         Price = 100,
@@ -50,7 +54,8 @@ SeedCatalog.Seeds = {
     },
     UncommonSeed = {
         Id = "UncommonSeed",
-        DisplayName = "Uncommon Seed",
+        DisplayName = "Breeze Clover",
+        TierTag = "Uncommon",
         BaseDurationSec = 1500,
         CurrencyType = "Coins",
         Price = 450,
@@ -63,7 +68,8 @@ SeedCatalog.Seeds = {
     },
     RareSeed = {
         Id = "RareSeed",
-        DisplayName = "Rare Seed",
+        DisplayName = "Azure Bud",
+        TierTag = "Rare",
         BaseDurationSec = 5400,
         CurrencyType = "Coins",
         Price = 1800,
@@ -76,10 +82,11 @@ SeedCatalog.Seeds = {
     },
     MythicSeed = {
         Id = "MythicSeed",
-        DisplayName = "Mythic Seed",
+        DisplayName = "Spore Lotus",
+        TierTag = "Mythic",
         BaseDurationSec = 18000,
-        CurrencyType = "Shards",
-        Price = 400,
+        CurrencyType = "Essence",
+        Price = 4,
         PreferredWeather = "SporeNight",
         WeatherSpeedMult = 1.35,
         TierFloor = "Rare",
@@ -89,10 +96,11 @@ SeedCatalog.Seeds = {
     },
     AncientSeed = {
         Id = "AncientSeed",
-        DisplayName = "Ancient Seed",
-        BaseDurationSec = 64800,
-        CurrencyType = "Shards",
-        Price = 1200,
+        DisplayName = "Sunrelic Seed",
+        TierTag = "Ancient",
+        BaseDurationSec = 43200,
+        CurrencyType = "Essence",
+        Price = 8,
         PreferredWeather = "SporeNight",
         WeatherSpeedMult = 1.35,
         TierFloor = "Mythic",
@@ -102,16 +110,18 @@ SeedCatalog.Seeds = {
     },
     DemiGodRitualSeed = {
         Id = "DemiGodRitualSeed",
-        DisplayName = "Ritual Seed (Demi-God)",
-        BaseDurationSec = 0,
-        CurrencyType = "Shards",
-        Price = 65000, -- nilai sementara; kira-kira biaya rata-rata satu Demi-God lewat fuse
+        DisplayName = "Astral Crown",
+        TierTag = "DemiGod",
+        Description = "Must grow a full 24h and pass Rain, Sunburst and Spore Night. Can't be sped up. Max 1 active.",
+        BaseDurationSec = 86400,
+        CurrencyType = "Essence",
+        Price = 12, -- dua ritual per minggu dari Constants.WeeklyEssenceCap
         PreferredWeather = nil,
         WeatherSpeedMult = 1.0,
-        TierFloor = "DemiGod",
+        TierFloor = "Ancient",
         MaxChronoUses = 0,
         IsRitual = true,
-        TierWeights = { DemiGod = 100 },
+        TierWeights = { Ancient = 65, DemiGod = 35 }, -- peluang murni, tanpa pity
     },
 } :: { [string]: SeedDef }
 
@@ -171,7 +181,7 @@ function SeedCatalog.CountRitualSteps(steps: number): number
     return count
 end
 
--- true jika semua cuaca sudah dilalui, jadi tanaman ritual siap dipanen.
+-- true jika semua cuaca sudah dilalui. Tanaman ritual juga harus menunggu ReadyAt sebelum dipanen.
 function SeedCatalog.IsBloomReady(steps: number): boolean
     return SeedCatalog.CountRitualSteps(steps) == #SeedCatalog.RitualCheckpoints
 end
@@ -199,8 +209,12 @@ function SeedCatalog.GetEffectiveDuration(
     usedTonic: boolean
 ): number
     local def = SeedCatalog.Seeds[seedId]
-    if not def or def.IsRitual then
+    if not def then
         return 0
+    end
+    -- Waktu ritual selalu penuh: tidak dipercepat cuaca, pass, atau tonic.
+    if def.IsRitual then
+        return def.BaseDurationSec
     end
 
     local mult = 1.0

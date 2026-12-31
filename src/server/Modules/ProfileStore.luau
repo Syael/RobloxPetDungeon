@@ -693,6 +693,18 @@ function ProfileStore.AddEssence(player: Player, amount: number): boolean
 	return true
 end
 
+-- false jika profil belum dimuat atau saldo kurang. Saldo tidak berubah saat gagal.
+function ProfileStore.SpendEssence(player: Player, amount: number): boolean
+	assertAmount(amount)
+	local profile = profiles[player]
+	if not profile or profile.Essence < amount then
+		return false
+	end
+	profile.Essence -= amount
+	notifyChanged(player, profile)
+	return true
+end
+
 -- Memotong Essence dan Shards sekaligus, atau tidak sama sekali.
 -- false jika profil belum dimuat atau salah satunya kurang.
 function ProfileStore.SpendFuseMaterials(player: Player, essence: number, shards: number): boolean

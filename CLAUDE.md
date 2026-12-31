@@ -95,7 +95,7 @@ Setiap Model punya 4 socket berupa `Attachment`, dengan nama persis:
 - Pertarungan dungeon aktif: 3 wave per lantai, boss tiap 5 lantai, serangan balik musuh dengan prioritas Tank, dan run berakhir jika semua pet kalah. Tombol "Next Floor" menggantikan tombol Clear Floor khusus Studio.
 - Pemilihan tim aktif: tab Team di InventoryPanel, remote `SetParty`, dan `PartyIds` di profil. Tim kosong diisi otomatis dengan pet ber-damage tertinggi.
 - Cuaca aktif (`src/server/Modules/WeatherService.luau`): memengaruhi mutasi panen, waktu tumbuh bibit, dan damage pet tertentu.
-- Ritual Demi-God aktif di PlotService: `DemiGodRitualSeed` siap dipanen setelah melewati Rain, Sunburst, dan SporeNight selama pemiliknya ada di server. Progres disimpan di `Plot.RitualSteps` (gabungan bit di `SeedCatalog.RitualCheckpoints`).
+- Ritual Demi-God aktif di PlotService: `DemiGodRitualSeed` (Astral Crown) siap dipanen setelah 24 jam penuh dan melewati Rain, Sunburst, dan SporeNight selama pemiliknya ada di server. Waktunya tidak bisa dipercepat (cuaca, pass, Dew Drop, Chrono Dew). Hasil panen murni 35% Demi-God / 65% Ancient, tanpa pity. Progres disimpan di `Plot.RitualSteps` (gabungan bit di `SeedCatalog.RitualCheckpoints`).
 - Penyimpanan: satu DataStore `PlayerSave_v1` (`player_<UserId>` dan `trade_<id>`), `SchemaVersion` 2.
 - Ritual Demi-God (harga, batas 1 aktif, progres cuaca, panen, tampilan desktop dan ponsel) sudah diuji di Roblox Studio.
 - [Selesai] Persistensi Play -> Stop -> Play di `PlayerSave_v1_Studio` sudah diuji di place yang di-publish (privat): seluruh profil termasuk `RitualSteps` utuh, dan lantai dungeon kembali ke 0.
@@ -109,7 +109,8 @@ Setiap Model punya 4 socket berupa `Attachment`, dengan nama persis:
 - [Belum] Modifier lantai dan efek khusus skill (`SkillDesc`) baru berupa teks, kecuali `SkillMultiplier` dan bonus damage cuaca.
 - [Belum] Skema `PlotRituals` di ProfileStore sengaja belum dipakai sampai sistem Vitality, Mood, dan pupuk dibuat.
 - [Selesai] Ritual dibatasi 1 tanaman aktif per pemain (`SeedCatalog.MaxActiveRituals`), termasuk yang siap tetapi belum dipanen.
-- [Belum] Harga `DemiGodRitualSeed` 65.000 Shards masih nilai sementara.
+- [Selesai] Batas 24 per minggu berlaku untuk **Essence** dari dungeon (`Constants.WeeklyEssenceCap`), bukan Shards. Shards tidak dibatasi. Refund konversi pet (Mythic = 1 Essence) tidak dihitung dalam batas ini.
+- [Selesai] Harga bibit: Meadow Sprout (`CommonSeed`) 100 Coins, Breeze Clover (`UncommonSeed`) 450 Coins, Azure Bud (`RareSeed`) 1.800 Coins, Spore Lotus (`MythicSeed`) 4 Essence, Sunrelic Seed (`AncientSeed`, 12 jam) 8 Essence, Astral Crown (`DemiGodRitualSeed`) 12 Essence. Id bibit tersimpan di data pemain, jadi jangan diubah.
 - [Selesai] Di ponsel mendatar, kotak stat di tab Pets dan Team pindah ke samping kartu (`layoutSkill` di InventoryPanel).
 
 ## Template Prompt

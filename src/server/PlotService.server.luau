@@ -2,8 +2,8 @@
 -- PlotService: membagikan satu nomor plot per pemain (maksimal Constants.MaxPlots).
 -- Nomor plot dipasang sebagai atribut "PlotId" di Player, jadi client bisa membacanya.
 -- Juga memproses tanam bibit pet, speedup, dan panen di plot tanam pemain (profil Plots, indeks 1 sampai UnlockedPlots).
--- Bibit ritual Demi-God tidak memakai waktu tumbuh: siap dipanen setelah melewati semua cuaca di
--- SeedCatalog.RitualCheckpoints selama pemiliknya ada di server. Progresnya disimpan di Plot.RitualSteps.
+-- Bibit ritual Demi-God siap dipanen setelah waktu tumbuhnya penuh dan melewati semua cuaca di
+-- SeedCatalog.RitualCheckpoints selama pemiliknya ada di server. Waktunya tidak bisa dipercepat. Progresnya disimpan di Plot.RitualSteps.
 -- Plot tanam yang belum ada diisi kosong oleh ProfileStore saat profil dimuat, yaitu ketika pemain bergabung.
 
 local Players = game:GetService("Players")
@@ -100,6 +100,10 @@ local function plantCrop(player: Player, plotIndex: number, seedId: string): Rem
 	elseif seed.CurrencyType == "Shards" then
 		if not ProfileStore.SpendShards(player, seed.Price) then
 			return fail("InsufficientShards")
+		end
+	elseif seed.CurrencyType == "Essence" then
+		if not ProfileStore.SpendEssence(player, seed.Price) then
+			return fail("InsufficientEssence")
 		end
 	elseif seed.CurrencyType ~= "Free" then
 		return fail("UnsupportedCurrency")
@@ -200,12 +204,11 @@ local function harvestCrop(player: Player, plotIndex: number): Remotes.Result
 	if not seed then
 		return fail("UnknownSeed")
 	end
-	if seed.IsRitual then
-		if not SeedCatalog.IsBloomReady(plotData.RitualSteps or 0) then
-			return fail("RitualNotReady")
-		end
-	elseif os.time() < (plotData.ReadyAt or math.huge) then
+	if os.time() < (plotData.ReadyAt or math.huge) then
 		return fail("NotReady")
+	end
+	if seed.IsRitual and not SeedCatalog.IsBloomReady(plotData.RitualSteps or 0) then
+		return fail("RitualNotReady")
 	end
 
 	-- Mulai dari sini jangan ada kode yang yield: transaksi harus selesai utuh.

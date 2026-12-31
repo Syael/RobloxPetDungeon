@@ -58,7 +58,7 @@ local PET_TIERS: { PetTier } = {
 	{ Id = "Rare", Order = 3, DisplayName = "Rare", Color = Color3.fromRGB(70, 140, 255), GachaWeight = 210 },
 	{ Id = "Mythic", Order = 4, DisplayName = "Mythic", Color = Color3.fromRGB(235, 60, 90), GachaWeight = 40 },
 	{ Id = "Ancient", Order = 5, DisplayName = "Ancient", Color = Color3.fromRGB(255, 175, 40), GachaWeight = 0 },
-	{ Id = "DemiGod", Order = 6, DisplayName = "Demi God", Color = Color3.fromRGB(255, 240, 150), GachaWeight = 0 },
+	{ Id = "DemiGod", Order = 6, DisplayName = "Demi-God", Color = Color3.fromRGB(255, 240, 150), GachaWeight = 0 },
 }
 
 for _, tier in PET_TIERS do
