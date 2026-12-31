@@ -35,6 +35,7 @@ type OfferColumn = {
 }
 
 local localPlayer = Players.LocalPlayer
+local TRADE_RESTRICTED = Constants.PolicyAttributes.TradeRestricted
 
 local function getName(userId: number): string
 	local player = Players:GetPlayerByUserId(userId)
@@ -257,7 +258,8 @@ function TradePanel.Create(parent: Instance, onRequestCount: (count: number) -> 
 			})
 		end
 		local waitingId = if outgoing then outgoing.UserId else nil
-		local players = Players:GetPlayers()
+		local isRestricted = localPlayer:GetAttribute(TRADE_RESTRICTED) == true
+		local players = if isRestricted then {} else Players:GetPlayers()
 		table.sort(players, function(a: Player, b: Player): boolean
 			return string.lower(a.DisplayName) < string.lower(b.DisplayName)
 		end)
@@ -283,7 +285,9 @@ function TradePanel.Create(parent: Instance, onRequestCount: (count: number) -> 
 				Kit.Label({
 					Parent = lobbyPage,
 					Size = UDim2.new(1, -10, 0, 60),
-					Text = "No one else is here to trade with yet.",
+					Text = if isRestricted
+						then "Trading is not available in your region."
+						else "No one else is here to trade with yet.",
 					TextColor3 = Theme.TextMuted,
 					TextXAlignment = Enum.TextXAlignment.Center,
 				})
@@ -487,6 +491,9 @@ function TradePanel.Create(parent: Instance, onRequestCount: (count: number) -> 
 		end
 	end)
 
+	localPlayer:GetAttributeChangedSignal(TRADE_RESTRICTED):Connect(function()
+		refresh()
+	end)
 	Players.PlayerAdded:Connect(function()
 		refresh()
 	end)

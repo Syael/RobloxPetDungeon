@@ -1,6 +1,7 @@
 --!strict
 -- GachaPanel: undi pet, tampilkan hasil terakhir, pity, dan peluang dasar per tier.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
@@ -15,6 +16,11 @@ local Window = require(script.Parent.Window)
 
 local ROLL_COOLDOWN = 0.5 -- sama dengan batas di GachaService
 local POP = TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+
+local GACHA_RESTRICTED = Constants.PolicyAttributes.GachaRestricted
+local ROLL_TEXT = `Roll · {Catalog.Number(Constants.GachaCost)} Coins`
+
+local localPlayer = Players.LocalPlayer
 
 local GachaPanel = {}
 
@@ -123,7 +129,7 @@ function GachaPanel.Create(parent: Instance): Window.Window
 		end
 	end
 
-	local roll = Kit.Button(`Roll · {Catalog.Number(Constants.GachaCost)} Coins`, Theme.Gold, {
+	local roll = Kit.Button(ROLL_TEXT, Theme.Gold, {
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.fromScale(0, 1),
 		Size = UDim2.new(1, 0, 0, 48),
@@ -147,7 +153,9 @@ function GachaPanel.Create(parent: Instance): Window.Window
 			then `Next roll is {pityTier} or better!`
 			else `{pityTier} or better guaranteed within {left} rolls`
 		pityBar.Set(profile.GachaPity / (Constants.GachaPityLimit - 1))
-		roll.SetEnabled(profile.Coins >= Constants.GachaCost)
+		local isRestricted = localPlayer:GetAttribute(GACHA_RESTRICTED) == true
+		roll.SetText(if isRestricted then "Not available in your region" else ROLL_TEXT)
+		roll.SetEnabled(not isRestricted and profile.Coins >= Constants.GachaCost)
 	end
 
 	window = Window.Create(parent, "Pet Gacha", refresh)
@@ -183,6 +191,7 @@ function GachaPanel.Create(parent: Instance): Window.Window
 	roll.Instance.Parent = window.Body
 	showResult(nil, false)
 	State.OnChanged(refresh)
+	localPlayer:GetAttributeChangedSignal(GACHA_RESTRICTED):Connect(refresh)
 	return window
 end
 

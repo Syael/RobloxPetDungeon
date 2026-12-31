@@ -207,6 +207,8 @@ local Constants = {
 	FuseRecipes = FUSE_RECIPES,
 	DemiGodFuseChance = 0.13, -- 13% tanpa pity, soft-fail 1 Ancient
 	MaxPlots = 15,
+	-- Atribut Player yang diisi PolicyGuard di server; true = dibatasi.
+	PolicyAttributes = table.freeze({ GachaRestricted = "GachaRestricted", TradeRestricted = "TradeRestricted" }),
 	-- Map Single Island dan area plot inti, dalam stud.
 	IslandSize = Vector2.new(220, 220),
 	PlotCoreSize = Vector2.new(48, 48),

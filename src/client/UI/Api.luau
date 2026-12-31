@@ -27,7 +27,9 @@ local MESSAGES: { [string]: string } = {
 	RitualNotReady = "This ritual still needs more weather.",
 	AlreadyReady = "This plant is already ready.",
 	ChronoLimitReached = "No Chrono Dew uses left on this plant.",
+	GachaRestricted = "Gacha is not available in your region.",
 	-- Trade
+	TradeRestricted = "Trading is not available in your region.",
 	InvalidTarget = "That player is not here anymore.",
 	InTrade = "Finish your current trade first.",
 	PartnerUnavailable = "That player can't trade right now.",

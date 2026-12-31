@@ -103,6 +103,7 @@ Setiap Model punya 4 socket berupa `Attachment`, dengan nama persis:
 - Saldo (Coins, Essence, Shards) ada di bar atas Roblox (`ScreenInsets.TopbarSafeInsets`), supaya tidak tertutup daftar pemain bawaan. Nama mata uang selalu tampil utuh, dengan warna tetap: Coins emas, Essence hijau, Shards biru.
 - Ekonomi bibit (harga Essence, nama botani, waktu tumbuh 12/24 jam, dan peluang 35%/65%) sudah diuji di Roblox Studio, di desktop dan ponsel.
 - Ekonomi Coins (harga, hadiah lantai, jual pet, batas harian, dan migrasi data versi 2 ke 3) sudah diuji di Roblox Studio, termasuk Play -> Stop -> Play.
+- Trade 2 pemain (tukar, batal, konfirmasi bersamaan, keluar di tengah trade) dan pembatasan PolicyService sudah diuji di Roblox Studio dengan 2 client lokal. Trade dengan DataStore asli belum diuji.
 - Max Players place 15, sama dengan `Constants.MaxPlots`. Studio selalu melaporkan 60, jadi pengecekannya di PlotService hanya berjalan di server asli.
 
 ## Catatan Teknis
@@ -118,6 +119,12 @@ Setiap Model punya 4 socket berupa `Attachment`, dengan nama persis:
 - [Selesai] Starter Sprout terkunci setelah Codex berisi 3 spesies (`MaxCodexSpecies` di SeedCatalog), supaya bibit gratis tidak bisa diputar menjadi Coins. Terbuka lagi selama pemain tidak punya pet, paling banyak 3 tanaman sekaligus (`MaxRescuePlants`, jangan melebihi `Constants.MinPetsAfterSell`). Pet hasilnya ditandai `Pet.Untradable` dan ditolak TradeService (`PetUntradable`), supaya tidak bisa dipindahkan ke akun kedua.
 - [Selesai] Harga Gacha 250 Coins. Harga bibit: Meadow Sprout (`CommonSeed`) 50 Coins, Breeze Clover (`UncommonSeed`) 200 Coins, Azure Bud (`RareSeed`) 900 Coins, Spore Lotus (`MythicSeed`) 4 Essence, Sunrelic Seed (`AncientSeed`, 12 jam) 8 Essence, Astral Crown (`DemiGodRitualSeed`) 12 Essence. Id bibit tersimpan di data pemain, jadi jangan diubah.
 - [Selesai] Di ponsel mendatar, kotak stat di tab Pets dan Team pindah ke samping kartu (`layoutSkill` di InventoryPanel).
+- [Selesai] `PolicyGuard` (server) memeriksa PolicyService saat pemain masuk dan mengisi atribut Player `GachaRestricted` dan `TradeRestricted` (`Constants.PolicyAttributes`). Gacha ditolak dengan `GachaRestricted`. Trade ditutup seluruhnya bagi pemain yang dibatasi, karena asal pet (Coins gratis atau Robux) tidak dicatat. Selama PolicyService gagal menjawab, pemain dianggap tidak dibatasi dan pemeriksaan diulang terus.
+- [Belum] Sebelum `ProductId` CoinPack atau ShardPack diisi: bibit berharga Coins dan Fuse (memakai Shards) juga termasuk paid random item menurut aturan Roblox, tetapi belum dibatasi `GachaRestricted`.
+
+## Backlog Pasca-Rilis
+
+- Update 1.1: Mining dan Pet Equip. Belum dirancang; jangan dikerjakan sebelum rilis kecuali diminta.
 
 ## Template Prompt
 

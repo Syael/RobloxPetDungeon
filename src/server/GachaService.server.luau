@@ -7,6 +7,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local Constants = require(ReplicatedStorage.Constants)
 local GachaTable = require(ServerScriptService.Modules.GachaTable)
+local PolicyGuard = require(ServerScriptService.Modules.PolicyGuard)
 local ProfileStore = require(ServerScriptService.Modules.ProfileStore)
 local RemoteGuard = require(ServerScriptService.Modules.RemoteGuard)
 local Remotes = require(ReplicatedStorage.RemotesBootstrap)
@@ -21,6 +22,9 @@ end
 local function rollGacha(player: Player): Remotes.Result
 	if not RemoteGuard.Allow(player, "RollGacha", 0.5) then
 		return { Ok = false, Error = "RateLimited" }
+	end
+	if PolicyGuard.IsGachaRestricted(player) then
+		return { Ok = false, Error = "GachaRestricted" }
 	end
 	local profile = ProfileStore.Get(player)
 	if not profile then

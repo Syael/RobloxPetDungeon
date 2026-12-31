@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Constants = require(ReplicatedStorage.Constants)
+local PolicyGuard = require(ServerScriptService.Modules.PolicyGuard)
 local ProfileStore = require(ServerScriptService.Modules.ProfileStore)
 local RemoteGuard = require(ServerScriptService.Modules.RemoteGuard)
 local Remotes = require(ReplicatedStorage.RemotesBootstrap)
@@ -126,6 +127,10 @@ end
 
 -- Alasan player belum bisa trade, atau nil jika bisa.
 local function getBlockReason(player: Player): string?
+	-- Coins bisa berasal dari Robux dan asal pet tidak dicatat, jadi seluruh trade ditutup untuk pemain ini.
+	if PolicyGuard.IsTradeRestricted(player) then
+		return "TradeRestricted"
+	end
 	local profile = ProfileStore.Get(player)
 	if not profile then
 		return "ProfileNotLoaded"
