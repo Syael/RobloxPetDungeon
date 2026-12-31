@@ -66,6 +66,9 @@ local Remotes = {
 		GetDungeonState = getFunction("GetDungeonState"),
 		RequestTrade = getFunction("RequestTrade"),
 		RespondTrade = getFunction("RespondTrade"),
+		SetTradeOffer = getFunction("SetTradeOffer"),
+		ConfirmTrade = getFunction("ConfirmTrade"),
+		CancelTrade = getFunction("CancelTrade"),
 	},
 }
 

@@ -37,7 +37,7 @@ export type Profile = {
 	Essence: number, -- bahan fuse
 	Shards: number, -- bahan fuse
 	Pets: { [string]: Pet }, -- kunci: Pet.Id
-	Codex: { [string]: number }, -- jumlah pet yang pernah didapat per SpeciesId, tidak berkurang saat pet dihapus
+	Codex: { [string]: number }, -- jumlah pet yang pernah didapat per SpeciesId (trade hanya mencatat spesies baru), tidak berkurang saat pet dihapus
 	GachaPity: number, -- jumlah gacha beruntun tanpa tier pity
 	UnlockedPlots: number, -- BaseUnlockedPlots sampai MaxUnlockedPlots
 	Plots: { Plot }, -- indeks 1 sampai UnlockedPlots
@@ -401,6 +401,48 @@ function ProfileStore.RemovePets(player: Player, petIds: { string }): boolean
 		profile.Pets[petId] = nil
 	end
 	notifyChanged(player, profile)
+	return true
+end
+
+local function ownsAll(profile: Profile, petIds: { string }): boolean
+	local seen: { [string]: boolean } = {}
+	for _, petId in petIds do
+		if seen[petId] or not profile.Pets[petId] then
+			return false
+		end
+		seen[petId] = true
+	end
+	return true
+end
+
+local function movePets(from: Profile, to: Profile, petIds: { string })
+	for _, petId in petIds do
+		local pet = from.Pets[petId]
+		from.Pets[petId] = nil
+		to.Pets[petId] = pet
+		-- Hanya menandai spesies baru; hitungan yang sudah ada tidak dinaikkan oleh trade.
+		if not to.Codex[pet.SpeciesId] then
+			to.Codex[pet.SpeciesId] = 1
+		end
+	end
+end
+
+-- Menukar pet dua pemain sekaligus, atau tidak sama sekali. Tidak yield. Pet.Id tidak berubah,
+-- dan spesies yang belum pernah didapat penerima dicatat di Codex-nya.
+-- false jika salah satu profil belum dimuat, ada Id ganda, atau ada pet yang tidak dimiliki.
+function ProfileStore.TradePets(playerA: Player, petIdsA: { string }, playerB: Player, petIdsB: { string }): boolean
+	assert(playerA ~= playerB, "Trade butuh dua pemain berbeda")
+	local profileA, profileB = profiles[playerA], profiles[playerB]
+	if not profileA or not profileB then
+		return false
+	end
+	if not ownsAll(profileA, petIdsA) or not ownsAll(profileB, petIdsB) then
+		return false
+	end
+	movePets(profileA, profileB, petIdsA)
+	movePets(profileB, profileA, petIdsB)
+	notifyChanged(playerA, profileA)
+	notifyChanged(playerB, profileB)
 	return true
 end
 

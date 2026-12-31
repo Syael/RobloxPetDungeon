@@ -128,6 +128,16 @@ table.freeze(MILESTONE_ESSENCE_BONUS)
 local MODIFIER_POOL: { string } = { "Frenzy", "Fortified", "Haste", "Thorns", "Regeneration" }
 table.freeze(MODIFIER_POOL)
 
+-- Kunci: tier pet yang boleh ditukar. Tier yang tidak ada di sini (Ancient, DemiGod) terkunci.
+local TRADABLE_TIERS: { [string]: boolean } = {
+	Common = true,
+	Uncommon = true,
+	Rare = true,
+	Epic = true,
+	Mythic = true,
+}
+table.freeze(TRADABLE_TIERS)
+
 local Constants = {
 	PetTiers = PET_TIERS,
 	PetSpecies = PET_SPECIES,
@@ -152,6 +162,10 @@ local Constants = {
 	MinFloorClearSeconds = 20, -- clear yang lebih cepat dari ini ditolak
 	ReentryCooldownSec = 30, -- jeda masuk lagi setelah keluar sebelum run selesai
 	ModifierPool = MODIFIER_POOL,
+	-- Trade
+	MAX_TRADE_PETS = 5, -- per pemain dalam satu trade
+	TradableTiers = TRADABLE_TIERS,
+	TradeRequestTimeoutSec = 30,
 	StartingCoins = 500,
 	GachaCost = 100,
 	-- Hard pity: gacha ke-GachaPityLimit pasti GachaPityTierId ke atas jika sebelumnya belum dapat.
