@@ -91,7 +91,7 @@ export type Profile = {
 	WeeklyMythicsReceived: number, -- pet Mythic yang diterima lewat trade pada siklus mingguan ini
 	WeeklyResetAt: number, -- os.time() saat siklus mingguan berikutnya dimulai
 	DailyCoinsEarned: number, -- Coins dari dungeon dan penjualan pet pada DailyCoinDay, paling banyak DailyCoinHardCap
-	DailyShardsEarned: number, -- Shards dari dungeon pada DailyCoinDay
+	DailyShardsEarned: number, -- Shards dari dungeon pada DailyCoinDay, paling banyak DailyShardHardCap
 	DailyCoinDay: number, -- nomor hari UTC sejak 1970, untuk Coins dan Shards
 	ClaimedMilestoneFloors: { number }, -- lantai yang bonus milestone-nya sudah dibayar pada siklus ini
 	CurrentFloor: number, -- lantai dungeon yang sedang dijalani; 0 = di luar dungeon

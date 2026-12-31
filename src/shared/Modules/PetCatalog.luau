@@ -28,6 +28,21 @@ export type PetDef = {
 	SilhouetteHint: string,
 }
 
+-- Skill tambahan. Efeknya dijalankan DungeonService dari angka di sini; field yang kosong = tanpa efek itu.
+-- Desc harus sama dengan angkanya. Efek tim tidak menumpuk: dipakai yang terbesar dari pet yang masih hidup.
+export type SecondSkill = {
+	Name: string,
+	Desc: string,
+	Kind: "Passive" | "Active",
+	MomentumPerHit: number?, -- tambahan damage pet ini per serangan sebelumnya di lantai ini; 0.02 = 2%
+	MomentumMax: number?,
+	TeamDamageReduction: number?, -- 0.12 = tim menerima damage 12% lebih kecil
+	TeamHealPercent: number?, -- bagian HP maksimal yang pulih untuk setiap pet hidup
+	TeamHealInterval: number?, -- detik
+	RebirthHPPercent: number?, -- sekali per lantai, bangkit dengan HP ini saat seharusnya kalah
+	RebirthStrike: number?, -- pengali ATK serangan balasan saat bangkit
+}
+
 export type CombatStat = {
 	BaseHP: number,
 	BaseATK: number,
@@ -36,6 +51,7 @@ export type CombatStat = {
 	Archetype: PetArchetype,
 	SkillName: string,
 	SkillDesc: string,
+	Skill2: SecondSkill?,
 }
 
 export type ResolvedCombatStat = {
@@ -47,6 +63,7 @@ export type ResolvedCombatStat = {
 	Archetype: PetArchetype,
 	SkillName: string,
 	SkillDesc: string,
+	Skill2: SecondSkill?,
 }
 
 -- =====================
@@ -207,14 +224,26 @@ PetCatalog.CombatStats = {
 	SolsticeFox = {
 		BaseHP = 3150, BaseATK = 530, AttackSpeed = 1.45, SkillMultiplier = 3.4, Archetype = "Burst/Assassin",
 		SkillName = "Solar Flare", SkillDesc = "260% DPS and 4s burn (Apex Strike every 10s)",
+		Skill2 = {
+			Name = "Solstice Momentum", Kind = "Passive", Desc = "+2% DMG per hit, up to +20%. Resets each floor",
+			MomentumPerHit = 0.02, MomentumMax = 0.20,
+		},
 	},
 	VerdantDragon = {
 		BaseHP = 3850, BaseATK = 520, AttackSpeed = 1.15, SkillMultiplier = 3.5, Archetype = "Apex Bruiser",
 		SkillName = "Verdant Roar", SkillDesc = "240% DPS, +10% SPD and regen for 5s (Apex Strike every 10s)",
+		Skill2 = {
+			Name = "Verdant Canopy", Kind = "Passive", Desc = "Team takes 12% less DMG and heals 4% HP every 10s",
+			TeamDamageReduction = 0.12, TeamHealPercent = 0.04, TeamHealInterval = 10,
+		},
 	},
 	EclipsePhoenix = {
 		BaseHP = 3400, BaseATK = 580, AttackSpeed = 1.30, SkillMultiplier = 3.5, Archetype = "Apex Nuker",
 		SkillName = "Eclipse Execute", SkillDesc = "280% DPS, +40% DMG to bosses at 30% HP or less (Apex Strike every 10s)",
+		Skill2 = {
+			Name = "Eclipse Rebirth", Kind = "Passive", Desc = "Once per floor, revives with 30% HP and strikes for 300% ATK",
+			RebirthHPPercent = 0.30, RebirthStrike = 3.0,
+		},
 	},
 } :: { [string]: CombatStat }
 
@@ -341,6 +370,7 @@ function PetCatalog.GetCombatStats(
 		Archetype = base.Archetype,
 		SkillName = base.SkillName,
 		SkillDesc = base.SkillDesc,
+		Skill2 = base.Skill2,
 	}
 end
 

@@ -42,6 +42,16 @@ for floor in Constants.MilestoneEssenceBonus do
 end
 table.sort(milestoneFloors)
 
+-- Misalnya "7,200 / 9,000 · 25% Rate". Setelah jatah penuh habis, dihitung sampai batas kerasnya.
+local function getDailyText(earned: number, softCap: number, overRate: number, hardCap: number): string
+	local cap, note = softCap, ""
+	if earned >= softCap then
+		cap = hardCap
+		note = if earned >= hardCap then " · Limit Reached" else ` · {overRate * 100}% Rate`
+	end
+	return `{Catalog.Number(earned)} / {Catalog.Number(cap)}{note}`
+end
+
 local DungeonPanel = {}
 
 function DungeonPanel.Create(parent: Instance): Window.Window
@@ -131,6 +141,9 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		elseif battle and data.Battle.State.Floor == battle.Floor then
 			updateBattle(data.Battle.State)
 			team = data.Battle.Team
+			if data.RebornPetId then
+				Toast.Show(`{getPetName(data.RebornPetId)} was reborn: {data.SkillName}!`, Theme.Gold)
+			end
 		end
 		refresh()
 	end)
@@ -360,18 +373,19 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		local resetIn = profile.WeeklyResetAt - workspace:GetServerTimeNow()
 		essenceText.Text =
 			`Weekly Essence {profile.WeeklyEssenceEarned}/{Constants.WeeklyEssenceCap} · resets in {Catalog.LongDuration(resetIn)}`
-		-- Setelah jatah penuh habis, Coins dihitung sampai batas kerasnya. Shards tidak punya batas keras.
-		local coinCap, coinRate = Constants.DailyCoinCap, ""
-		if coinsEarned >= Constants.DailyCoinCap then
-			coinCap = Constants.DailyCoinHardCap
-			coinRate = if coinsEarned >= coinCap
-				then " · Limit Reached"
-				else ` · {Constants.DailyCoinOverRate * 100}% Rate`
-		end
-		local shardCap = Constants.DailyShardCap
-		local shardRate = if shardsEarned >= shardCap then ` · {Constants.DailyShardOverRate * 100}% Rate` else ""
-		dailyText.Text = `Daily Coin Bonus: {Catalog.Number(coinsEarned)} / {Catalog.Number(coinCap)}{coinRate}\n`
-			.. `Daily Shard Bonus: {Catalog.Number(math.min(shardsEarned, shardCap))} / {Catalog.Number(shardCap)}{shardRate}\n`
+		local coinText = getDailyText(
+			coinsEarned,
+			Constants.DailyCoinCap,
+			Constants.DailyCoinOverRate,
+			Constants.DailyCoinHardCap
+		)
+		local shardText = getDailyText(
+			shardsEarned,
+			Constants.DailyShardCap,
+			Constants.DailyShardOverRate,
+			Constants.DailyShardHardCap
+		)
+		dailyText.Text = `Daily Coin Bonus: {coinText}\nDaily Shard Bonus: {shardText}\n`
 			.. `Daily bonuses reset in {Catalog.Duration(dailyResetIn)}`
 		essenceBar.Set(profile.WeeklyEssenceEarned / Constants.WeeklyEssenceCap)
 		for floor, milestone in milestones do

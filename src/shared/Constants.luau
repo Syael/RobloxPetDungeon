@@ -235,9 +235,11 @@ local Constants = {
 	DailyCoinCap = 6000,
 	DailyCoinOverRate = 0.25,
 	DailyCoinHardCap = 9000,
-	-- Jatah Shards penuh per hari (UTC) dari dungeon. Setelah habis, hadiahnya menjadi DailyShardOverRate.
+	-- Jatah Shards penuh per hari (UTC) dari dungeon. Setelah habis, hadiahnya menjadi DailyShardOverRate
+	-- sampai DailyShardHardCap.
 	DailyShardCap = 15000,
 	DailyShardOverRate = 0.25,
+	DailyShardHardCap = 25000,
 	MaxPets = 500, -- pet per pemain; gacha, panen, dan trade ditolak jika melebihi ini
 	SellCoins = SELL_COINS,
 	MinPetsAfterSell = 3, -- pet yang harus tersisa setelah menjual
@@ -289,21 +291,33 @@ local Constants = {
 	GachaMaxLuck = 5,
 }
 
--- Bagian amount di dalam softCap dibayar penuh, sisanya dikali overRate.
-local function applySoftCap(amount: number, earned: number, softCap: number, overRate: number): number
+-- Bagian amount di dalam softCap dibayar penuh, sisanya dikali overRate, dan totalnya berhenti di hardCap.
+local function applyDailyCap(amount: number, earned: number, softCap: number, overRate: number, hardCap: number): number
 	local full = math.clamp(softCap - earned, 0, amount)
-	return full + math.floor((amount - full) * overRate)
+	local reward = full + math.floor((amount - full) * overRate)
+	return math.min(reward, math.max(0, hardCap - earned))
 end
 
 -- Coins yang diterima dari hadiah dungeon jika hari ini sudah mendapat earned.
 function Constants.GetDungeonCoins(amount: number, earned: number): number
-	local reward = applySoftCap(amount, earned, Constants.DailyCoinCap, Constants.DailyCoinOverRate)
-	return math.min(reward, math.max(0, Constants.DailyCoinHardCap - earned))
+	return applyDailyCap(
+		amount,
+		earned,
+		Constants.DailyCoinCap,
+		Constants.DailyCoinOverRate,
+		Constants.DailyCoinHardCap
+	)
 end
 
 -- Shards yang diterima dari hadiah dungeon jika hari ini sudah mendapat earned.
 function Constants.GetDungeonShards(amount: number, earned: number): number
-	return applySoftCap(amount, earned, Constants.DailyShardCap, Constants.DailyShardOverRate)
+	return applyDailyCap(
+		amount,
+		earned,
+		Constants.DailyShardCap,
+		Constants.DailyShardOverRate,
+		Constants.DailyShardHardCap
+	)
 end
 
 return table.freeze(Constants)

@@ -36,6 +36,8 @@ type Fighter = {
 	Stats: PetCatalog.ResolvedCombatStat,
 	NextAttackAt: number, -- os.clock()
 	Hits: number, -- untuk SkillEveryHits
+	FloorHits: number, -- serangan di lantai ini, untuk Skill2.MomentumPerHit
+	HasRebirthed: boolean, -- Skill2.RebirthHPPercent sudah dipakai di lantai ini
 }
 
 -- Dikirim ke client apa adanya.
@@ -95,6 +97,8 @@ local function createFighter(pet: ProfileStore.Pet): Fighter?
 		Stats = stats,
 		NextAttackAt = 0,
 		Hits = 0,
+		FloorHits = 0,
+		HasRebirthed = false,
 	}
 end
 
@@ -203,6 +207,34 @@ local function pickTarget(session: Session): Fighter?
 	return target
 end
 
+-- Nilai terbesar satu efek tim dari pet yang masih hidup, atau 0. Pet kembar tidak menumpuk efeknya.
+local function getTeamEffect(session: Session, getValue: (skill: PetCatalog.SecondSkill) -> number?): number
+	local best = 0
+	for _, fighter in session.Fighters do
+		local skill = fighter.Stats.Skill2
+		if skill and fighter.HP > 0 then
+			best = math.max(best, getValue(skill) or 0)
+		end
+	end
+	return best
+end
+
+local function getTeamDamageReduction(skill: PetCatalog.SecondSkill): number?
+	return skill.TeamDamageReduction
+end
+
+-- Dipanggil saat HP fighter habis. true jika Skill2 membangkitkannya dan membalas serangan. Tidak yield.
+local function tryRebirth(fighter: Fighter, battle: Battle): boolean
+	local skill = fighter.Stats.Skill2
+	if not skill or not skill.RebirthHPPercent or fighter.HasRebirthed then
+		return false
+	end
+	fighter.HasRebirthed = true
+	fighter.HP = math.round(fighter.Stats.HP * skill.RebirthHPPercent)
+	damageEnemy(battle, math.round(fighter.Stats.ATK * (skill.RebirthStrike or 0)))
+	return true
+end
+
 -- Satu serangan musuh. Tidak yield.
 local function enemyAttack(player: Player, session: Session, battle: Battle)
 	local target = pickTarget(session)
@@ -210,11 +242,24 @@ local function enemyAttack(player: Player, session: Session, battle: Battle)
 		return
 	end
 	local multiplier = if battle.IsBoss then Constants.BossATKMultiplier else 1
+	multiplier *= 1 - getTeamEffect(session, getTeamDamageReduction)
 	local damage = math.round(Constants.EnemyBaseATK * Constants.EnemyATKGrowth ^ (battle.Floor - 1) * multiplier)
 	target.HP = math.max(0, target.HP - damage)
 	session.LastTargetSlot = target.Slot
+	local rebornPetId: string?, skillName: string? = nil, nil
+	if target.HP <= 0 and tryRebirth(target, battle) then
+		for petId, fighter in session.Fighters do
+			if fighter == target then
+				rebornPetId, skillName = petId, (target.Stats.Skill2 :: PetCatalog.SecondSkill).Name
+			end
+		end
+	end
 	if pickTarget(session) then
-		Remotes.Events.DungeonStateChanged:FireClient(player, { Battle = getBattleData(session) })
+		Remotes.Events.DungeonStateChanged:FireClient(player, {
+			Battle = getBattleData(session),
+			RebornPetId = rebornPetId,
+			SkillName = skillName,
+		})
 		return
 	end
 	-- Semua pet kalah. Hadiah lantai yang sudah selesai sudah ada di profil sejak CompleteFloor.
@@ -235,8 +280,34 @@ local function runEnemyAttacks(player: Player, session: Session, battle: Battle)
 	end
 end
 
+-- Penyembuhan tim dari Skill2 setiap interval detik. Berhenti seperti runEnemyAttacks.
+local function runTeamHeals(player: Player, session: Session, battle: Battle, interval: number)
+	while true do
+		task.wait(interval)
+		if session.Battle ~= battle or battle.IsCleared then
+			return
+		end
+		-- Hanya penyembuh yang masih hidup dan jadwalnya sama; pet kembar tidak menumpuk.
+		local percent = getTeamEffect(session, function(skill): number?
+			return if skill.TeamHealInterval == interval then skill.TeamHealPercent else nil
+		end)
+		if percent > 0 then
+			for _, fighter in session.Fighters do
+				if fighter.HP > 0 then
+					fighter.HP = math.min(fighter.Stats.HP, fighter.HP + math.round(fighter.Stats.HP * percent))
+				end
+			end
+			Remotes.Events.DungeonStateChanged:FireClient(player, { Battle = getBattleData(session) })
+		end
+	end
+end
+
 local function startFloor(player: Player, session: Session, floor: number)
 	session.FloorStartedAt = os.time()
+	for _, fighter in session.Fighters do
+		fighter.FloorHits = 0
+		fighter.HasRebirthed = false
+	end
 	-- Deterministik: lantai yang sama selalu mendapat modifier yang sama.
 	session.ActiveModifier = Constants.ModifierPool[(floor - 1) % #Constants.ModifierPool + 1]
 	local battle: Battle = {
@@ -252,6 +323,14 @@ local function startFloor(player: Player, session: Session, floor: number)
 	startWave(battle, 1)
 	session.Battle = battle
 	task.spawn(runEnemyAttacks, player, session, battle)
+	local healIntervals: { [number]: boolean } = {}
+	for _, fighter in session.Fighters do
+		local skill = fighter.Stats.Skill2
+		if skill and skill.TeamHealInterval and not healIntervals[skill.TeamHealInterval] then
+			healIntervals[skill.TeamHealInterval] = true
+			task.spawn(runTeamHeals, player, session, battle, skill.TeamHealInterval)
+		end
+	end
 end
 
 local function isOptionalNumber(value: any): boolean
@@ -436,7 +515,8 @@ local function setParty(player: Player, petIds: { string }): Remotes.Result
 end
 
 -- Satu serangan satu pet. Batas frekuensinya per pet sesuai AttackCooldown, jadi tidak memakai Cooldown.
--- Kerusakan selalu dihitung server. Dari efek skill, baru SkillMultiplier dan bonus cuaca yang diterapkan.
+-- Kerusakan selalu dihitung server. Dari skill pertama, baru SkillMultiplier dan bonus cuaca yang diterapkan;
+-- Skill2 diterapkan seluruhnya.
 local function petAttackTick(player: Player, petId: string): Remotes.Result
 	local session = getSession(player)
 	local battle = session.Battle
@@ -461,10 +541,16 @@ local function petAttackTick(player: Player, petId: string): Remotes.Result
 	-- Dihitung dari jadwal, bukan dari waktu tiba, supaya tick yang datang sedikit lebih awal tidak menambah jatah.
 	fighter.NextAttackAt = math.max(now, fighter.NextAttackAt) + stats.AttackCooldown
 	fighter.Hits += 1
+	local skill2 = stats.Skill2
+	local momentum = if skill2 and skill2.MomentumPerHit
+		then math.min(fighter.FloorHits * skill2.MomentumPerHit, skill2.MomentumMax or 0)
+		else 0
+	fighter.FloorHits += 1
 	local isSkill = fighter.Hits % Constants.SkillEveryHits == 0
 	local damage = math.round(
 		stats.ATK
 			* (if isSkill then stats.SkillMultiplier else 1)
+			* (1 + momentum)
 			* WeatherService.GetWeatherDamageMultiplier(fighter.SpeciesId)
 	)
 	damageEnemy(battle, damage)

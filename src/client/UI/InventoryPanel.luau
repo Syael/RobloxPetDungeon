@@ -22,6 +22,7 @@ local CONVERT_ESSENCE: { [string]: number } = { Common = 0, Uncommon = 0, Rare =
 local TAB_HEIGHT = 38
 local FOOTER_HEIGHT = 56
 local SKILL_HEIGHT = 56 -- hanya dipakai saat pet yang dipilih punya stat pertarungan
+local TWO_SKILLS_HEIGHT = 100 -- pengganti SKILL_HEIGHT untuk pet dengan Skill2
 local PETS_BUTTON_WIDTH = 92 -- Sell dan Convert di tab Pets
 local SHORT_PAGE = 260 -- di bawah tinggi ini (ponsel mendatar) stat pindah ke samping kartu
 
@@ -78,6 +79,7 @@ end
 -- Stat ada di atas footer, atau di samping kartu jika halamannya pendek.
 local function layoutSkill(skill: TextLabel, scroll: ScrollingFrame)
 	local page = skill.Parent :: Frame
+	local height = if skill:GetAttribute("HasSkill2") then TWO_SKILLS_HEIGHT else SKILL_HEIGHT
 	if page.AbsoluteSize.Y < SHORT_PAGE then
 		skill.AnchorPoint = Vector2.new(1, 0)
 		skill.Position = UDim2.fromScale(1, 0)
@@ -86,8 +88,8 @@ local function layoutSkill(skill: TextLabel, scroll: ScrollingFrame)
 	else
 		skill.AnchorPoint = Vector2.new(0, 1)
 		skill.Position = UDim2.new(0, 0, 1, -FOOTER_HEIGHT)
-		skill.Size = UDim2.new(1, 0, 0, SKILL_HEIGHT - 4)
-		scroll.Size = UDim2.new(1, 0, 1, -FOOTER_HEIGHT - (if skill.Visible then SKILL_HEIGHT else 0))
+		skill.Size = UDim2.new(1, 0, 0, height - 4)
+		scroll.Size = UDim2.new(1, 0, 1, -FOOTER_HEIGHT - (if skill.Visible then height else 0))
 	end
 end
 
@@ -97,7 +99,10 @@ local function showSkill(skill: TextLabel, scroll: ScrollingFrame, pet: State.Pe
 	skill.Visible = stats ~= nil
 	if pet and stats then
 		local untradable = if pet.Untradable then " · Untradable" else ""
+		local skill2 = stats.Skill2
+		skill:SetAttribute("HasSkill2", skill2 ~= nil)
 		skill.Text = `{stats.Archetype} · HP {Catalog.Number(stats.HP)} · ATK {Catalog.Number(stats.ATK)}{untradable}\n{stats.SkillName}: {stats.SkillDesc}`
+			.. (if skill2 then `\n{skill2.Name} ({skill2.Kind}): {skill2.Desc}` else "")
 	end
 	layoutSkill(skill, scroll)
 end
