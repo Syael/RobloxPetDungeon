@@ -86,7 +86,7 @@ export type Profile = {
 	PlotRituals: { [string]: PlotRitual }, -- kunci: tostring(nomor slot); hanya ritual yang sedang berjalan
 	WeeklyEssenceEarned: number, -- Essence dari dungeon pada siklus mingguan ini
 	WeeklyResetAt: number, -- os.time() saat siklus mingguan berikutnya dimulai
-	DailyCoinsEarned: number, -- Coins dari dungeon dan penjualan pet pada DailyCoinDay
+	DailyCoinsEarned: number, -- Coins penuh dari dungeon dan penjualan pet pada DailyCoinDay, paling banyak DailyCoinCap
 	DailyCoinDay: number, -- nomor hari UTC sejak 1970
 	ClaimedMilestoneFloors: { number }, -- lantai yang bonus milestone-nya sudah dibayar pada siklus ini
 	CurrentFloor: number, -- lantai dungeon yang sedang dijalani; 0 = di luar dungeon
@@ -98,7 +98,7 @@ export type Profile = {
 
 export type FloorReward = {
 	Floor: number, -- lantai yang baru diselesaikan
-	Coins: number, -- setelah dibatasi DailyCoinCap
+	Coins: number, -- setelah dikurangi DailyCoinOverRate jika jatah harian habis
 	Shards: number,
 	Essence: number, -- termasuk MilestoneEssence, setelah dibatasi WeeklyEssenceCap
 	MilestoneEssence: number,
@@ -375,7 +375,7 @@ local function resetWeeklyIfDue(profile: Profile): boolean
 	return true
 end
 
--- Sisa jatah Coins harian. Hari hanya boleh maju, supaya beda jam antar server tidak membuka jatah dua kali.
+-- Sisa jatah Coins penuh hari ini. Hari hanya boleh maju, supaya beda jam antar server tidak membuka jatah dua kali.
 local function getDailyCoinsLeft(profile: Profile): number
 	local today = os.time() // DAY_SECONDS
 	if today > profile.DailyCoinDay then
@@ -384,16 +384,18 @@ local function getDailyCoinsLeft(profile: Profile): number
 	return math.max(0, Constants.DailyCoinCap - profile.DailyCoinsEarned)
 end
 
--- Menambah Coins gratis sampai batas harian dan mengembalikan jumlah yang masuk. Tidak memberi tahu perubahan.
+-- Menambah Coins gratis dan mengembalikan jumlah yang masuk: penuh sampai jatah harian habis, sisanya
+-- memakai DailyCoinOverRate. Tidak memberi tahu perubahan.
 local function addDailyCoins(profile: Profile, amount: number): number
-	local granted = math.min(amount, getDailyCoinsLeft(profile))
+	local left = getDailyCoinsLeft(profile)
+	local granted = Constants.GetDungeonCoins(amount, left)
 	local today = os.time() // DAY_SECONDS
 	if today > profile.DailyCoinDay then
 		profile.DailyCoinDay = today
 		profile.DailyCoinsEarned = 0
 	end
 	profile.Coins += granted
-	profile.DailyCoinsEarned += granted
+	profile.DailyCoinsEarned += math.min(amount, left)
 	return granted
 end
 
@@ -694,7 +696,7 @@ function ProfileStore.SellPet(player: Player, petId: string, coins: number): boo
 	if not profile or not profile.Pets[petId] or getDailyCoinsLeft(profile) < coins then
 		return false
 	end
-	addDailyCoins(profile, coins)
+	addDailyCoins(profile, coins) -- jatahnya cukup, jadi selalu dibayar penuh
 	return ProfileStore.RemovePets(player, { petId })
 end
 
@@ -943,7 +945,7 @@ function ProfileStore.RefreshWeeklyEssence(player: Player): boolean
 end
 
 -- Menyelesaikan CurrentFloor dalam satu transaksi tanpa yield: reset mingguan jika perlu, beri Coins
--- (dibatasi DailyCoinCap), Shards, dan Essence (lantai + milestone yang belum diklaim, dibatasi WeeklyEssenceCap), lalu naik lantai atau mengakhiri run setelah lantai terakhir.
+-- (lihat addDailyCoins), Shards, dan Essence (lantai + milestone yang belum diklaim, dibatasi WeeklyEssenceCap), lalu naik lantai atau mengakhiri run setelah lantai terakhir.
 -- nil jika profil belum dimuat, pemain di luar dungeon, atau CurrentFloor tidak valid.
 function ProfileStore.CompleteFloor(player: Player): FloorReward?
 	local profile = profiles[player]

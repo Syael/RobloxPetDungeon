@@ -89,6 +89,10 @@ local function canAfford(profile: State.Profile, seed: SeedCatalog.SeedDef): boo
 	return true
 end
 
+local function getPriceText(seed: SeedCatalog.SeedDef): string
+	return if seed.Price == 0 then "Free" else `{Catalog.Number(seed.Price)}\n{seed.CurrencyType}`
+end
+
 local GardenPanel = {}
 
 function GardenPanel.Create(parent: Instance): Window.Window
@@ -203,7 +207,7 @@ function GardenPanel.Create(parent: Instance): Window.Window
 	}, { Kit.List(8), Kit.Padding(2, 2) })
 	for index, seed in seeds do
 		local plant = Kit.Button(
-			if seed.Price == 0 then "Free" else `{Catalog.Number(seed.Price)}\n{seed.CurrencyType}`,
+			getPriceText(seed),
 			Theme.Sage,
 			{ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0, 53), Size = UDim2.fromOffset(86, 48) },
 			function()
@@ -451,12 +455,11 @@ function GardenPanel.Create(parent: Instance): Window.Window
 		elseif view == "Seeds" then
 			subTitle.Text = `Choose a seed for Plot {plotIndex}`
 			for _, entry in plantButtons do
-				local isLocked = SeedCatalog.IsCodexLocked(entry.Seed, profile.Codex)
+				local isLocked =
+					SeedCatalog.IsCodexLocked(entry.Seed, profile.Codex, profile.Pets, profile.Plots :: any)
 				local isBlocked = isLocked
 					or (entry.Seed.IsRitual and SeedCatalog.IsRitualLimitReached(profile.Plots :: any))
-				if isLocked then
-					entry.Button.SetText("Locked")
-				end
+				entry.Button.SetText(if isLocked then "Locked" else getPriceText(entry.Seed))
 				entry.Button.SetEnabled(canAfford(profile, entry.Seed) and not isBlocked)
 			end
 		elseif plot and seedId then

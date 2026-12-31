@@ -223,8 +223,10 @@ local Constants = {
 	MilestoneEssenceBonus = MILESTONE_ESSENCE_BONUS,
 	ShardsPerFloor = SHARDS_PER_FLOOR,
 	CoinsPerFloor = COINS_PER_FLOOR,
-	-- Coins gratis per hari (UTC) dari dungeon dan penjualan pet digabung.
-	DailyCoinCap = 1500,
+	-- Jatah Coins penuh per hari (UTC) dari dungeon dan penjualan pet digabung. Setelah habis, dungeon tetap
+	-- memberi DailyCoinOverRate dari hadiahnya, dan penjualan ditolak.
+	DailyCoinCap = 6000,
+	DailyCoinOverRate = 0.25,
 	SellCoins = SELL_COINS,
 	MinPetsAfterSell = 3, -- pet yang harus tersisa setelah menjual
 	MinFloorClearSeconds = 20, -- clear yang lebih cepat dari ini ditolak
@@ -266,5 +268,11 @@ local Constants = {
 	GachaLuckTierId = "Rare",
 	GachaMaxLuck = 5,
 }
+
+-- Coins yang diterima dari hadiah dungeon jika sisa jatah penuh hari ini fullRateLeft.
+function Constants.GetDungeonCoins(amount: number, fullRateLeft: number): number
+	local full = math.min(amount, fullRateLeft)
+	return full + math.floor((amount - full) * Constants.DailyCoinOverRate)
+end
 
 return table.freeze(Constants)

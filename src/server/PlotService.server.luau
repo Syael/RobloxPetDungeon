@@ -91,7 +91,7 @@ local function plantCrop(player: Player, plotIndex: number, seedId: string): Rem
 	if seed.IsRitual and SeedCatalog.IsRitualLimitReached(profile.Plots :: any) then
 		return fail("RitualActive")
 	end
-	if SeedCatalog.IsCodexLocked(seed, profile.Codex) then
+	if SeedCatalog.IsCodexLocked(seed, profile.Codex, profile.Pets, profile.Plots :: any) then
 		return fail("SeedLocked")
 	end
 

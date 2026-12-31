@@ -248,7 +248,12 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		table.insert(milestoneChildren, row)
 	end
 
-	local coinText = Kit.Label({ LayoutOrder = 4, Size = UDim2.new(1, -10, 0, 20), TextSize = 14 })
+	local coinText = Kit.Label({
+		AutomaticSize = Enum.AutomaticSize.Y,
+		LayoutOrder = 4,
+		Size = UDim2.new(1, -10, 0, 20),
+		TextSize = 14,
+	})
 	Kit.Scroll({ Parent = window.Body, Size = UDim2.new(1, 0, 1, -58) }, {
 		Kit.List(12),
 		Kit.Padding(2, 2),
@@ -341,10 +346,13 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		if not profile or not window.IsOpen() then
 			return
 		end
+		local coinsEarned, coinResetIn = Catalog.DailyCoins(profile)
+		local coinsLeft = math.max(0, Constants.DailyCoinCap - coinsEarned)
 		if profile.InDungeon then
 			local floor = profile.CurrentFloor
+			local coinReward = Constants.GetDungeonCoins(Constants.CoinsPerFloor[floor] or 0, coinsLeft)
 			title.Text = `Floor {floor} of {Constants.MaxFloors}`
-			status.Text = `Modifier: {modifier or "..."}\nReward: {Constants.CoinsPerFloor[floor] or 0} Coins, {Constants.ShardsPerFloor[floor] or 0} Shards, up to {Constants.EssencePerFloor[floor] or 0} Essence`
+			status.Text = `Modifier: {modifier or "..."}\nReward: {coinReward} Coins, {Constants.ShardsPerFloor[floor] or 0} Shards, up to {Constants.EssencePerFloor[floor] or 0} Essence`
 		else
 			title.Text = "Ready to explore?"
 			status.Text = "Runs start at Floor 1. Gacha, Garden, Fuse and Trade are locked while you're inside."
@@ -352,9 +360,9 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		local resetIn = profile.WeeklyResetAt - workspace:GetServerTimeNow()
 		essenceText.Text =
 			`Weekly Essence {profile.WeeklyEssenceEarned}/{Constants.WeeklyEssenceCap} · resets in {Catalog.LongDuration(resetIn)}`
-		local coinsEarned, coinResetIn = Catalog.DailyCoins(profile)
-		coinText.Text =
-			`Daily Coins {Catalog.Number(coinsEarned)}/{Catalog.Number(Constants.DailyCoinCap)} · resets in {Catalog.Duration(coinResetIn)}`
+		local bonus = `Bonus Harian Coins: {Catalog.Number(coinsEarned)} / {Catalog.Number(Constants.DailyCoinCap)}`
+		local rate = if coinsLeft == 0 then ` · {Constants.DailyCoinOverRate * 100}% Rate` else ""
+		coinText.Text = `{string.gsub(bonus, ",", ".")}{rate} · reset {Catalog.Duration(coinResetIn)}`
 		essenceBar.Set(profile.WeeklyEssenceEarned / Constants.WeeklyEssenceCap)
 		for floor, milestone in milestones do
 			local isClaimed = table.find(profile.ClaimedMilestoneFloors, floor) ~= nil

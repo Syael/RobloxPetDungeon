@@ -13,6 +13,7 @@ export type SeedDef = {
     TierTag: PetTier, -- label tier di UI; tidak memengaruhi hasil panen
     Description: string?,
     MaxCodexSpecies: number?, -- terkunci setelah Codex pemain berisi sebanyak ini
+    MaxRescuePlants: number?, -- setelah terkunci, tetap boleh ditanam sebanyak ini selama pemain tidak punya pet
     BaseDurationSec: number,
     CurrencyType: CurrencyType,
     Price: number,
@@ -29,8 +30,9 @@ SeedCatalog.Seeds = {
         Id = "StarterSprout",
         DisplayName = "Starter Sprout",
         TierTag = "Common",
-        Description = "A free start for new players. Locks once your Codex has 3 species.",
+        Description = "A free start for new players. Locks once your Codex has 3 species. If you run out of pets, you can plant up to 3 again.",
         MaxCodexSpecies = 3,
+        MaxRescuePlants = 3, -- jangan melebihi Constants.MinPetsAfterSell, supaya hasilnya tidak bisa dijual
         BaseDurationSec = 15,
         CurrencyType = "Free",
         Price = 0,
@@ -205,8 +207,13 @@ function SeedCatalog.IsRitualLimitReached(plots: { { SeedId: string? } }): boole
     return count >= SeedCatalog.MaxActiveRituals
 end
 
--- true jika bibit khusus pemain baru sudah terkunci. codex: Profile.Codex.
-function SeedCatalog.IsCodexLocked(seed: SeedDef, codex: { [string]: number }): boolean
+-- true jika bibit khusus pemain baru sudah terkunci. codex, pets, dan plots diambil dari profil.
+function SeedCatalog.IsCodexLocked(
+    seed: SeedDef,
+    codex: { [string]: number },
+    pets: { [string]: any },
+    plots: { { SeedId: string? } }
+): boolean
     if not seed.MaxCodexSpecies then
         return false
     end
@@ -214,7 +221,19 @@ function SeedCatalog.IsCodexLocked(seed: SeedDef, codex: { [string]: number }): 
     for _ in codex do
         count += 1
     end
-    return count >= seed.MaxCodexSpecies
+    if count < seed.MaxCodexSpecies then
+        return false
+    end
+    if next(pets) ~= nil then
+        return true
+    end
+    local planted = 0
+    for _, plot in plots do
+        if plot.SeedId == seed.Id then
+            planted += 1
+        end
+    end
+    return planted >= (seed.MaxRescuePlants or 0)
 end
 
 function SeedCatalog.GetEffectiveDuration(

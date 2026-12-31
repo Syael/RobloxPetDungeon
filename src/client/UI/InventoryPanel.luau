@@ -194,7 +194,7 @@ local function createPetsPage(page: Frame, requestRefresh: () -> ()): (profile: 
 			elseif count <= Constants.MinPetsAfterSell then
 				info.Text = `Can't sell your last {Constants.MinPetsAfterSell} pets. Converts into {essence} Essence.`
 			elseif earned + coins > Constants.DailyCoinCap then
-				info.Text = `Can't sell: daily Coin limit. Converts into {essence} Essence.`
+				info.Text = `Can't sell until the daily Coin reset. Converts into {essence} Essence.`
 			else
 				info.Text = `Sells for {coins} Coins. Converts into {essence} Essence.`
 				canSell = true
