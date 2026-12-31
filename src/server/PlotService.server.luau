@@ -87,6 +87,9 @@ local function plantCrop(player: Player, plotIndex: number, seedId: string): Rem
 	if profile.Plots[plotIndex].SeedId ~= nil then
 		return fail("PlotOccupied")
 	end
+	if seed.IsRitual and SeedCatalog.IsRitualLimitReached(profile.Plots :: any) then
+		return fail("RitualActive")
+	end
 
 	-- Mulai dari sini jangan ada kode yang yield: transaksi harus selesai utuh.
 	if seed.CurrencyType == "Coins" then
@@ -97,7 +100,7 @@ local function plantCrop(player: Player, plotIndex: number, seedId: string): Rem
 		if not ProfileStore.SpendShards(player, seed.Price) then
 			return fail("InsufficientShards")
 		end
-	elseif seed.CurrencyType ~= "Free" and not seed.IsRitual then
+	elseif seed.CurrencyType ~= "Free" then
 		return fail("UnsupportedCurrency")
 	end
 	-- Waktu tumbuh dikunci dari cuaca saat menanam; pergantian cuaca sesudahnya tidak mengubah ReadyAt.

@@ -3,7 +3,7 @@
 
 local SeedCatalog = {}
 
-export type CurrencyType = "Coins" | "Shards" | "Free" | "Ritual"
+export type CurrencyType = "Coins" | "Shards" | "Free"
 export type WeatherType = "Clear" | "Rain" | "Sunburst" | "SporeNight"
 export type PetTier = "Common" | "Uncommon" | "Rare" | "Mythic" | "Ancient" | "DemiGod"
 
@@ -104,8 +104,8 @@ SeedCatalog.Seeds = {
         Id = "DemiGodRitualSeed",
         DisplayName = "Ritual Seed (Demi-God)",
         BaseDurationSec = 0,
-        CurrencyType = "Ritual",
-        Price = 0,
+        CurrencyType = "Shards",
+        Price = 65000, -- nilai sementara; kira-kira biaya rata-rata satu Demi-God lewat fuse
         PreferredWeather = nil,
         WeatherSpeedMult = 1.0,
         TierFloor = "DemiGod",
@@ -144,6 +144,9 @@ SeedCatalog.RitualCheckpoints = {
     { Weather = "SporeNight", DisplayName = "Spore Night", Bit = 4 },
 }
 
+-- Jumlah tanaman ritual yang boleh ada di plot satu pemain, termasuk yang siap tetapi belum dipanen.
+SeedCatalog.MaxActiveRituals = 1
+
 -- Nilai RitualSteps setelah melewati weather. Tidak berubah jika sudah tercatat atau bukan cuaca ritual.
 function SeedCatalog.AddRitualStep(steps: number, weather: string): number
     for _, checkpoint in SeedCatalog.RitualCheckpoints do
@@ -175,6 +178,18 @@ end
 
 function SeedCatalog.GetSeed(seedId: string): SeedDef?
     return SeedCatalog.Seeds[seedId]
+end
+
+-- true jika jumlah tanaman ritual di plots sudah mencapai MaxActiveRituals.
+function SeedCatalog.IsRitualLimitReached(plots: { { SeedId: string? } }): boolean
+    local count = 0
+    for _, plot in plots do
+        local def = if plot.SeedId then SeedCatalog.Seeds[plot.SeedId] else nil
+        if def and def.IsRitual then
+            count += 1
+        end
+    end
+    return count >= SeedCatalog.MaxActiveRituals
 end
 
 function SeedCatalog.GetEffectiveDuration(

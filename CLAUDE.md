@@ -102,8 +102,9 @@ Setiap Model punya 4 socket berupa `Attachment`, dengan nama persis:
 - [Selesai] Validasi lantai masuk di `EnterDungeon` sudah dikunci: hanya menerima `startFloor` kosong atau 1, lainnya ditolak dengan `InvalidFloor`.
 - [Selesai] `ClearFloor` hanya diterima setelah semua wave kalah dan minimal 20 detik sejak lantai dimulai.
 - [Belum] Modifier lantai dan efek khusus skill (`SkillDesc`) baru berupa teks, kecuali `SkillMultiplier` dan bonus damage cuaca.
-- [Belum] Skema `PlotRituals` di ProfileStore belum dipakai, karena ProfileStore belum punya fungsi untuk menulisnya.
-- [Belum] Harga `DemiGodRitualSeed` masih 0 (gratis) dan bisa ditanam di semua plot sekaligus.
+- [Belum] Skema `PlotRituals` di ProfileStore sengaja belum dipakai sampai sistem Vitality, Mood, dan pupuk dibuat.
+- [Selesai] Ritual dibatasi 1 tanaman aktif per pemain (`SeedCatalog.MaxActiveRituals`), termasuk yang siap tetapi belum dipanen.
+- [Belum] Harga `DemiGodRitualSeed` 65.000 Shards masih nilai sementara.
 - [Belum] Di ponsel mendatar, kotak stat di tab Pets dan Team menutupi sebagian kartu. Dirapikan saat uji visual di Studio.
 
 ## Template Prompt

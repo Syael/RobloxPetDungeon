@@ -215,7 +215,7 @@ function GardenPanel.Create(parent: Instance): Window.Window
 		})
 		local function refreshGrowTime()
 			if seed.IsRitual then
-				growTime.Text = `Needs {#SeedCatalog.RitualCheckpoints} weathers`
+				growTime.Text = `{#SeedCatalog.RitualCheckpoints} weathers · {SeedCatalog.MaxActiveRituals} at a time`
 				return
 			end
 			local weather: any = ReplicatedStorage:GetAttribute("ActiveWeather")
@@ -418,7 +418,8 @@ function GardenPanel.Create(parent: Instance): Window.Window
 		elseif view == "Seeds" then
 			subTitle.Text = `Choose a seed for Plot {plotIndex}`
 			for _, entry in plantButtons do
-				entry.Button.SetEnabled(canAfford(profile, entry.Seed))
+				local isBlocked = entry.Seed.IsRitual and SeedCatalog.IsRitualLimitReached(profile.Plots :: any)
+				entry.Button.SetEnabled(canAfford(profile, entry.Seed) and not isBlocked)
 			end
 		elseif plot and seedId then
 			refreshDetail(profile, plot, seedId)
