@@ -95,7 +95,8 @@ Setiap Model punya 4 socket berupa `Attachment`, dengan nama persis:
 - Cuaca aktif (`src/server/Modules/WeatherService.luau`): memengaruhi mutasi panen, waktu tumbuh bibit, dan damage pet tertentu.
 - Ritual Demi-God aktif di PlotService: `DemiGodRitualSeed` siap dipanen setelah melewati Rain, Sunburst, dan SporeNight selama pemiliknya ada di server. Progres disimpan di `Plot.RitualSteps` (gabungan bit di `SeedCatalog.RitualCheckpoints`).
 - Penyimpanan: satu DataStore `PlayerSave_v1` (`player_<UserId>` dan `trade_<id>`), `SchemaVersion` 2.
-- Semua di atas baru diuji lewat simulasi, belum di Roblox Studio.
+- Ritual Demi-God (harga, batas 1 aktif, progres cuaca, panen, tampilan desktop dan ponsel) sudah diuji di Roblox Studio.
+- [Belum] Persistensi Play -> Stop -> Play di `PlayerSave_v1_Studio` belum diuji, karena place belum di-publish. Fitur lain di atas baru diuji lewat simulasi.
 
 ## Catatan Teknis
 
@@ -132,3 +133,13 @@ Perbarui CLAUDE.md tanpa mengubah aturan efisiensi yang sudah ada. Tambahkan poi
 Batasan:
 - Jangan ubah file kode apa pun, hanya perbarui CLAUDE.md.
 - Laporkan hanya daftar baris yang ditambahkan.
+
+[Tulis tugas/fitur yang ingin dikerjakan di sini]
+
+Setelah selesai mengubah kode:
+1. Jalankan cek tipe --!strict dan rojo build (pastikan 0 error).
+2. Karena kamu sudah terhubung langsung ke Roblox Studio, lakukan pengujian mandiri di Studio:
+   - Jalankan Playtest untuk fitur yang baru dibuat dan cek jendela Output (pastikan tidak ada error merah atau warning kuning baru).
+   - Lakukan siklus Play -> Stop -> Play (dengan UseDataStoreInStudio aktif) jika perubahan menyentuh data pemain/profil, untuk memastikan persistensi di PlayerSave_v1_Studio tetap utuh.
+   - Jika menyentuh UI, cek tampilan di ukuran layar desktop serta ponsel (tegak dan mendatar).
+3. Laporkan ringkasan hasil uji di Studio (termasuk log penting jika ada) sebelum melakukan commit di branch main tanpa push.
