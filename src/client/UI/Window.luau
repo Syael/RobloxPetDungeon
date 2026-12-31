@@ -13,7 +13,7 @@ export type Window = {
 }
 
 local HEADER_HEIGHT = 48
-local TOP_SPACE = 58 -- ruang untuk saldo di Hud, supaya tetap terlihat saat panel terbuka
+local TOP_SPACE = 8
 
 local current: Window? = nil
 

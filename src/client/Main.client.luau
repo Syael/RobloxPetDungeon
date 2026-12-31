@@ -22,17 +22,20 @@ local TradePanel = require(UI.TradePanel)
 
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 
-local function createScreen(name: string, displayOrder: number): ScreenGui
+local function createScreen(name: string, displayOrder: number, insets: Enum.ScreenInsets?): ScreenGui
 	return Kit.Create("ScreenGui", {
 		Name = name,
 		DisplayOrder = displayOrder,
 		Parent = playerGui,
 		ResetOnSpawn = false,
+		ScreenInsets = insets or Enum.ScreenInsets.CoreUISafeInsets,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	})
 end
 
 local hudScreen = createScreen("Hud", 1)
+-- Bagian kosong di bar atas Roblox. Daftar pemain bawaan selalu berada di bawah bar ini.
+local topbarScreen = createScreen("Balances", 1, Enum.ScreenInsets.TopbarSafeInsets)
 local panelScreen = createScreen("Panels", 2)
 Dialog.Mount(createScreen("Dialogs", 3))
 Toast.Mount(createScreen("Toasts", 4))
@@ -49,7 +52,7 @@ local trade = TradePanel.Create(panelScreen, function(requestCount)
 		tradeButton.SetColor(if requestCount > 0 then Theme.Gold else Theme.Panel)
 	end
 end)
-local menuButtons = Hud.Create(hudScreen, {
+local menuButtons = Hud.Create(hudScreen, topbarScreen, {
 	{ Text = "Garden", Color = Theme.Sage, OnClick = garden.Toggle },
 	{ Text = "Gacha", Color = Theme.Gold, OnClick = gacha.Toggle },
 	{ Text = "Pets", Color = Theme.Panel, OnClick = inventory.Toggle },

@@ -1,5 +1,7 @@
 # Aturan Proyek
 
+Nama resmi game: **Pet Dungeon Farm: Repeat** (alias: **PDF Repeat**).
+
 Proyek Roblox yang kodenya disinkronkan ke Studio lewat Rojo.
 
 ## Struktur folder
@@ -96,7 +98,9 @@ Setiap Model punya 4 socket berupa `Attachment`, dengan nama persis:
 - Ritual Demi-God aktif di PlotService: `DemiGodRitualSeed` siap dipanen setelah melewati Rain, Sunburst, dan SporeNight selama pemiliknya ada di server. Progres disimpan di `Plot.RitualSteps` (gabungan bit di `SeedCatalog.RitualCheckpoints`).
 - Penyimpanan: satu DataStore `PlayerSave_v1` (`player_<UserId>` dan `trade_<id>`), `SchemaVersion` 2.
 - Ritual Demi-God (harga, batas 1 aktif, progres cuaca, panen, tampilan desktop dan ponsel) sudah diuji di Roblox Studio.
-- [Belum] Persistensi Play -> Stop -> Play di `PlayerSave_v1_Studio` belum diuji, karena place belum di-publish. Fitur lain di atas baru diuji lewat simulasi.
+- [Belum] Persistensi Play -> Stop -> Play di `PlayerSave_v1_Studio` belum diuji, karena place belum di-publish. Simpan dan muat ulang seluruh profil sudah lolos di penyimpanan memori Studio.
+- Dungeon (3 wave, boss lantai 5, keluar, dan kalah) serta panel Team dan Dungeon di desktop dan ponsel sudah diuji di Roblox Studio. Gacha, Fuse, Trade, dan Shop baru diuji lewat simulasi.
+- Saldo (Coins, Essence, Shards) ada di bar atas Roblox (`ScreenInsets.TopbarSafeInsets`), supaya tidak tertutup daftar pemain bawaan.
 
 ## Catatan Teknis
 
@@ -106,7 +110,7 @@ Setiap Model punya 4 socket berupa `Attachment`, dengan nama persis:
 - [Belum] Skema `PlotRituals` di ProfileStore sengaja belum dipakai sampai sistem Vitality, Mood, dan pupuk dibuat.
 - [Selesai] Ritual dibatasi 1 tanaman aktif per pemain (`SeedCatalog.MaxActiveRituals`), termasuk yang siap tetapi belum dipanen.
 - [Belum] Harga `DemiGodRitualSeed` 65.000 Shards masih nilai sementara.
-- [Belum] Di ponsel mendatar, kotak stat di tab Pets dan Team menutupi sebagian kartu. Dirapikan saat uji visual di Studio.
+- [Selesai] Di ponsel mendatar, kotak stat di tab Pets dan Team pindah ke samping kartu (`layoutSkill` di InventoryPanel).
 
 ## Template Prompt
 

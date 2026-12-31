@@ -203,7 +203,7 @@ end
 
 function Kit.Grid(cell: Vector2): UIGridLayout
 	return Kit.Create("UIGridLayout", {
-		CellPadding = UDim2.fromOffset(10, 10),
+		CellPadding = UDim2.fromOffset(8, 8),
 		CellSize = UDim2.fromOffset(cell.X, cell.Y),
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
 		SortOrder = Enum.SortOrder.LayoutOrder,

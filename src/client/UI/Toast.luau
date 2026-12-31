@@ -16,10 +16,11 @@ local Toast = {}
 function Toast.Mount(parent: Instance)
 	container = Kit.Create("Frame", {
 		Name = "Toasts",
+		AutomaticSize = Enum.AutomaticSize.Y, -- dengan tinggi 0, teks panjang tidak turun baris
 		AnchorPoint = Vector2.new(0.5, 0),
 		BackgroundTransparency = 1,
 		Parent = parent,
-		Position = UDim2.new(0.5, 0, 0, 56),
+		Position = UDim2.new(0.5, 0, 0, 8),
 		Size = UDim2.new(0.9, 0, 0, 0),
 	}, {
 		Kit.Create("UISizeConstraint", { MaxSize = Vector2.new(380, math.huge) }),

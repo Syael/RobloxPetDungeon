@@ -22,6 +22,7 @@ local CONVERT_ESSENCE: { [string]: number } = { Common = 0, Uncommon = 0, Rare =
 local TAB_HEIGHT = 38
 local FOOTER_HEIGHT = 56
 local SKILL_HEIGHT = 56 -- hanya dipakai saat pet yang dipilih punya stat pertarungan
+local SHORT_PAGE = 260 -- di bawah tinggi ini (ponsel mendatar) stat pindah ke samping kartu
 
 type Tab = {
 	Page: Frame,
@@ -59,21 +60,34 @@ local function footerButtonProps(parent: Instance): { [string]: any }
 	}
 end
 
--- Keterangan stat dan skill satu pet, di atas footer.
+-- Keterangan stat dan skill satu pet. Letaknya diatur layoutSkill.
 local function createSkillLabel(page: Frame): TextLabel
 	local skill = Kit.Label({
-		AnchorPoint = Vector2.new(0, 1),
 		BackgroundColor3 = Theme.Card,
 		BackgroundTransparency = 0,
 		Parent = page,
-		Position = UDim2.new(0, 0, 1, -FOOTER_HEIGHT),
-		Size = UDim2.new(1, 0, 0, SKILL_HEIGHT - 4),
 		TextSize = 13,
 		Visible = false,
 	})
 	Kit.Corner(8).Parent = skill
 	Kit.Padding(2, 10).Parent = skill
 	return skill
+end
+
+-- Stat ada di atas footer, atau di samping kartu jika halamannya pendek.
+local function layoutSkill(skill: TextLabel, scroll: ScrollingFrame)
+	local page = skill.Parent :: Frame
+	if page.AbsoluteSize.Y < SHORT_PAGE then
+		skill.AnchorPoint = Vector2.new(1, 0)
+		skill.Position = UDim2.fromScale(1, 0)
+		skill.Size = UDim2.new(0.38, 0, 1, -FOOTER_HEIGHT - 4)
+		scroll.Size = UDim2.new(if skill.Visible then 0.62 else 1, if skill.Visible then -8 else 0, 1, -FOOTER_HEIGHT)
+	else
+		skill.AnchorPoint = Vector2.new(0, 1)
+		skill.Position = UDim2.new(0, 0, 1, -FOOTER_HEIGHT)
+		skill.Size = UDim2.new(1, 0, 0, SKILL_HEIGHT - 4)
+		scroll.Size = UDim2.new(1, 0, 1, -FOOTER_HEIGHT - (if skill.Visible then SKILL_HEIGHT else 0))
+	end
 end
 
 -- Menyembunyikan skill dan memperbesar scroll jika pet nil atau tidak punya stat.
@@ -83,7 +97,7 @@ local function showSkill(skill: TextLabel, scroll: ScrollingFrame, pet: State.Pe
 	if stats then
 		skill.Text = `{stats.Archetype} · HP {Catalog.Number(stats.HP)} · ATK {Catalog.Number(stats.ATK)}\n{stats.SkillName}: {stats.SkillDesc}`
 	end
-	scroll.Size = UDim2.new(1, 0, 1, -FOOTER_HEIGHT - (if stats then SKILL_HEIGHT else 0))
+	layoutSkill(skill, scroll)
 end
 
 local function createPetsPage(page: Frame, requestRefresh: () -> ()): (profile: State.Profile) -> ()
@@ -95,6 +109,10 @@ local function createPetsPage(page: Frame, requestRefresh: () -> ()): (profile: 
 	}, function(petId)
 		selectedId = if selectedId == petId then nil else petId
 		requestRefresh()
+	end)
+
+	page:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		layoutSkill(skill, grid.Scroll)
 	end)
 
 	local convert = Kit.Button("Convert", Theme.Clay, footerButtonProps(page), function()
@@ -171,6 +189,10 @@ local function createTeamPage(page: Frame, requestRefresh: () -> ()): (profile: 
 			end
 		end
 		requestRefresh()
+	end)
+
+	page:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		layoutSkill(skill, grid.Scroll)
 	end)
 
 	local save = Kit.Button("Save Team", Theme.Sage, footerButtonProps(page), function()

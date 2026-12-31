@@ -1,5 +1,5 @@
 --!strict
--- Hud: saldo di atas layar, tombol menu dua kolom di sisi kiri, dan cuaca aktif di bawah menu.
+-- Hud: saldo di bar atas, tombol menu dua kolom di sisi kiri, dan cuaca aktif di bawah menu.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -22,18 +22,18 @@ local Hud = {}
 local function createBalance(parent: Instance, name: string, dotColor: Color3, layoutOrder: number): TextLabel
 	local value = Kit.Label({
 		FontFace = Theme.Bold,
-		Position = UDim2.fromOffset(26, 20),
-		Size = UDim2.new(1, -30, 0, 20),
+		Position = UDim2.fromOffset(22, 20),
+		Size = UDim2.new(1, -26, 0, 18),
 		Text = "...",
-		TextWrapped = false,
-	})
+		TextScaled = true, -- di ponsel tegak kotaknya sempit
+	}, { Kit.Create("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 9 }) })
 	Kit.Create("Frame", {
 		Name = name,
 		BackgroundColor3 = Theme.Panel,
 		BorderSizePixel = 0,
 		LayoutOrder = layoutOrder,
 		Parent = parent,
-		Size = UDim2.new(1 / 3, -6, 1, 0),
+		Size = UDim2.new(1 / 3, -4, 1, 0),
 	}, {
 		Kit.Corner(12),
 		Kit.Stroke(Theme.WoodDark, 1.5),
@@ -41,12 +41,12 @@ local function createBalance(parent: Instance, name: string, dotColor: Color3, l
 			AnchorPoint = Vector2.new(0, 0.5),
 			BackgroundColor3 = dotColor,
 			BorderSizePixel = 0,
-			Position = UDim2.new(0, 9, 0.5, 0),
+			Position = UDim2.new(0, 6, 0.5, 0),
 			Size = UDim2.fromOffset(12, 12),
 		}, { Kit.Corner(6), Kit.Stroke(Theme.WoodDark, 1) }),
 		Kit.Label({
-			Position = UDim2.fromOffset(26, 2),
-			Size = UDim2.new(1, -30, 0, 18),
+			Position = UDim2.fromOffset(22, 2),
+			Size = UDim2.new(1, -24, 0, 18),
 			Text = name,
 			TextColor3 = Theme.TextMuted,
 			TextSize = 13,
@@ -94,18 +94,18 @@ local function createWeather(parent: Instance, position: UDim2)
 	end)
 end
 
--- Mengembalikan tombol menu, dengan urutan yang sama seperti menu.
-function Hud.Create(parent: Instance, menu: { MenuItem }): { Kit.Button }
+-- topbar: ScreenGui di area kosong bar atas. Mengembalikan tombol menu, dengan urutan yang sama seperti menu.
+function Hud.Create(parent: Instance, topbar: Instance, menu: { MenuItem }): { Kit.Button }
 	local balances = Kit.Create("Frame", {
 		Name = "Balances",
-		AnchorPoint = Vector2.new(0.5, 0),
+		AnchorPoint = Vector2.new(0.5, 1),
 		BackgroundTransparency = 1,
-		Parent = parent,
-		Position = UDim2.new(0.5, 0, 0, 8),
-		Size = UDim2.new(0.94, 0, 0, 42),
+		Parent = topbar,
+		Position = UDim2.new(0.5, 0, 1, -4),
+		Size = UDim2.new(1, -12, 0, 42),
 	}, {
 		Kit.Create("UISizeConstraint", { MaxSize = Vector2.new(400, 42) }),
-		Kit.List(9, { FillDirection = Enum.FillDirection.Horizontal }),
+		Kit.List(6, { FillDirection = Enum.FillDirection.Horizontal }),
 	})
 	local coins = createBalance(balances, "Coins", Theme.Gold, 1)
 	local essence = createBalance(balances, "Essence", Theme.Sage, 2)
