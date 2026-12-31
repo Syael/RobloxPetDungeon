@@ -1,0 +1,69 @@
+--!strict
+-- RemotesBootstrap: satu-satunya tempat mendefinisikan RemoteEvent dan RemoteFunction.
+-- Server membuat remote saat modul pertama kali di-require, client menunggu sampai tersedia.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+-- Bentuk balasan standar untuk semua RemoteFunction.
+export type Result = {
+	Ok: boolean,
+	Error: string?,
+	Data: any?,
+}
+
+local FOLDER_NAME = "Remotes"
+local isServer = RunService:IsServer()
+
+local folder: Instance
+if isServer then
+	folder = Instance.new("Folder")
+	folder.Name = FOLDER_NAME
+else
+	folder = ReplicatedStorage:WaitForChild(FOLDER_NAME)
+end
+
+local function getEvent(name: string): RemoteEvent
+	if not isServer then
+		return folder:WaitForChild(name) :: RemoteEvent
+	end
+	local remote = Instance.new("RemoteEvent")
+	remote.Name = name
+	remote.Parent = folder
+	return remote
+end
+
+local function getFunction(name: string): RemoteFunction
+	if not isServer then
+		return folder:WaitForChild(name) :: RemoteFunction
+	end
+	local remote = Instance.new("RemoteFunction")
+	remote.Name = name
+	remote.Parent = folder
+	return remote
+end
+
+local Remotes = {
+	-- Server -> client
+	Events = {
+		ProfileUpdated = getEvent("ProfileUpdated"),
+		DungeonStateChanged = getEvent("DungeonStateChanged"),
+		TradeStateChanged = getEvent("TradeStateChanged"),
+	},
+	-- Client -> server, selalu membalas Result
+	Functions = {
+		GetProfile = getFunction("GetProfile"),
+		RollGacha = getFunction("RollGacha"),
+		FusePets = getFunction("FusePets"),
+		EnterDungeon = getFunction("EnterDungeon"),
+		RequestTrade = getFunction("RequestTrade"),
+		RespondTrade = getFunction("RespondTrade"),
+	},
+}
+
+-- Dipasang terakhir supaya client tidak melihat folder yang belum lengkap.
+if isServer then
+	folder.Parent = ReplicatedStorage
+end
+
+return Remotes
