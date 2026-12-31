@@ -30,7 +30,7 @@ local TANK_ARCHETYPES: { [PetCatalog.PetArchetype]: boolean } = {
 }
 
 type Fighter = {
-	Slot: number, -- urutan giliran diserang, 1 = pet terkuat
+	Slot: number, -- urutan tim dan giliran diserang, mulai dari 1
 	HP: number, -- 0 = kalah sampai run selesai; HP maksimal ada di Stats.HP
 	SpeciesId: string,
 	Stats: PetCatalog.ResolvedCombatStat,
@@ -82,36 +82,56 @@ local function endRun(session: Session)
 	session.ActiveModifier = nil
 end
 
--- Memilih DungeonTeamSize pet terkuat (rata-rata kerusakan per detik).
+-- nil jika spesiesnya tidak ada di PetCatalog, jadi tidak bisa bertarung.
+local function createFighter(pet: ProfileStore.Pet): Fighter?
+	local stats = PetCatalog.GetCombatStats(pet.SpeciesId, pet.MutationId, pet.SizeId)
+	if not stats then
+		return nil
+	end
+	return {
+		Slot = 0, -- diisi createFighters
+		HP = stats.HP,
+		SpeciesId = pet.SpeciesId,
+		Stats = stats,
+		NextAttackAt = 0,
+		Hits = 0,
+	}
+end
+
+-- Rata-rata kerusakan per detik.
+local function getPower(fighter: Fighter): number
+	local stats = fighter.Stats
+	local averageHit = stats.ATK * (Constants.SkillEveryHits - 1 + stats.SkillMultiplier) / Constants.SkillEveryHits
+	return averageHit * stats.AttackSpeed
+end
+
+-- Tim pilihan pemain (PartyIds). Jika tidak ada satu pun yang bisa bertarung, pet dengan kerusakan tertinggi.
 -- Pet tidak bisa bertambah atau berkurang selama run, jadi stat cukup dihitung sekali.
--- Pet yang spesiesnya tidak ada di PetCatalog tidak bisa menyerang.
 local function createFighters(profile: ProfileStore.Profile): { [string]: Fighter }
-	type Candidate = { PetId: string, Fighter: Fighter, Power: number }
+	type Candidate = { PetId: string, Fighter: Fighter }
 	local candidates: { Candidate } = {}
-	for petId, pet in profile.Pets do
-		local stats = PetCatalog.GetCombatStats(pet.SpeciesId, pet.MutationId, pet.SizeId)
-		if stats then
-			local averageHit = stats.ATK * (Constants.SkillEveryHits - 1 + stats.SkillMultiplier) / Constants.SkillEveryHits
-			table.insert(candidates, {
-				PetId = petId,
-				Fighter = {
-					Slot = 0, -- diisi setelah diurutkan
-					HP = stats.HP,
-					SpeciesId = pet.SpeciesId,
-					Stats = stats,
-					NextAttackAt = 0,
-					Hits = 0,
-				},
-				Power = averageHit * stats.AttackSpeed,
-			})
+	for _, petId in profile.PartyIds do
+		local pet = profile.Pets[petId]
+		local fighter = if pet then createFighter(pet) else nil
+		if fighter then
+			table.insert(candidates, { PetId = petId, Fighter = fighter })
 		end
 	end
-	table.sort(candidates, function(a: Candidate, b: Candidate): boolean
-		if a.Power ~= b.Power then
-			return a.Power > b.Power
+	if #candidates == 0 then
+		for petId, pet in profile.Pets do
+			local fighter = createFighter(pet)
+			if fighter then
+				table.insert(candidates, { PetId = petId, Fighter = fighter })
+			end
 		end
-		return a.PetId < b.PetId
-	end)
+		table.sort(candidates, function(a: Candidate, b: Candidate): boolean
+			local powerA, powerB = getPower(a.Fighter), getPower(b.Fighter)
+			if powerA ~= powerB then
+				return powerA > powerB
+			end
+			return a.PetId < b.PetId
+		end)
+	end
 	local fighters: { [string]: Fighter } = {}
 	for index = 1, math.min(#candidates, Constants.DungeonTeamSize) do
 		local candidate = candidates[index]
@@ -401,6 +421,37 @@ local function getDungeonState(player: Player): Remotes.Result
 	}
 end
 
+-- petIds menggantikan seluruh tim. Daftar kosong mengembalikan pilihan otomatis.
+local function setParty(player: Player, petIds: { string }): Remotes.Result
+	if not RemoteGuard.Allow(player, "SetParty", 0.3) then
+		return fail("RateLimited")
+	end
+	local profile = ProfileStore.Get(player)
+	if not profile then
+		return fail("ProfileNotLoaded")
+	end
+	if profile.InDungeon == true then
+		return fail("InDungeon")
+	end
+	if #petIds > Constants.DungeonTeamSize then
+		return fail("PartyFull")
+	end
+	local seen: { [string]: boolean } = {}
+	for _, petId in petIds do
+		local pet = profile.Pets[petId]
+		if seen[petId] then
+			return fail("DuplicatePet")
+		elseif not pet then
+			return fail("PetNotOwned")
+		elseif not createFighter(pet) then
+			return fail("PetCannotFight")
+		end
+		seen[petId] = true
+	end
+	assert(ProfileStore.SetParty(player, petIds), "Tim gagal disimpan")
+	return { Ok = true, Data = { PartyIds = petIds } }
+end
+
 -- Satu serangan satu pet. Batas frekuensinya per pet sesuai AttackCooldown, jadi tidak memakai RemoteGuard.Allow.
 -- Kerusakan selalu dihitung server. Dari efek skill, baru SkillMultiplier dan bonus cuaca yang diterapkan.
 local function petAttackTick(player: Player, petId: string): Remotes.Result
@@ -452,6 +503,21 @@ local function isString(value: any): boolean
 	return type(value) == "string"
 end
 
+-- Hanya array berisi string, tanpa kunci lain.
+local function isPetIdList(value: any): boolean
+	if type(value) ~= "table" then
+		return false
+	end
+	local count = 0
+	for _, petId in value do
+		if type(petId) ~= "string" then
+			return false
+		end
+		count += 1
+	end
+	return count == #value
+end
+
 -- InDungeon dan CurrentFloor di profil dibersihkan oleh ProfileStore.Release.
 local function onPlayerRemoving(player: Player)
 	local userId = player.UserId
@@ -480,5 +546,6 @@ Remotes.Functions.ClearFloor.OnServerInvoke = RemoteGuard.Wrap({ Args = {} }, cl
 Remotes.Functions.LeaveDungeon.OnServerInvoke = RemoteGuard.Wrap({ Args = {} }, leaveDungeon)
 Remotes.Functions.GetDungeonState.OnServerInvoke = RemoteGuard.Wrap({ Args = {} }, getDungeonState)
 Remotes.Functions.PetAttackTick.OnServerInvoke = RemoteGuard.Wrap({ Args = { isString } }, petAttackTick)
+Remotes.Functions.SetParty.OnServerInvoke = RemoteGuard.Wrap({ Args = { isPetIdList } }, setParty)
 
 Players.PlayerRemoving:Connect(onPlayerRemoving)

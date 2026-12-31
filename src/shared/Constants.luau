@@ -210,7 +210,7 @@ local Constants = {
 	ReentryCooldownSec = 30, -- jeda masuk lagi setelah keluar sebelum run selesai
 	ModifierPool = MODIFIER_POOL,
 	-- Pertarungan dungeon. Semua angka di bagian ini nilai sementara.
-	DungeonTeamSize = 3, -- pet terkuat dipilih otomatis saat run dimulai
+	DungeonTeamSize = 3, -- jumlah slot tim; pemain yang belum memilih memakai pet terkuatnya
 	SkillEveryHits = 5, -- serangan ke-5, ke-10, dan seterusnya memakai SkillMultiplier
 	EnemyBaseHP = 1000, -- total HP lantai 1
 	EnemyHPGrowth = 1.24, -- pengali HP per lantai

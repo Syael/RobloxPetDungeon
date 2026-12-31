@@ -15,7 +15,9 @@ local PetCatalog = require(ReplicatedStorage.Modules.PetCatalog)
 local ProfileDataStore = require(ServerScriptService.Modules.ProfileDataStore)
 
 local STORE_NAME = "PlayerSave_v1" -- profil pemain dan hasil trade
-local SCHEMA_VERSION = 1 -- naikkan setiap kali bentuk Profile berubah, dan tambahkan langkahnya di MIGRATIONS
+-- Naikkan setiap kali bentuk Profile berubah, dan tambahkan langkahnya di MIGRATIONS jika perlu.
+-- Versi 2: PartyIds.
+local SCHEMA_VERSION = 2
 local LOCK_RENEW_INTERVAL = 110 -- detik; sedikit di bawah dua kali jeda autosave, jadi lock diperpanjang tiap 2 menit
 local LOCK_WAIT = 60 -- detik menunggu server lain melepas profil
 local LOCK_RETRY = 3
@@ -74,6 +76,7 @@ export type Profile = {
 	Essence: number, -- bahan fuse
 	Shards: number, -- bahan fuse
 	Pets: { [string]: Pet }, -- kunci: Pet.Id
+	PartyIds: { string }, -- Pet.Id tim dungeon pilihan pemain, urut slot; kosong = dipilih otomatis
 	PendingTrades: { [string]: PendingTrade }, -- kunci: TradeId
 	Codex: { [string]: number }, -- jumlah pet yang pernah didapat per SpeciesId (trade hanya mencatat spesies baru), tidak berkurang saat pet dihapus
 	CodexKeys: { [string]: boolean }, -- kombinasi yang pernah didapat; kunci: PetCatalog.BuildCodexKey
@@ -172,6 +175,7 @@ local function copyProfile(profile: Profile): Profile
 		Essence = profile.Essence,
 		Shards = profile.Shards,
 		Pets = pets,
+		PartyIds = table.clone(profile.PartyIds),
 		PendingTrades = pendingTrades,
 		Codex = table.clone(profile.Codex),
 		CodexKeys = table.clone(profile.CodexKeys),
@@ -268,6 +272,24 @@ local function createPlots(saved: any, unlockedPlots: number): { Plot }
 	return plots
 end
 
+-- Hanya Id yang petnya dimiliki, tanpa ganda, paling banyak DungeonTeamSize.
+local function createPartyIds(saved: any, pets: { [string]: Pet }): { string }
+	local partyIds: { string } = {}
+	if type(saved) == "table" then
+		for _, petId in saved do
+			if
+				type(petId) == "string"
+				and pets[petId]
+				and not table.find(partyIds, petId)
+				and #partyIds < Constants.DungeonTeamSize
+			then
+				table.insert(partyIds, petId)
+			end
+		end
+	end
+	return partyIds
+end
+
 local function createPlotRituals(saved: any): { [string]: PlotRitual }
 	local rituals: { [string]: PlotRitual } = {}
 	if type(saved) ~= "table" then
@@ -304,12 +326,14 @@ local function createProfile(saved: any): Profile
 		Constants.BaseUnlockedPlots,
 		Constants.MaxUnlockedPlots
 	)
+	local pets: { [string]: Pet } = if type(source.Pets) == "table" then source.Pets else {}
 	return {
 		SchemaVersion = SCHEMA_VERSION,
 		Coins = if type(source.Coins) == "number" then source.Coins else Constants.StartingCoins,
 		Essence = if type(source.Essence) == "number" then source.Essence else 0,
 		Shards = if type(source.Shards) == "number" then source.Shards else 0,
-		Pets = if type(source.Pets) == "table" then source.Pets else {},
+		Pets = pets,
+		PartyIds = createPartyIds(source.PartyIds, pets),
 		PendingTrades = if type(source.PendingTrades) == "table" then source.PendingTrades else {},
 		Codex = if type(source.Codex) == "table" then source.Codex else {},
 		CodexKeys = if type(source.CodexKeys) == "table" then source.CodexKeys else {},
@@ -384,6 +408,15 @@ end
 
 local function assertPity(pity: number)
 	assert(pity >= 0 and pity < math.huge and pity % 1 == 0, "Pity harus bilangan bulat nol atau lebih")
+end
+
+-- Mengeluarkan satu pet dari profil, juga dari tim.
+local function removePet(profile: Profile, petId: string)
+	profile.Pets[petId] = nil
+	local slot = table.find(profile.PartyIds, petId)
+	if slot then
+		table.remove(profile.PartyIds, slot)
+	end
 end
 
 local function recordCodexKey(profile: Profile, pet: Pet)
@@ -713,7 +746,7 @@ function ProfileStore.RemovePets(player: Player, petIds: { string }): boolean
 		seen[petId] = true
 	end
 	for _, petId in petIds do
-		profile.Pets[petId] = nil
+		removePet(profile, petId)
 	end
 	notifyChanged(player, profile)
 	return true
@@ -730,12 +763,24 @@ local function ownsAll(profile: Profile, petIds: { string }): boolean
 	return true
 end
 
+-- Mengganti seluruh tim dungeon. Daftar kosong = tim dipilih otomatis. Tidak yield.
+-- false jika profil belum dimuat, terlalu banyak pet, ada Id ganda, atau ada pet yang tidak dimiliki.
+function ProfileStore.SetParty(player: Player, petIds: { string }): boolean
+	local profile = profiles[player]
+	if not profile or #petIds > Constants.DungeonTeamSize or not ownsAll(profile, petIds) then
+		return false
+	end
+	profile.PartyIds = table.clone(petIds)
+	notifyChanged(player, profile)
+	return true
+end
+
 -- Mengeluarkan pet dari profil. Semua petId harus sudah dipastikan dimiliki.
 local function takePets(profile: Profile, petIds: { string }): { Pet }
 	local pets: { Pet } = {}
 	for _, petId in petIds do
 		table.insert(pets, profile.Pets[petId])
-		profile.Pets[petId] = nil
+		removePet(profile, petId)
 	end
 	return pets
 end

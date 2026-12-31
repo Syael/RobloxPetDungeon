@@ -90,12 +90,19 @@ Setiap Model punya 4 socket berupa `Attachment`, dengan nama persis:
 
 - UI Panel 1 & 2 (HUD, notifikasi, Gacha, Inventory, Garden) selesai dan lolos typecheck, rojo build, serta 28 simulasi klik.
 - UI Panel 3 & 4 (TradePanel, DungeonPanel, ShopPanel, PetGrid) selesai dan lolos typecheck, rojo build, serta 66 simulasi klik.
-- Tombol Clear Floor khusus Studio (`RunService:IsStudio()`) selesai, ada di DungeonPanel.
+- Pertarungan dungeon aktif: 3 wave per lantai, boss tiap 5 lantai, serangan balik musuh dengan prioritas Tank, dan run berakhir jika semua pet kalah. Tombol "Next Floor" menggantikan tombol Clear Floor khusus Studio.
+- Pemilihan tim aktif: tab Team di InventoryPanel, remote `SetParty`, dan `PartyIds` di profil. Tim kosong diisi otomatis dengan pet ber-damage tertinggi.
+- Cuaca aktif (`src/server/Modules/WeatherService.luau`): memengaruhi mutasi panen, waktu tumbuh bibit, dan damage pet tertentu.
+- Penyimpanan: satu DataStore `PlayerSave_v1` (`player_<UserId>` dan `trade_<id>`), `SchemaVersion` 2.
+- Semua di atas baru diuji lewat simulasi, belum di Roblox Studio.
 
 ## Catatan Teknis
 
 - [Selesai] Validasi lantai masuk di `EnterDungeon` sudah dikunci: hanya menerima `startFloor` kosong atau 1, lainnya ditolak dengan `InvalidFloor`.
-- [Belum] `ClearFloor` masih menunggu sistem pertarungan 25 lantai. Saat ini server hanya mengecek jeda 20 detik.
+- [Selesai] `ClearFloor` hanya diterima setelah semua wave kalah dan minimal 20 detik sejak lantai dimulai.
+- [Belum] Modifier lantai dan efek khusus skill (`SkillDesc`) baru berupa teks, kecuali `SkillMultiplier` dan bonus damage cuaca.
+- [Belum] Ritual Demi-God baru berupa skema data (`PlotRituals`) di ProfileStore.
+- [Belum] Di ponsel mendatar, kotak stat di tab Pets dan Team menutupi sebagian kartu. Dirapikan saat uji visual di Studio.
 
 ## Template Prompt
 

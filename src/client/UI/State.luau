@@ -16,6 +16,7 @@ export type Profile = {
 	Essence: number,
 	Shards: number,
 	Pets: { [string]: Pet },
+	PartyIds: { string }, -- kosong = tim dungeon dipilih otomatis
 	Codex: { [string]: number },
 	GachaPity: number,
 	UnlockedPlots: number,

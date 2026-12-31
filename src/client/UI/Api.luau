@@ -36,6 +36,8 @@ local MESSAGES: { [string]: string } = {
 	ReentryCooldown = "Wait a moment before entering again.",
 	EnemiesRemaining = "Defeat every wave first.",
 	NoFighters = "You need at least one pet that can fight.",
+	PartyFull = "Your team is full.",
+	PetCannotFight = "That pet can't fight.",
 	TooFast = "This floor can't be cleared yet.",
 	Busy = "Still working on your last request.",
 	-- Topup

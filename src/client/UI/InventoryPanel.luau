@@ -1,5 +1,5 @@
 --!strict
--- InventoryPanel: daftar pet dan konversi, Fuse, serta Codex dalam tiga tab.
+-- InventoryPanel: daftar pet dan konversi, tim dungeon, Fuse, serta Codex dalam empat tab.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -59,9 +59,8 @@ local function footerButtonProps(parent: Instance): { [string]: any }
 	}
 end
 
-local function createPetsPage(page: Frame, requestRefresh: () -> ()): (profile: State.Profile) -> ()
-	local selectedId: string? = nil
-	local info = createFooterText(page)
+-- Keterangan stat dan skill satu pet, di atas footer.
+local function createSkillLabel(page: Frame): TextLabel
 	local skill = Kit.Label({
 		AnchorPoint = Vector2.new(0, 1),
 		BackgroundColor3 = Theme.Card,
@@ -74,6 +73,23 @@ local function createPetsPage(page: Frame, requestRefresh: () -> ()): (profile: 
 	})
 	Kit.Corner(8).Parent = skill
 	Kit.Padding(2, 10).Parent = skill
+	return skill
+end
+
+-- Menyembunyikan skill dan memperbesar scroll jika pet nil atau tidak punya stat.
+local function showSkill(skill: TextLabel, scroll: ScrollingFrame, pet: State.Pet?)
+	local stats = if pet then PetCatalog.GetCombatStats(pet.SpeciesId, pet.MutationId, pet.SizeId) else nil
+	skill.Visible = stats ~= nil
+	if stats then
+		skill.Text = `{stats.Archetype} · HP {Catalog.Number(stats.HP)} · ATK {Catalog.Number(stats.ATK)}\n{stats.SkillName}: {stats.SkillDesc}`
+	end
+	scroll.Size = UDim2.new(1, 0, 1, -FOOTER_HEIGHT - (if stats then SKILL_HEIGHT else 0))
+end
+
+local function createPetsPage(page: Frame, requestRefresh: () -> ()): (profile: State.Profile) -> ()
+	local selectedId: string? = nil
+	local info = createFooterText(page)
+	local skill = createSkillLabel(page)
 	local grid = PetGrid.Create(page, "No pets yet. Try the Gacha or harvest your Garden!", {
 		Size = UDim2.new(1, 0, 1, -FOOTER_HEIGHT),
 	}, function(petId)
@@ -123,13 +139,81 @@ local function createPetsPage(page: Frame, requestRefresh: () -> ()): (profile: 
 		else
 			info.Text = `{Catalog.PetName(pet)} selected. Converts into {CONVERT_ESSENCE[pet.TierId]} Essence.`
 		end
-		local stats = if pet then PetCatalog.GetCombatStats(pet.SpeciesId, pet.MutationId, pet.SizeId) else nil
-		skill.Visible = stats ~= nil
-		if stats then
-			skill.Text = `{stats.Archetype} · HP {Catalog.Number(stats.HP)} · ATK {Catalog.Number(stats.ATK)}\n{stats.SkillName}: {stats.SkillDesc}`
-		end
-		grid.Scroll.Size = UDim2.new(1, 0, 1, -FOOTER_HEIGHT - (if stats then SKILL_HEIGHT else 0))
+		showSkill(skill, grid.Scroll, pet)
 		convert.SetEnabled(pet ~= nil and CONVERT_ESSENCE[pet.TierId] ~= nil)
+	end
+end
+
+local function createTeamPage(page: Frame, requestRefresh: () -> ()): (profile: State.Profile) -> ()
+	local teamSize = Constants.DungeonTeamSize
+	local draft: { string }? = nil -- pilihan yang belum disimpan; nil = sama dengan server
+	local lastTapped: string? = nil
+	local isSaving = false
+	local info = createFooterText(page)
+	local skill = createSkillLabel(page)
+	local grid = PetGrid.Create(page, "No pets yet. Try the Gacha or harvest your Garden!", {
+		Size = UDim2.new(1, 0, 1, -FOOTER_HEIGHT),
+	}, function(petId)
+		local profile = State.Get()
+		if not profile then
+			return
+		end
+		lastTapped = petId
+		if not profile.InDungeon and not isSaving then
+			local team = table.clone(draft or profile.PartyIds)
+			local slot = table.find(team, petId)
+			if slot then
+				table.remove(team, slot)
+				draft = team
+			elseif #team < teamSize then
+				table.insert(team, petId)
+				draft = team
+			end
+		end
+		requestRefresh()
+	end)
+
+	local save = Kit.Button("Save Team", Theme.Sage, footerButtonProps(page), function()
+		if not draft or isSaving then
+			return
+		end
+		isSaving = true
+		requestRefresh()
+		local data = Api.Call(Remotes.Functions.SetParty, draft)
+		isSaving = false
+		if data then
+			draft = nil
+			Toast.Show(if #data.PartyIds > 0 then "Team saved" else "Team cleared. Your strongest attackers will go.")
+		end
+		requestRefresh()
+	end)
+
+	return function(profile)
+		-- Pet yang sudah tidak dimiliki (misalnya dipakai fuse) keluar dari pilihan.
+		if draft then
+			local owned: { string } = {}
+			for _, petId in draft do
+				if profile.Pets[petId] then
+					table.insert(owned, petId)
+				end
+			end
+			draft = if table.concat(owned, ",") ~= table.concat(profile.PartyIds, ",") then owned else nil
+		end
+		local team = draft or profile.PartyIds
+		local selected: { [string]: boolean } = {}
+		for _, petId in team do
+			selected[petId] = true
+		end
+		grid.Refresh(profile, function(pet)
+			return PetCatalog.GetCombatStats(pet.SpeciesId, pet.MutationId, pet.SizeId) ~= nil
+		end, selected)
+		showSkill(skill, grid.Scroll, if lastTapped then profile.Pets[lastTapped] else nil)
+		info.Text = if profile.InDungeon
+			then "You can't change your team inside a dungeon."
+			elseif #team == 0 then `No team chosen. Your {teamSize} strongest attackers will go.`
+			elseif #team == teamSize then `{#team}/{teamSize} chosen. Tap a chosen pet to remove it.`
+			else `{#team}/{teamSize} chosen. Living tanks get attacked first.`
+		save.SetEnabled(draft ~= nil and not isSaving and not profile.InDungeon)
 	end
 end
 
@@ -329,7 +413,7 @@ function InventoryPanel.Create(parent: Instance): Window.Window
 			Button = Kit.Button(name, Theme.Card, {
 				LayoutOrder = layoutOrder,
 				Parent = tabRow,
-				Size = UDim2.new(1 / 3, -6, 1, 0),
+				Size = UDim2.new(1 / 4, -6, 1, 0),
 			}, function()
 				activeTab = name
 				refresh()
@@ -340,10 +424,13 @@ function InventoryPanel.Create(parent: Instance): Window.Window
 	addTab("Pets", 1, function(page)
 		return createPetsPage(page, refresh)
 	end)
-	addTab("Fuse", 2, function(page)
+	addTab("Team", 2, function(page)
+		return createTeamPage(page, refresh)
+	end)
+	addTab("Fuse", 3, function(page)
 		return createFusePage(page, refresh)
 	end)
-	addTab("Codex", 3, createCodexPage)
+	addTab("Codex", 4, createCodexPage)
 
 	State.OnChanged(refresh)
 	return window
