@@ -38,6 +38,7 @@ local MESSAGES: { [string]: string } = {
 	TradeExecuting = "The trade is being completed.",
 	EmptyOffer = "Add at least one pet to the trade.",
 	TierNotTradable = "That tier can't be traded.",
+	PetUntradable = "Pets from Starter Sprout can't be traded.",
 	-- Dungeon
 	NotInDungeon = "You're not in a dungeon.",
 	InvalidRun = "This run has ended. Leave and enter again.",

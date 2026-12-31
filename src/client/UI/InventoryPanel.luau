@@ -95,8 +95,9 @@ end
 local function showSkill(skill: TextLabel, scroll: ScrollingFrame, pet: State.Pet?)
 	local stats = if pet then PetCatalog.GetCombatStats(pet.SpeciesId, pet.MutationId, pet.SizeId) else nil
 	skill.Visible = stats ~= nil
-	if stats then
-		skill.Text = `{stats.Archetype} · HP {Catalog.Number(stats.HP)} · ATK {Catalog.Number(stats.ATK)}\n{stats.SkillName}: {stats.SkillDesc}`
+	if pet and stats then
+		local untradable = if pet.Untradable then " · Untradable" else ""
+		skill.Text = `{stats.Archetype} · HP {Catalog.Number(stats.HP)} · ATK {Catalog.Number(stats.ATK)}{untradable}\n{stats.SkillName}: {stats.SkillDesc}`
 	end
 	layoutSkill(skill, scroll)
 end

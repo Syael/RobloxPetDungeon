@@ -1,7 +1,14 @@
 --!strict
 -- State: salinan profil terakhir dari server. Hanya untuk ditampilkan; server tetap penentu semua hasil.
 
-export type Pet = { Id: string, SpeciesId: string, TierId: string, MutationId: string?, SizeId: string? }
+export type Pet = {
+	Id: string,
+	SpeciesId: string,
+	TierId: string,
+	MutationId: string?,
+	SizeId: string?,
+	Untradable: boolean?,
+}
 
 export type Plot = {
 	SeedId: string?,

@@ -241,6 +241,8 @@ local function setTradeOffer(player: Player, petIds: { string }): Remotes.Result
 			return fail("PetNotOwned")
 		elseif not Constants.TradableTiers[pet.TierId] then
 			return fail("TierNotTradable")
+		elseif pet.Untradable then
+			return fail("PetUntradable")
 		end
 		seen[petId] = true
 	end

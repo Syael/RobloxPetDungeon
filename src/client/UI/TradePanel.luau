@@ -401,7 +401,7 @@ function TradePanel.Create(parent: Instance, onRequestCount: (count: number) -> 
 				selected[petId] = true
 			end
 			grid.Refresh(profile, function(pet)
-				return Constants.TradableTiers[pet.TierId] == true
+				return Constants.TradableTiers[pet.TierId] == true and not pet.Untradable
 			end, selected)
 		end
 

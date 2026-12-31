@@ -221,7 +221,7 @@ local function harvestCrop(player: Player, plotIndex: number): Remotes.Result
 	-- Mutasi dari cuaca didahulukan; jika tidak dapat, pakai peluang biasa.
 	local mutationId = WeatherService.RollWeatherMutation() or GachaTable.PickMutation(random:NextNumber())
 	local sizeId = GachaTable.PickSize(random:NextNumber())
-	local pet, isNew = ProfileStore.AddPet(player, speciesId, mutationId, sizeId)
+	local pet, isNew = ProfileStore.AddPet(player, speciesId, mutationId, sizeId, seed.IsUntradable)
 	return { Ok = true, Data = { PlotIndex = plotIndex, SeedId = seedId, Pet = pet, IsNew = isNew } }
 end
 

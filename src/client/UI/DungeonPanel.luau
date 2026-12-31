@@ -360,9 +360,9 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		local resetIn = profile.WeeklyResetAt - workspace:GetServerTimeNow()
 		essenceText.Text =
 			`Weekly Essence {profile.WeeklyEssenceEarned}/{Constants.WeeklyEssenceCap} · resets in {Catalog.LongDuration(resetIn)}`
-		local bonus = `Bonus Harian Coins: {Catalog.Number(coinsEarned)} / {Catalog.Number(Constants.DailyCoinCap)}`
 		local rate = if coinsLeft == 0 then ` · {Constants.DailyCoinOverRate * 100}% Rate` else ""
-		coinText.Text = `{string.gsub(bonus, ",", ".")}{rate} · reset {Catalog.Duration(coinResetIn)}`
+		coinText.Text =
+			`Daily Coin Bonus: {Catalog.Number(coinsEarned)} / {Catalog.Number(Constants.DailyCoinCap)}{rate} · resets in {Catalog.Duration(coinResetIn)}`
 		essenceBar.Set(profile.WeeklyEssenceEarned / Constants.WeeklyEssenceCap)
 		for floor, milestone in milestones do
 			local isClaimed = table.find(profile.ClaimedMilestoneFloors, floor) ~= nil

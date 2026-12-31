@@ -32,6 +32,7 @@ export type Pet = {
 	TierId: string,
 	MutationId: string?, -- kunci di PetCatalog.MutationMultipliers; nil = tanpa mutasi
 	SizeId: string?, -- kunci di PetCatalog.SizeMultipliers; nil = ukuran normal
+	Untradable: boolean?, -- true = tidak bisa ditukar; nil = bisa
 }
 
 export type Plot = {
@@ -765,7 +766,13 @@ end
 
 -- Menambah pet dan mencatatnya di Codex. Tanpa mutationId dan sizeId, pet memakai stat dasar.
 -- Mengembalikan salinan pet baru dan apakah spesiesnya baru di Codex, atau nil jika profil belum dimuat.
-function ProfileStore.AddPet(player: Player, speciesId: string, mutationId: string?, sizeId: string?): (Pet?, boolean)
+function ProfileStore.AddPet(
+	player: Player,
+	speciesId: string,
+	mutationId: string?,
+	sizeId: string?,
+	isUntradable: boolean?
+): (Pet?, boolean)
 	local tierId = assert(tierBySpecies[speciesId], `Spesies pet tidak dikenal: {speciesId}`)
 	local profile = profiles[player]
 	if not profile then
@@ -777,6 +784,7 @@ function ProfileStore.AddPet(player: Player, speciesId: string, mutationId: stri
 		TierId = tierId,
 		MutationId = mutationId,
 		SizeId = sizeId,
+		Untradable = if isUntradable then true else nil,
 	}
 	profile.Pets[pet.Id] = pet
 	local obtained = profile.Codex[speciesId] or 0

@@ -13,6 +13,7 @@ export type SeedDef = {
     TierTag: PetTier, -- label tier di UI; tidak memengaruhi hasil panen
     Description: string?,
     MaxCodexSpecies: number?, -- terkunci setelah Codex pemain berisi sebanyak ini
+    IsUntradable: boolean?, -- pet hasil panennya tidak bisa ditukar
     MaxRescuePlants: number?, -- setelah terkunci, tetap boleh ditanam sebanyak ini selama pemain tidak punya pet
     BaseDurationSec: number,
     CurrencyType: CurrencyType,
@@ -30,7 +31,8 @@ SeedCatalog.Seeds = {
         Id = "StarterSprout",
         DisplayName = "Starter Sprout",
         TierTag = "Common",
-        Description = "A free start for new players. Locks once your Codex has 3 species. If you run out of pets, you can plant up to 3 again.",
+        Description = "A free start for new players. Locks once your Codex has 3 species. If you run out of pets, you can plant up to 3 again. Its pets can't be traded.",
+        IsUntradable = true,
         MaxCodexSpecies = 3,
         MaxRescuePlants = 3, -- jangan melebihi Constants.MinPetsAfterSell, supaya hasilnya tidak bisa dijual
         BaseDurationSec = 15,
