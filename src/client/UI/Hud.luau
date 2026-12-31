@@ -19,7 +19,17 @@ local WEATHER_NAMES: { [string]: string } = {
 
 local Hud = {}
 
-local function createBalance(parent: Instance, name: string, dotColor: Color3, layoutOrder: number): TextLabel
+-- Mulai 100.000 disingkat ke bawah ("123K", "1.2M"), karena kotak saldo sempit di ponsel tegak.
+local function formatBalance(value: number): string
+	if value >= 1e6 then
+		return `{math.floor(value / 1e5) / 10}M`
+	elseif value >= 1e5 then
+		return `{value // 1000}K`
+	end
+	return Catalog.Number(value)
+end
+
+local function createBalance(parent: Instance, name: string, color: Color3, layoutOrder: number): TextLabel
 	local value = Kit.Label({
 		FontFace = Theme.Bold,
 		Position = UDim2.fromOffset(22, 20),
@@ -39,18 +49,18 @@ local function createBalance(parent: Instance, name: string, dotColor: Color3, l
 		Kit.Stroke(Theme.WoodDark, 1.5),
 		Kit.Create("Frame", {
 			AnchorPoint = Vector2.new(0, 0.5),
-			BackgroundColor3 = dotColor,
+			BackgroundColor3 = color,
 			BorderSizePixel = 0,
-			Position = UDim2.new(0, 6, 0.5, 0),
+			Position = UDim2.fromOffset(6, 29),
 			Size = UDim2.fromOffset(12, 12),
 		}, { Kit.Corner(6), Kit.Stroke(Theme.WoodDark, 1) }),
 		Kit.Label({
-			Position = UDim2.fromOffset(22, 2),
-			Size = UDim2.new(1, -24, 0, 18),
+			Position = UDim2.fromOffset(6, 3),
+			Size = UDim2.new(1, -10, 0, 16),
 			Text = name,
 			TextColor3 = Theme.TextMuted,
-			TextSize = 13,
-		}),
+			TextScaled = true,
+		}, { Kit.Create("UITextSizeConstraint", { MaxTextSize = 13, MinTextSize = 8 }) }),
 		value,
 	})
 	return value
@@ -108,8 +118,8 @@ function Hud.Create(parent: Instance, topbar: Instance, menu: { MenuItem }): { K
 		Kit.List(6, { FillDirection = Enum.FillDirection.Horizontal }),
 	})
 	local coins = createBalance(balances, "Coins", Theme.Gold, 1)
-	local essence = createBalance(balances, "Essence", Theme.Sage, 2)
-	local shards = createBalance(balances, "Shards", Color3.fromRGB(150, 180, 210), 3)
+	local essence = createBalance(balances, "Essence", Color3.fromRGB(96, 178, 96), 2)
+	local shards = createBalance(balances, "Shards", Color3.fromRGB(88, 148, 232), 3)
 
 	local menuHeight = math.ceil(#menu / 2) * 54 - 8
 	local buttons = Kit.Create("Frame", {
@@ -135,9 +145,9 @@ function Hud.Create(parent: Instance, topbar: Instance, menu: { MenuItem }): { K
 	end
 
 	State.OnChanged(function(profile)
-		coins.Text = Catalog.Number(profile.Coins)
-		essence.Text = Catalog.Number(profile.Essence)
-		shards.Text = Catalog.Number(profile.Shards)
+		coins.Text = formatBalance(profile.Coins)
+		essence.Text = formatBalance(profile.Essence)
+		shards.Text = formatBalance(profile.Shards)
 	end)
 	return menuButtons
 end

@@ -100,7 +100,9 @@ Setiap Model punya 4 socket berupa `Attachment`, dengan nama persis:
 - Ritual Demi-God (harga, batas 1 aktif, progres cuaca, panen, tampilan desktop dan ponsel) sudah diuji di Roblox Studio.
 - [Selesai] Persistensi Play -> Stop -> Play di `PlayerSave_v1_Studio` sudah diuji di place yang di-publish (privat): seluruh profil termasuk `RitualSteps` utuh, dan lantai dungeon kembali ke 0.
 - Dungeon (3 wave, boss lantai 5, keluar, dan kalah) serta panel Team dan Dungeon di desktop dan ponsel sudah diuji di Roblox Studio. Gacha, Fuse, Trade, dan Shop baru diuji lewat simulasi.
-- Saldo (Coins, Essence, Shards) ada di bar atas Roblox (`ScreenInsets.TopbarSafeInsets`), supaya tidak tertutup daftar pemain bawaan.
+- Saldo (Coins, Essence, Shards) ada di bar atas Roblox (`ScreenInsets.TopbarSafeInsets`), supaya tidak tertutup daftar pemain bawaan. Nama mata uang selalu tampil utuh, dengan warna tetap: Coins emas, Essence hijau, Shards biru.
+- Ekonomi bibit (harga Essence, nama botani, waktu tumbuh 12/24 jam, dan peluang 35%/65%) sudah diuji di Roblox Studio, di desktop dan ponsel.
+- Max Players place 15, sama dengan `Constants.MaxPlots`. Studio selalu melaporkan 60, jadi pengecekannya di PlotService hanya berjalan di server asli.
 
 ## Catatan Teknis
 
@@ -110,6 +112,7 @@ Setiap Model punya 4 socket berupa `Attachment`, dengan nama persis:
 - [Belum] Skema `PlotRituals` di ProfileStore sengaja belum dipakai sampai sistem Vitality, Mood, dan pupuk dibuat.
 - [Selesai] Ritual dibatasi 1 tanaman aktif per pemain (`SeedCatalog.MaxActiveRituals`), termasuk yang siap tetapi belum dipanen.
 - [Selesai] Batas 24 per minggu berlaku untuk **Essence** dari dungeon (`Constants.WeeklyEssenceCap`), bukan Shards. Shards tidak dibatasi. Refund konversi pet (Mythic = 1 Essence) tidak dihitung dalam batas ini.
+- [Belum] Pemain gratis belum punya sumber Coins selain 500 Coins awal: `ProfileStore.AddCoins` belum dipanggil di mana pun. Rancangannya menunggu persetujuan.
 - [Selesai] Harga bibit: Meadow Sprout (`CommonSeed`) 100 Coins, Breeze Clover (`UncommonSeed`) 450 Coins, Azure Bud (`RareSeed`) 1.800 Coins, Spore Lotus (`MythicSeed`) 4 Essence, Sunrelic Seed (`AncientSeed`, 12 jam) 8 Essence, Astral Crown (`DemiGodRitualSeed`) 12 Essence. Id bibit tersimpan di data pemain, jadi jangan diubah.
 - [Selesai] Di ponsel mendatar, kotak stat di tab Pets dan Team pindah ke samping kartu (`layoutSkill` di InventoryPanel).
 
