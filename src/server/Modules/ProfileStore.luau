@@ -15,6 +15,7 @@ local ProfileDataStore = require(ServerScriptService.Modules.ProfileDataStore)
 
 local LOCK_WAIT = 60 -- detik menunggu server lain melepas profil
 local LOCK_RETRY = 3
+local TRADE_RETRY = 30 -- detik sebelum menanyakan lagi hasil trade yang belum diketahui
 local DAY_SECONDS = 24 * 60 * 60
 local WEEK_SECONDS = 7 * DAY_SECONDS
 local MAX_PURCHASE_IDS = 100 -- PurchaseId terbaru yang diingat per profil
@@ -34,11 +35,19 @@ export type Plot = {
 	ChronoUses: number?, -- jumlah ChronoDew yang sudah dipakai pada tanaman ini
 }
 
+-- Pet milik sendiri yang sedang ditukar dikeluarkan dari Profile.Pets dan ditahan di sini,
+-- jadi tidak bisa dipakai fuse, konversi, atau trade lain sampai hasil trade diketahui.
+export type PendingTrade = {
+	Give: { Pet }, -- kembali ke Pets jika trade batal
+	Receive: { Pet }, -- masuk ke Pets jika trade berhasil
+}
+
 export type Profile = {
 	Coins: number,
 	Essence: number, -- bahan fuse
 	Shards: number, -- bahan fuse
 	Pets: { [string]: Pet }, -- kunci: Pet.Id
+	PendingTrades: { [string]: PendingTrade }, -- kunci: TradeId
 	Codex: { [string]: number }, -- jumlah pet yang pernah didapat per SpeciesId (trade hanya mencatat spesies baru), tidak berkurang saat pet dihapus
 	GachaPity: number, -- jumlah gacha beruntun tanpa tier pity
 	UnlockedPlots: number, -- BaseUnlockedPlots sampai MaxUnlockedPlots
@@ -75,6 +84,12 @@ export type PurchaseGrant =
 	| "GrantedOverCoinLimit" -- Coins diberikan walaupun melewati WeeklyCoinPurchaseCap
 	| "PlotsConverted" -- plot sudah maksimal, diganti Shards
 
+export type TradeResult =
+	"Invalid" -- tidak ada yang berubah
+	| "Committed"
+	| "Aborted" -- gagal disimpan, pet kembali ke pemilik asal
+	| "Pending" -- hasil belum diketahui, diselesaikan otomatis nanti
+
 type ChangedCallback = (player: Player, snapshot: Profile) -> ()
 
 local profiles: { [Player]: Profile } = {}
@@ -89,10 +104,22 @@ for _, species in Constants.PetSpecies do
 	tierBySpecies[species.Id] = species.TierId
 end
 
+local function copyPets(pets: { Pet }): { Pet }
+	local copies: { Pet } = {}
+	for index, pet in pets do
+		copies[index] = table.clone(pet)
+	end
+	return copies
+end
+
 local function copyProfile(profile: Profile): Profile
 	local pets: { [string]: Pet } = {}
 	for petId, pet in profile.Pets do
 		pets[petId] = table.clone(pet)
+	end
+	local pendingTrades: { [string]: PendingTrade } = {}
+	for tradeId, pending in profile.PendingTrades do
+		pendingTrades[tradeId] = { Give = copyPets(pending.Give), Receive = copyPets(pending.Receive) }
 	end
 	local plots: { Plot } = {}
 	for index, plot in profile.Plots do
@@ -103,6 +130,7 @@ local function copyProfile(profile: Profile): Profile
 		Essence = profile.Essence,
 		Shards = profile.Shards,
 		Pets = pets,
+		PendingTrades = pendingTrades,
 		Codex = table.clone(profile.Codex),
 		GachaPity = profile.GachaPity,
 		UnlockedPlots = profile.UnlockedPlots,
@@ -129,17 +157,18 @@ local function assertAmount(amount: number)
 	assert(amount > 0 and amount < math.huge and amount % 1 == 0, "Jumlah harus bilangan bulat positif")
 end
 
-local function createStore(): ProfileDataStore.Store
+local function createStore(name: string): ProfileDataStore.Store
 	if RunService:IsStudio() then
 		if ServerScriptService:GetAttribute("UseDataStoreInStudio") ~= true then
 			return ProfileDataStore.CreateMemoryStore()
 		end
-		return DataStoreService:GetDataStore("PlayerProfiles_Studio") :: any
+		return DataStoreService:GetDataStore(`{name}_Studio`) :: any
 	end
-	return DataStoreService:GetDataStore("PlayerProfiles") :: any
+	return DataStoreService:GetDataStore(name) :: any
 end
 
-local store = createStore()
+local store = createStore("PlayerProfiles")
+local tradeStore = createStore("TradeOutcomes") -- hasil akhir setiap trade, satu key kecil per trade
 
 -- Plot yang belum ada atau datanya tidak lengkap menjadi plot kosong.
 local function createPlots(saved: any, unlockedPlots: number): { Plot }
@@ -181,6 +210,7 @@ local function createProfile(saved: any): Profile
 		Essence = if type(source.Essence) == "number" then source.Essence else 0,
 		Shards = if type(source.Shards) == "number" then source.Shards else 0,
 		Pets = if type(source.Pets) == "table" then source.Pets else {},
+		PendingTrades = if type(source.PendingTrades) == "table" then source.PendingTrades else {},
 		Codex = if type(source.Codex) == "table" then source.Codex else {},
 		GachaPity = if type(source.GachaPity) == "number" then source.GachaPity else 0,
 		UnlockedPlots = unlockedPlots,
@@ -254,6 +284,54 @@ local function assertPity(pity: number)
 	assert(pity >= 0 and pity < math.huge and pity % 1 == 0, "Pity harus bilangan bulat nol atau lebih")
 end
 
+-- Tidak yield. Tidak berbuat apa-apa jika profil sudah dilepas: catatannya tersimpan dan diselesaikan saat dimuat lagi.
+local function finishTrade(player: Player, tradeId: string, outcome: ProfileDataStore.TradeOutcome)
+	local profile = profiles[player]
+	local pending = if profile then profile.PendingTrades[tradeId] else nil
+	if not profile or not pending then
+		return
+	end
+	profile.PendingTrades[tradeId] = nil
+	if outcome == "Committed" then
+		for _, pet in pending.Receive do
+			profile.Pets[pet.Id] = pet
+			-- Hanya menandai spesies baru; hitungan yang sudah ada tidak dinaikkan oleh trade.
+			if not profile.Codex[pet.SpeciesId] then
+				profile.Codex[pet.SpeciesId] = 1
+			end
+		end
+	else
+		for _, pet in pending.Give do
+			profile.Pets[pet.Id] = pet
+		end
+	end
+	notifyChanged(player, profile)
+end
+
+-- Yield sampai hasil trade diketahui, atau sampai tidak ada lagi profil di server ini yang menunggunya.
+local function settleTrade(tradeId: string, proposed: ProfileDataStore.TradeOutcome, players: { Player })
+	while true do
+		local waiting = false
+		for _, player in players do
+			local profile = profiles[player]
+			if profile and profile.PendingTrades[tradeId] then
+				waiting = true
+			end
+		end
+		if not waiting then
+			return
+		end
+		local outcome = ProfileDataStore.DecideTrade(tradeStore, tradeId, proposed)
+		if outcome ~= "Error" then
+			for _, player in players do
+				finishTrade(player, tradeId, outcome)
+			end
+			return
+		end
+		task.wait(TRADE_RETRY)
+	end
+end
+
 local ProfileStore = {}
 
 -- Yield. Mengembalikan false dan alasannya jika profil tidak bisa dimuat.
@@ -289,6 +367,10 @@ function ProfileStore.Load(player: Player): (boolean, string?)
 	profiles[player] = profile
 	tokens[player] = token
 	notifyChanged(player, profile)
+	-- Trade yang terputus: ikuti hasilnya jika sudah ditetapkan, atau batalkan untuk kedua sisi jika belum.
+	for tradeId in profile.PendingTrades do
+		task.defer(settleTrade, tradeId, "Aborted", { player })
+	end
 	return true, nil
 end
 
@@ -491,35 +573,63 @@ local function ownsAll(profile: Profile, petIds: { string }): boolean
 	return true
 end
 
-local function movePets(from: Profile, to: Profile, petIds: { string })
+-- Mengeluarkan pet dari profil. Semua petId harus sudah dipastikan dimiliki.
+local function takePets(profile: Profile, petIds: { string }): { Pet }
+	local pets: { Pet } = {}
 	for _, petId in petIds do
-		local pet = from.Pets[petId]
-		from.Pets[petId] = nil
-		to.Pets[petId] = pet
-		-- Hanya menandai spesies baru; hitungan yang sudah ada tidak dinaikkan oleh trade.
-		if not to.Codex[pet.SpeciesId] then
-			to.Codex[pet.SpeciesId] = 1
-		end
+		table.insert(pets, profile.Pets[petId])
+		profile.Pets[petId] = nil
 	end
+	return pets
 end
 
--- Menukar pet dua pemain sekaligus, atau tidak sama sekali. Tidak yield. Pet.Id tidak berubah,
--- dan spesies yang belum pernah didapat penerima dicatat di Codex-nya.
--- false jika salah satu profil belum dimuat, ada Id ganda, atau ada pet yang tidak dimiliki.
-function ProfileStore.TradePets(playerA: Player, petIdsA: { string }, playerB: Player, petIdsB: { string }): boolean
+-- Yield. Menukar pet dua pemain: berhasil untuk keduanya atau tidak sama sekali, juga jika server mati di tengah.
+-- 1. Pet kedua sisi ditahan di PendingTrades, lalu kedua profil disimpan.
+-- 2. Hasil "Committed" ditulis sekali di tradeStore. Hanya tulisan ini yang menentukan trade berhasil.
+-- 3. Pet dibagikan. Profil yang keburu dilepas menyelesaikannya sendiri saat dimuat lagi.
+-- "Invalid" dikembalikan tanpa yield jika salah satu profil belum dimuat, ada Id ganda, atau ada pet yang tidak dimiliki.
+function ProfileStore.TradePets(
+	playerA: Player,
+	petIdsA: { string },
+	playerB: Player,
+	petIdsB: { string }
+): TradeResult
 	assert(playerA ~= playerB, "Trade butuh dua pemain berbeda")
 	local profileA, profileB = profiles[playerA], profiles[playerB]
 	if not profileA or not profileB then
-		return false
+		return "Invalid"
 	end
 	if not ownsAll(profileA, petIdsA) or not ownsAll(profileB, petIdsB) then
-		return false
+		return "Invalid"
 	end
-	movePets(profileA, profileB, petIdsA)
-	movePets(profileB, profileA, petIdsB)
+	local tradeId = HttpService:GenerateGUID(false)
+	local petsA, petsB = takePets(profileA, petIdsA), takePets(profileB, petIdsB)
+	profileA.PendingTrades[tradeId] = { Give = petsA, Receive = copyPets(petsB) }
+	profileB.PendingTrades[tradeId] = { Give = petsB, Receive = copyPets(petsA) }
 	notifyChanged(playerA, profileA)
 	notifyChanged(playerB, profileB)
-	return true
+
+	local statusB: string? = nil
+	task.spawn(function()
+		statusB = ProfileStore.Save(playerB)
+	end)
+	local statusA = ProfileStore.Save(playerA)
+	while statusB == nil do
+		task.wait()
+	end
+	-- Jangan pernah menulis "Committed" sebelum catatan kedua sisi pasti tersimpan.
+	local outcome: ProfileDataStore.TradeOutcome | "Error" = "Aborted"
+	if statusA == "Ok" and statusB == "Ok" then
+		outcome = ProfileDataStore.DecideTrade(tradeStore, tradeId, "Committed")
+	end
+	if outcome == "Error" then
+		-- Tulisannya mungkin sudah masuk, jadi pet tetap ditahan sampai hasilnya terbaca.
+		task.delay(TRADE_RETRY, settleTrade, tradeId, "Committed", { playerA, playerB })
+		return "Pending"
+	end
+	finishTrade(playerA, tradeId, outcome)
+	finishTrade(playerB, tradeId, outcome)
+	return outcome
 end
 
 -- false jika profil belum dimuat.

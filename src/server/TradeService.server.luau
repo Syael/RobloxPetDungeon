@@ -24,6 +24,7 @@ type Trade = {
 	Offers: { [Player]: { string } }, -- PetId
 	Confirmed: { [Player]: boolean },
 	Version: number,
+	Executing: boolean, -- kedua pemain sudah konfirmasi dan pet sedang ditukar; trade tidak bisa diubah atau dibatalkan
 }
 
 local requests: { [Player]: Request } = {} -- kunci: pengirim, satu ajakan per pemain
@@ -108,15 +109,18 @@ local function sendTradeState(trade: Trade)
 	end
 end
 
--- status: "Completed" atau "Cancelled"
+-- status: "Completed", "Cancelled", "Failed" (gagal disimpan, pet kembali), atau
+-- "Pending" (hasil belum diketahui, pet menyusul lewat ProfileUpdated)
 local function endTrade(trade: Trade, status: string)
 	trades[trade.PlayerA] = nil
 	trades[trade.PlayerB] = nil
 	for _, player in { trade.PlayerA, trade.PlayerB } do
-		Remotes.Events.TradeStateChanged:FireClient(player, {
-			Status = status,
-			PartnerUserId = getPartner(trade, player).UserId,
-		})
+		if player.Parent ~= nil then
+			Remotes.Events.TradeStateChanged:FireClient(player, {
+				Status = status,
+				PartnerUserId = getPartner(trade, player).UserId,
+			})
+		end
 	end
 end
 
@@ -200,6 +204,7 @@ local function respondTrade(player: Player, senderUserId: number, accepted: bool
 		Offers = { [sender] = {}, [player] = {} },
 		Confirmed = {},
 		Version = 0,
+		Executing = false,
 	}
 	renewVersion(trade)
 	trades[sender] = trade
@@ -216,6 +221,9 @@ local function setTradeOffer(player: Player, petIds: { string }): Remotes.Result
 	local trade = trades[player]
 	if not trade then
 		return fail("NotInTrade")
+	end
+	if trade.Executing then
+		return fail("TradeExecuting")
 	end
 	local profile = ProfileStore.Get(player)
 	if not profile then
@@ -261,6 +269,9 @@ local function confirmTrade(player: Player, version: number): Remotes.Result
 	if not trade then
 		return fail("NotInTrade")
 	end
+	if trade.Executing then
+		return fail("TradeExecuting")
+	end
 	if version ~= trade.Version then
 		return fail("OfferChanged")
 	end
@@ -279,17 +290,28 @@ local function confirmTrade(player: Player, version: number): Remotes.Result
 		return { Ok = true, Data = { Completed = false } }
 	end
 
-	-- Kepemilikan semua pet diperiksa ulang di dalam TradePets, tanpa yield.
-	if not ProfileStore.TradePets(trade.PlayerA, offerA, trade.PlayerB, offerB) then
+	-- Kepemilikan semua pet diperiksa ulang di dalam TradePets sebelum yield pertamanya.
+	trade.Executing = true
+	local ok, result = pcall(ProfileStore.TradePets, trade.PlayerA, offerA, trade.PlayerB, offerB)
+	trade.Executing = false
+	if not ok then
+		endTrade(trade, "Pending")
+		error(result, 0)
+	end
+	if result == "Invalid" then
 		pruneOffers(trade)
 		renewVersion(trade)
 		sendTradeState(trade)
 		return fail("OfferChanged")
 	end
+	if result == "Aborted" then
+		endTrade(trade, "Failed")
+		return fail("SaveFailed")
+	elseif result == "Pending" then
+		endTrade(trade, "Pending")
+		return fail("TradePending")
+	end
 	endTrade(trade, "Completed")
-	-- Segera simpan kedua profil, supaya server crash tidak menyimpan hasil trade di satu sisi saja.
-	task.spawn(ProfileStore.Save, trade.PlayerA)
-	task.spawn(ProfileStore.Save, trade.PlayerB)
 	return { Ok = true, Data = { Completed = true } }
 end
 
@@ -300,6 +322,9 @@ local function cancelTrade(player: Player): Remotes.Result
 	end
 	local trade = trades[player]
 	if trade then
+		if trade.Executing then
+			return fail("TradeExecuting")
+		end
 		endTrade(trade, "Cancelled")
 		return { Ok = true }
 	end
@@ -314,7 +339,8 @@ end
 
 local function onPlayerRemoving(player: Player)
 	local trade = trades[player]
-	if trade then
+	-- Trade yang sedang dieksekusi diakhiri oleh confirmTrade.
+	if trade and not trade.Executing then
 		endTrade(trade, "Cancelled")
 	end
 	requests[player] = nil

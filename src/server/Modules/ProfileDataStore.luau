@@ -10,6 +10,7 @@ export type Store = {
 
 export type AcquireStatus = "Ok" | "Locked" | "Unsupported" | "Error"
 export type WriteStatus = "Ok" | "LockLost" | "Error"
+export type TradeOutcome = "Committed" | "Aborted"
 
 local VERSION = 1
 local LOCK_TIMEOUT = 300 -- detik; harus jauh lebih lama dari jeda autosave
@@ -75,6 +76,21 @@ function ProfileDataStore.Write(store: Store, userId: number, token: string, dat
 		return { Version = VERSION, Data = data, Lock = lock }, { userId }
 	end)
 	return if ok then status else "Error"
+end
+
+-- Menetapkan hasil akhir satu trade, sekali untuk selamanya. Jika sudah pernah ditetapkan, proposed diabaikan.
+-- Mengembalikan hasil yang berlaku. "Error" berarti hasilnya belum diketahui, bukan batal: tanyakan lagi nanti.
+function ProfileDataStore.DecideTrade(store: Store, tradeId: string, proposed: TradeOutcome): TradeOutcome | "Error"
+	local outcome: TradeOutcome = proposed
+	local ok = updateWithRetry(store, `Trade_{tradeId}`, function(old: any): (any, { number }?)
+		if old ~= nil then
+			outcome = if old == "Committed" then "Committed" else "Aborted"
+			return nil
+		end
+		outcome = proposed
+		return proposed
+	end)
+	return if ok then outcome else "Error"
 end
 
 -- Pengganti DataStore di memori. Data lewat JSON, sama seperti DataStore asli.
