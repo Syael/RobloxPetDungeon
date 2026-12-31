@@ -2,7 +2,8 @@
 -- PolicyGuard: memeriksa PolicyService sekali per pemain saat masuk, tanpa menahan proses masuk.
 -- Hasilnya disimpan sebagai atribut Player (lihat Constants.PolicyAttributes): client bisa membacanya untuk UI,
 -- tetapi perubahan dari client tidak sampai ke server. Atribut kosong = tidak dibatasi.
--- Selama jawabannya belum ada, pemain dianggap tidak dibatasi dan pemeriksaan terus diulang.
+-- Selama jawabannya belum ada, Gacha dan Trade tetap terbuka, tetapi Coins dan Shards belum bisa dibeli.
+-- Pemeriksaan diulang terus sampai berhasil.
 
 local Players = game:GetService("Players")
 local PolicyService = game:GetService("PolicyService")
@@ -25,7 +26,9 @@ local function refresh(player: Player)
 			return
 		end
 		if ok and type(result) == "table" then
-			player:SetAttribute(Attributes.GachaRestricted, if result.ArePaidRandomItemsRestricted == true then true else nil)
+			local isRestricted = result.ArePaidRandomItemsRestricted
+			player:SetAttribute(Attributes.GachaRestricted, if isRestricted == true then true else nil)
+			player:SetAttribute(Attributes.CurrencyAllowed, if isRestricted == false then true else nil)
 			player:SetAttribute(Attributes.TradeRestricted, if result.IsPaidItemTradingAllowed == false then true else nil)
 			return
 		end
@@ -47,6 +50,15 @@ end
 -- Tidak yield.
 function PolicyGuard.IsTradeRestricted(player: Player): boolean
 	return player:GetAttribute(Attributes.TradeRestricted) == true
+end
+
+-- Tidak yield. Alasan Coins dan Shards tidak boleh dibeli dengan Robux, atau nil jika boleh. Bibit dan Fuse memakai
+-- mata uang ini untuk hasil acak, jadi pemain yang dibatasi hanya boleh memakai yang didapat dari bermain.
+function PolicyGuard.GetCurrencyError(player: Player): string?
+	if player:GetAttribute(Attributes.CurrencyAllowed) == true then
+		return nil
+	end
+	return if PolicyGuard.IsGachaRestricted(player) then "PurchaseRestricted" else "PolicyUnknown"
 end
 
 Players.PlayerAdded:Connect(refresh)

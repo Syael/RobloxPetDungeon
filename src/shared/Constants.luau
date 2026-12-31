@@ -207,8 +207,13 @@ local Constants = {
 	FuseRecipes = FUSE_RECIPES,
 	DemiGodFuseChance = 0.13, -- 13% tanpa pity, soft-fail 1 Ancient
 	MaxPlots = 15,
-	-- Atribut Player yang diisi PolicyGuard di server; true = dibatasi.
-	PolicyAttributes = table.freeze({ GachaRestricted = "GachaRestricted", TradeRestricted = "TradeRestricted" }),
+	-- Atribut Player yang diisi PolicyGuard di server. Kosong = tidak dibatasi, kecuali CurrencyAllowed:
+	-- Coins dan Shards hanya boleh dibeli jika nilainya true.
+	PolicyAttributes = table.freeze({
+		GachaRestricted = "GachaRestricted",
+		TradeRestricted = "TradeRestricted",
+		CurrencyAllowed = "CurrencyPurchaseAllowed",
+	}),
 	-- Map Single Island dan area plot inti, dalam stud.
 	IslandSize = Vector2.new(220, 220),
 	PlotCoreSize = Vector2.new(48, 48),
@@ -254,7 +259,9 @@ local Constants = {
 	TopupProducts = TOPUP_PRODUCTS,
 	MaxedPlotShards = MAXED_PLOT_SHARDS,
 	SwiftGrowPassId = 0, -- Game Pass; 0 = belum dibuat, nonaktif
-	WeeklyCoinPurchaseCap = 5000, -- nilai sementara; jendela beli ditolak jika total Coins dari Robux pada minggu ISO (UTC) ini akan melewatinya
+	-- Paket dari Robux per siklus mingguan (WeeklyResetAt). Jendela beli ditolak setelah batasnya tercapai.
+	WeeklyCoinPackCap = 4,
+	WeeklyShardPackCap = 3,
 	StartingCoins = 500,
 	GachaCost = 250,
 	MutationWeights = MUTATION_WEIGHTS,

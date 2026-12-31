@@ -33,6 +33,8 @@ export type Profile = {
 	WeeklyResetAt: number,
 	DailyCoinsEarned: number,
 	DailyCoinDay: number,
+	WeeklyCoinPacksBought: number,
+	WeeklyShardPacksBought: number,
 	ClaimedMilestoneFloors: { number },
 	CurrentFloor: number,
 	InDungeon: boolean,

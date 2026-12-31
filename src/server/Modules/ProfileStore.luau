@@ -17,7 +17,8 @@ local ProfileDataStore = require(ServerScriptService.Modules.ProfileDataStore)
 local STORE_NAME = "PlayerSave_v1" -- profil pemain dan hasil trade
 -- Naikkan setiap kali bentuk Profile berubah, dan tambahkan langkahnya di MIGRATIONS jika perlu.
 -- Versi 2: PartyIds. Versi 3: DailyCoinsEarned dan DailyCoinDay.
-local SCHEMA_VERSION = 3
+-- Versi 4: WeeklyCoinPacksBought dan WeeklyShardPacksBought, menggantikan CoinPurchaseWeek dan CoinsPurchased.
+local SCHEMA_VERSION = 4
 local LOCK_RENEW_INTERVAL = 110 -- detik; sedikit di bawah dua kali jeda autosave, jadi lock diperpanjang tiap 2 menit
 local LOCK_WAIT = 60 -- detik menunggu server lain melepas profil
 local LOCK_RETRY = 3
@@ -92,8 +93,8 @@ export type Profile = {
 	ClaimedMilestoneFloors: { number }, -- lantai yang bonus milestone-nya sudah dibayar pada siklus ini
 	CurrentFloor: number, -- lantai dungeon yang sedang dijalani; 0 = di luar dungeon
 	PurchaseIds: { string }, -- Developer Product yang hadiahnya sudah diberikan, terlama di depan
-	CoinPurchaseWeek: string, -- minggu ISO (UTC) dari CoinsPurchased, misalnya "2026-W53"
-	CoinsPurchased: number, -- Coins dari Robux pada CoinPurchaseWeek
+	WeeklyCoinPacksBought: number, -- paket Coins dari Robux pada siklus mingguan ini
+	WeeklyShardPacksBought: number, -- paket Shards dari Robux pada siklus mingguan ini
 	InDungeon: boolean, -- lock gacha, fuse, konversi, dan plot; selalu false saat profil dimuat
 }
 
@@ -111,13 +112,13 @@ export type PurchaseError =
 	"ProfileNotLoaded"
 	| "PlotTierLocked" -- tier sebelumnya belum dibeli
 	| "PlotTierOwned"
-	| "WeeklyCoinLimit"
+	| "WeeklyPackLimit"
 
 export type PurchaseGrant =
 	"ProfileNotLoaded" -- satu-satunya hasil tanpa hadiah
 	| "Granted"
 	| "AlreadyGranted"
-	| "GrantedOverCoinLimit" -- Coins diberikan walaupun melewati WeeklyCoinPurchaseCap
+	| "GrantedOverPackLimit" -- paket diberikan walaupun melewati batas mingguan
 	| "PlotsConverted" -- plot sudah maksimal, diganti Shards
 
 export type TradeResult =
@@ -194,8 +195,8 @@ local function copyProfile(profile: Profile): Profile
 		ClaimedMilestoneFloors = table.clone(profile.ClaimedMilestoneFloors),
 		CurrentFloor = profile.CurrentFloor,
 		PurchaseIds = table.clone(profile.PurchaseIds),
-		CoinPurchaseWeek = profile.CoinPurchaseWeek,
-		CoinsPurchased = profile.CoinsPurchased,
+		WeeklyCoinPacksBought = profile.WeeklyCoinPacksBought,
+		WeeklyShardPacksBought = profile.WeeklyShardPacksBought,
 		InDungeon = profile.InDungeon,
 	}
 end
@@ -356,8 +357,10 @@ local function createProfile(saved: any): Profile
 			else {},
 		CurrentFloor = 0,
 		PurchaseIds = if type(source.PurchaseIds) == "table" then source.PurchaseIds else {},
-		CoinPurchaseWeek = if type(source.CoinPurchaseWeek) == "string" then source.CoinPurchaseWeek else "",
-		CoinsPurchased = if type(source.CoinsPurchased) == "number" then source.CoinsPurchased else 0,
+		WeeklyCoinPacksBought = if type(source.WeeklyCoinPacksBought) == "number" then source.WeeklyCoinPacksBought else 0,
+		WeeklyShardPacksBought = if type(source.WeeklyShardPacksBought) == "number"
+			then source.WeeklyShardPacksBought
+			else 0,
 		-- Sengaja tidak dibaca dari data tersimpan: sesi dungeon berakhir saat pemain keluar.
 		InDungeon = false,
 	}
@@ -371,6 +374,8 @@ local function resetWeeklyIfDue(profile: Profile): boolean
 	end
 	profile.WeeklyEssenceEarned = 0
 	profile.ClaimedMilestoneFloors = {}
+	profile.WeeklyCoinPacksBought = 0
+	profile.WeeklyShardPacksBought = 0
 	-- Maju dari jadwal lama, melewati minggu yang tidak dimainkan.
 	profile.WeeklyResetAt += (math.floor(overdue / WEEK_SECONDS) + 1) * WEEK_SECONDS
 	return true
@@ -400,21 +405,8 @@ local function addDailyCoins(profile: Profile, amount: number): number
 	return granted
 end
 
--- Minggu ISO 8601 menurut jam server (UTC), berganti setiap Senin 00:00 UTC. Dihitung sendiri karena
--- os.date di Luau menolak "%V". Tahun dan nomor minggu mengikuti hari Kamis pada minggu itu.
-local function getIsoWeek(now: number): string
-	local day = math.floor(now / DAY_SECONDS)
-	local thursday = (day - (day + 3) % 7 + 3) * DAY_SECONDS -- hari 0 (1 Januari 1970) adalah Kamis
-	local dayOfYear = assert(tonumber(os.date("!%j", thursday)))
-	return string.format("%s-W%02d", os.date("!%Y", thursday), (dayOfYear - 1) // 7 + 1)
-end
-
-local function getCoinsPurchased(profile: Profile, week: string): number
-	return if profile.CoinPurchaseWeek == week then profile.CoinsPurchased else 0
-end
-
 -- Aturan untuk membuka jendela beli. Pembelian yang sudah dibayar tidak ditolak dengan aturan ini.
-local function getPurchaseError(profile: Profile, reward: Constants.TopupReward, week: string): PurchaseError?
+local function getPurchaseError(profile: Profile, reward: Constants.TopupReward): PurchaseError?
 	if reward.PlotTier then
 		local expansion = Constants.PlotExpansions[reward.PlotTier]
 		if profile.UnlockedPlots >= expansion.TotalPlots then
@@ -423,8 +415,14 @@ local function getPurchaseError(profile: Profile, reward: Constants.TopupReward,
 			return "PlotTierLocked"
 		end
 	end
-	if reward.Coins and getCoinsPurchased(profile, week) + reward.Coins > Constants.WeeklyCoinPurchaseCap then
-		return "WeeklyCoinLimit"
+	if os.time() >= profile.WeeklyResetAt then
+		return nil -- siklus baru, hitungannya direset saat hadiah diberikan
+	end
+	if
+		(reward.Coins and profile.WeeklyCoinPacksBought >= Constants.WeeklyCoinPackCap)
+		or (reward.Shards and profile.WeeklyShardPacksBought >= Constants.WeeklyShardPackCap)
+	then
+		return "WeeklyPackLimit"
 	end
 	return nil
 end
@@ -1003,7 +1001,7 @@ function ProfileStore.GetPurchaseError(player: Player, reward: Constants.TopupRe
 	if not profile then
 		return "ProfileNotLoaded"
 	end
-	return getPurchaseError(profile, reward, getIsoWeek(os.time()))
+	return getPurchaseError(profile, reward)
 end
 
 -- Memberi hadiah Developer Product dan mencatat PurchaseId dalam satu transaksi tanpa yield, jadi
@@ -1023,6 +1021,7 @@ function ProfileStore.GrantPurchase(player: Player, purchaseId: string, reward: 
 		table.remove(profile.PurchaseIds, 1)
 	end
 
+	resetWeeklyIfDue(profile)
 	local result: PurchaseGrant = "Granted"
 	if reward.PlotTier then
 		if profile.UnlockedPlots >= Constants.MaxUnlockedPlots then
@@ -1038,16 +1037,18 @@ function ProfileStore.GrantPurchase(player: Player, purchaseId: string, reward: 
 		end
 	end
 	if reward.Coins then
-		local week = getIsoWeek(os.time())
-		profile.CoinsPurchased = getCoinsPurchased(profile, week) + reward.Coins
-		profile.CoinPurchaseWeek = week
 		profile.Coins += reward.Coins
-		if profile.CoinsPurchased > Constants.WeeklyCoinPurchaseCap then
-			result = "GrantedOverCoinLimit"
+		profile.WeeklyCoinPacksBought += 1
+		if profile.WeeklyCoinPacksBought > Constants.WeeklyCoinPackCap then
+			result = "GrantedOverPackLimit"
 		end
 	end
 	if reward.Shards then
 		profile.Shards += reward.Shards
+		profile.WeeklyShardPacksBought += 1
+		if profile.WeeklyShardPacksBought > Constants.WeeklyShardPackCap then
+			result = "GrantedOverPackLimit"
+		end
 	end
 	notifyChanged(player, profile)
 	return result

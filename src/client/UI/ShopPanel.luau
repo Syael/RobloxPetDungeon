@@ -21,14 +21,58 @@ type Item = {
 	InfoType: Enum.InfoType,
 	Name: string,
 	Text: string,
+	-- Baris kedua keterangan yang mengikuti profil.
+	GetNote: ((profile: State.Profile) -> string)?,
 	-- Teks tombol jika barang tidak bisa dibeli sekarang, atau nil jika bisa.
 	GetBlock: ((profile: State.Profile) -> string?)?,
 }
 
-type Row = { Item: Item, Button: Kit.Button, Price: string? }
+type Row = { Item: Item, Button: Kit.Button, Text: TextLabel, Price: string? }
 
 local localPlayer = Players.LocalPlayer
 local ownsSwiftGrow = false
+
+local UNAVAILABLE = "Unavailable"
+local PolicyAttributes = Constants.PolicyAttributes
+
+-- Paket Coins atau Shards: dibatasi PolicyService dan kuota mingguan. Server tetap memeriksa keduanya.
+local function createPack(
+	key: string,
+	name: string,
+	text: string,
+	cap: number,
+	getBought: (profile: State.Profile) -> number
+): Item
+	local function isRestricted(): boolean
+		return localPlayer:GetAttribute(PolicyAttributes.GachaRestricted) == true
+	end
+	local function getLeft(profile: State.Profile): number
+		local isNewWeek = workspace:GetServerTimeNow() >= profile.WeeklyResetAt
+		return if isNewWeek then cap else math.max(0, cap - getBought(profile))
+	end
+	return {
+		Key = key,
+		Id = Constants.TopupProducts[key].ProductId,
+		InfoType = Enum.InfoType.Product,
+		Name = name,
+		Text = text,
+		GetNote = function(profile: State.Profile): string
+			return if isRestricted()
+				then "Not available in your region"
+				else `Weekly Limit: {getLeft(profile)} / {cap} left`
+		end,
+		GetBlock = function(profile: State.Profile): string?
+			if isRestricted() then
+				return UNAVAILABLE
+			elseif getLeft(profile) == 0 then
+				return "Limit Reached"
+			elseif localPlayer:GetAttribute(PolicyAttributes.CurrencyAllowed) ~= true then
+				return "Checking..."
+			end
+			return nil
+		end,
+	}
+end
 
 local function createItems(): { Item }
 	local items: { Item } = {}
@@ -65,23 +109,23 @@ local function createItems(): { Item }
 	})
 	local shards = Constants.TopupProducts.ShardPack
 	if shards and shards.Reward.Shards then
-		table.insert(items, {
-			Key = "ShardPack",
-			Id = shards.ProductId,
-			InfoType = Enum.InfoType.Product,
-			Name = "Shard Pack",
-			Text = `{Catalog.Number(shards.Reward.Shards)} Shards`,
-		})
+		local text = `{Catalog.Number(shards.Reward.Shards)} Shards`
+		table.insert(
+			items,
+			createPack("ShardPack", "Shard Pack", text, Constants.WeeklyShardPackCap, function(profile)
+				return profile.WeeklyShardPacksBought
+			end)
+		)
 	end
 	local coins = Constants.TopupProducts.CoinPack
 	if coins and coins.Reward.Coins then
-		table.insert(items, {
-			Key = "CoinPack",
-			Id = coins.ProductId,
-			InfoType = Enum.InfoType.Product,
-			Name = "Coin Pack",
-			Text = `{Catalog.Number(coins.Reward.Coins)} Coins (up to {Catalog.Number(Constants.WeeklyCoinPurchaseCap)} per week)`,
-		})
+		local text = `{Catalog.Number(coins.Reward.Coins)} Coins`
+		table.insert(
+			items,
+			createPack("CoinPack", "Coin Pack", text, Constants.WeeklyCoinPackCap, function(profile)
+				return profile.WeeklyCoinPacksBought
+			end)
+		)
 	end
 	return items
 end
@@ -100,8 +144,11 @@ function ShopPanel.Create(parent: Instance): Window.Window
 		for _, row in rows do
 			local item = row.Item
 			local block = if item.GetBlock then item.GetBlock(profile) else nil
-			if item.Id == 0 and block ~= "Owned" then
+			if item.Id == 0 and (block == nil or block == "Locked" or block == "Checking...") then
 				block = "Coming soon"
+			end
+			if item.GetNote then
+				row.Text.Text = `{item.Text}\n{item.GetNote(profile)}`
 			end
 			row.Button.SetText(block or row.Price or "Buy")
 			row.Button.SetEnabled(block == nil)
@@ -153,6 +200,14 @@ function ShopPanel.Create(parent: Instance): Window.Window
 		}, function()
 			Api.Call(Remotes.Functions.PromptPurchase, item.Key)
 		end)
+		local text = Kit.Label({
+			Position = UDim2.fromOffset(12, 29),
+			Size = UDim2.new(1, -136, 0, 38),
+			Text = item.Text,
+			TextColor3 = Theme.TextMuted,
+			TextSize = 14,
+			TextYAlignment = Enum.TextYAlignment.Top,
+		})
 		Kit.Create("Frame", {
 			Name = item.Key,
 			BackgroundColor3 = Theme.Card,
@@ -169,17 +224,10 @@ function ShopPanel.Create(parent: Instance): Window.Window
 				Size = UDim2.new(1, -136, 0, 20),
 				Text = item.Name,
 			}),
-			Kit.Label({
-				Position = UDim2.fromOffset(12, 29),
-				Size = UDim2.new(1, -136, 0, 38),
-				Text = item.Text,
-				TextColor3 = Theme.TextMuted,
-				TextSize = 14,
-				TextYAlignment = Enum.TextYAlignment.Top,
-			}),
+			text,
 			button.Instance,
 		})
-		table.insert(rows, { Item = item, Button = button })
+		table.insert(rows, { Item = item, Button = button, Text = text })
 	end
 
 	MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId, _productId, isPurchased)
@@ -194,6 +242,8 @@ function ShopPanel.Create(parent: Instance): Window.Window
 		end
 	end)
 	State.OnChanged(refresh)
+	localPlayer:GetAttributeChangedSignal(PolicyAttributes.GachaRestricted):Connect(refresh)
+	localPlayer:GetAttributeChangedSignal(PolicyAttributes.CurrencyAllowed):Connect(refresh)
 	return window
 end
 

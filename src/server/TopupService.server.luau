@@ -1,8 +1,8 @@
 --!strict
 -- TopupService: membuka jendela beli Robux dari server dan memproses pembeliannya.
 -- ProcessReceipt hanya boleh dipasang di satu skrip, yaitu di sini.
--- Urutan tier dan kuota mingguan dijaga di PromptPurchase. Pembelian yang sudah dibayar lewat jalan lain
--- (client curang, tab Store) tetap diberi hadiah, supaya Robux pemain tidak menggantung.
+-- Urutan tier, kuota mingguan, dan PolicyService dijaga di PromptPurchase. Pembelian yang sudah dibayar lewat jalan lain
+-- (client curang, tab Store) tetap diberi hadiah, karena Roblox tidak mengembalikan Robux-nya.
 
 local AnalyticsService = game:GetService("AnalyticsService")
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -12,6 +12,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local Constants = require(ReplicatedStorage.Constants)
 local PassOwnership = require(ServerScriptService.Modules.PassOwnership)
+local PolicyGuard = require(ServerScriptService.Modules.PolicyGuard)
 local ProfileStore = require(ServerScriptService.Modules.ProfileStore)
 local RemoteGuard = require(ServerScriptService.Modules.RemoteGuard)
 local Remotes = require(ReplicatedStorage.RemotesBootstrap)
@@ -79,7 +80,10 @@ local function promptPurchase(player: Player, productKey: string): Remotes.Resul
 			return fail("AlreadyOwned")
 		end
 	else
-		local reason = ProfileStore.GetPurchaseError(player, product.Reward)
+		local reward = product.Reward
+		local isCurrency = reward.Coins ~= nil or reward.Shards ~= nil
+		local reason: string? = if isCurrency then PolicyGuard.GetCurrencyError(player) else nil
+		reason = reason or ProfileStore.GetPurchaseError(player, reward)
 		if reason then
 			return fail(reason)
 		end
@@ -104,7 +108,7 @@ end
 
 -- Kejadian yang dicatat ke telemetri. Kunci: hasil GrantPurchase.
 local TELEMETRY_EVENTS: { [string]: string } = {
-	GrantedOverCoinLimit = "TopupCoinLimitExceeded",
+	GrantedOverPackLimit = "TopupPackLimitExceeded",
 	PlotsConverted = "TopupPlotConverted",
 }
 
