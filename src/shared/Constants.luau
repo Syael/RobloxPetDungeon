@@ -239,8 +239,9 @@ local REFERENCE_ROBUX: { [string]: number } = {
 }
 table.freeze(REFERENCE_ROBUX)
 
--- Pengganti ekspansi plot yang dibeli saat plot sudah maksimal. Indeks = tier yang dibeli. Nilai sementara.
-local MAXED_PLOT_SHARDS: { number } = { 500, 1000 }
+-- Pengganti ekspansi plot yang dibeli saat plot sudah maksimal. Indeks = tier yang dibeli. Setara harga ShardPack
+-- di REFERENCE_ROBUX.
+local MAXED_PLOT_SHARDS: { number } = { 3000, 6000 }
 table.freeze(MAXED_PLOT_SHARDS)
 
 local Constants = {
