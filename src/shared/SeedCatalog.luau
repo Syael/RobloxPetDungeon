@@ -136,6 +136,43 @@ SeedCatalog.SpeedupItems = {
     },
 }
 
+-- Cuaca yang harus dilalui bibit ritual. Gabungan Bit yang sudah selesai disimpan di Plot.RitualSteps,
+-- jadi Bit tidak boleh diubah.
+SeedCatalog.RitualCheckpoints = {
+    { Weather = "Rain", DisplayName = "Rain", Bit = 1 },
+    { Weather = "Sunburst", DisplayName = "Sunburst", Bit = 2 },
+    { Weather = "SporeNight", DisplayName = "Spore Night", Bit = 4 },
+}
+
+-- Nilai RitualSteps setelah melewati weather. Tidak berubah jika sudah tercatat atau bukan cuaca ritual.
+function SeedCatalog.AddRitualStep(steps: number, weather: string): number
+    for _, checkpoint in SeedCatalog.RitualCheckpoints do
+        if checkpoint.Weather == weather then
+            return bit32.bor(steps, checkpoint.Bit)
+        end
+    end
+    return steps
+end
+
+function SeedCatalog.HasRitualStep(steps: number, bit: number): boolean
+    return bit32.band(steps, bit) ~= 0
+end
+
+function SeedCatalog.CountRitualSteps(steps: number): number
+    local count = 0
+    for _, checkpoint in SeedCatalog.RitualCheckpoints do
+        if SeedCatalog.HasRitualStep(steps, checkpoint.Bit) then
+            count += 1
+        end
+    end
+    return count
+end
+
+-- true jika semua cuaca sudah dilalui, jadi tanaman ritual siap dipanen.
+function SeedCatalog.IsBloomReady(steps: number): boolean
+    return SeedCatalog.CountRitualSteps(steps) == #SeedCatalog.RitualCheckpoints
+end
+
 function SeedCatalog.GetSeed(seedId: string): SeedDef?
     return SeedCatalog.Seeds[seedId]
 end

@@ -28,14 +28,15 @@ type SpeedupItem = { Id: string, DisplayName: string, CostShards: number }
 local speedupItems: { [string]: SpeedupItem } = SeedCatalog.SpeedupItems :: any
 local SPEEDUP_ORDER = { "DewDrop", "ChronoDew" }
 
--- Bibit yang bisa ditanam, dari yang paling cepat tumbuh.
+-- Bibit yang bisa ditanam, dari yang paling cepat tumbuh. Bibit ritual di akhir.
 local seeds: { SeedCatalog.SeedDef } = {}
 for _, seed in SeedCatalog.Seeds do
-	if not seed.IsRitual then
-		table.insert(seeds, seed)
-	end
+	table.insert(seeds, seed)
 end
 table.sort(seeds, function(a: SeedCatalog.SeedDef, b: SeedCatalog.SeedDef): boolean
+	if a.IsRitual ~= b.IsRitual then
+		return b.IsRitual
+	end
 	return a.BaseDurationSec < b.BaseDurationSec
 end)
 
@@ -47,6 +48,23 @@ end
 local function getProgress(plot: State.Plot, remaining: number): number
 	local duration = (plot.ReadyAt or 0) - (plot.PlantedAt or 0)
 	return if duration > 0 then 1 - remaining / duration else 1
+end
+
+local function isRitual(plot: State.Plot): boolean
+	local seed = if plot.SeedId then SeedCatalog.GetSeed(plot.SeedId) else nil
+	return seed ~= nil and seed.IsRitual
+end
+
+local function isReady(plot: State.Plot): boolean
+	if isRitual(plot) then
+		return SeedCatalog.IsBloomReady(plot.RitualSteps or 0)
+	end
+	return getRemaining(plot) <= 0
+end
+
+-- "1/3 weathers"
+local function getRitualStatus(steps: number): string
+	return `{SeedCatalog.CountRitualSteps(steps)}/{#SeedCatalog.RitualCheckpoints} weathers`
 end
 
 local function getSeedName(seedId: string): string
@@ -138,7 +156,7 @@ function GardenPanel.Create(parent: Instance): Window.Window
 				plotIndex = index
 				view = "Seeds"
 				refresh()
-			elseif getRemaining(plot) > 0 then
+			elseif not isReady(plot) then
 				plotIndex = index
 				view = "Detail"
 				refresh()
@@ -177,7 +195,7 @@ function GardenPanel.Create(parent: Instance): Window.Window
 	}, { Kit.List(8), Kit.Padding(2, 2) })
 	for index, seed in seeds do
 		local plant = Kit.Button(
-			if seed.CurrencyType == "Free" then "Free" else `{Catalog.Number(seed.Price)}\n{seed.CurrencyType}`,
+			if seed.Price == 0 then "Free" else `{Catalog.Number(seed.Price)}\n{seed.CurrencyType}`,
 			Theme.Sage,
 			{ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(86, 48) },
 			function()
@@ -196,6 +214,10 @@ function GardenPanel.Create(parent: Instance): Window.Window
 			TextSize = 14,
 		})
 		local function refreshGrowTime()
+			if seed.IsRitual then
+				growTime.Text = `Needs {#SeedCatalog.RitualCheckpoints} weathers`
+				return
+			end
 			local weather: any = ReplicatedStorage:GetAttribute("ActiveWeather")
 			local duration = SeedCatalog.GetEffectiveDuration(seed.Id, weather, false, false)
 			local hasBonus = duration < SeedCatalog.GetEffectiveDuration(seed.Id, nil, false, false)
@@ -254,6 +276,13 @@ function GardenPanel.Create(parent: Instance): Window.Window
 		Position = UDim2.fromOffset(0, 42),
 		Size = UDim2.new(1, 0, 1, -42),
 	}, { Kit.List(12), Kit.Padding(2, 2), countdown, detailBar.Instance, harvestButton.Instance })
+	local ritualText = Kit.Label({
+		LayoutOrder = 4,
+		Parent = detailPage,
+		Size = UDim2.new(1, -10, 0, 110),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Top,
+	})
 	local speedups: { [string]: { Row: Frame, Text: TextLabel, Button: Kit.Button } } = {}
 	for index, itemId in SPEEDUP_ORDER do
 		local item = speedupItems[itemId]
@@ -308,11 +337,15 @@ function GardenPanel.Create(parent: Instance): Window.Window
 				status = "Empty\nTap to plant"
 			else
 				local remaining = getRemaining(plot)
-				if remaining > 0 then
+				if isReady(plot) then
+					color, status = Theme.Sage, `{getSeedName(plot.SeedId)}\nHarvest!`
+				elseif isRitual(plot) then
+					local steps = plot.RitualSteps or 0
+					status = `Ritual Seed\n{getRitualStatus(steps)}`
+					progress = SeedCatalog.CountRitualSteps(steps) / #SeedCatalog.RitualCheckpoints
+				else
 					status = `{getSeedName(plot.SeedId)}\n{Catalog.Duration(remaining)}`
 					progress = getProgress(plot, remaining)
-				else
-					color, status = Theme.Sage, `{getSeedName(plot.SeedId)}\nHarvest!`
 				end
 			end
 			cell.Instance.BackgroundColor3 = color
@@ -326,11 +359,27 @@ function GardenPanel.Create(parent: Instance): Window.Window
 	local function refreshDetail(profile: State.Profile, plot: State.Plot, seedId: string)
 		local seed = SeedCatalog.GetSeed(seedId)
 		local remaining = getRemaining(plot)
-		local isReady = remaining <= 0
-		subTitle.Text = `Plot {plotIndex}: {getSeedName(seedId)}`
-		countdown.Text = if isReady then "Ready!" else Catalog.Duration(remaining)
-		detailBar.Set(getProgress(plot, remaining))
-		harvestButton.Instance.Visible = isReady
+		local ready, ritual = isReady(plot), isRitual(plot)
+		subTitle.Text = `Plot {plotIndex}: {if ritual then "Ritual Seed" else getSeedName(seedId)}`
+		harvestButton.Instance.Visible = ready
+		ritualText.Visible = ritual
+		if ritual then
+			local steps = plot.RitualSteps or 0
+			local lines = {}
+			for _, checkpoint in SeedCatalog.RitualCheckpoints do
+				local done = SeedCatalog.HasRitualStep(steps, checkpoint.Bit)
+				table.insert(lines, `{checkpoint.DisplayName}: {if done then "done" else "waiting"}`)
+			end
+			if not ready then
+				table.insert(lines, "Stay in the game while the weather changes.")
+			end
+			ritualText.Text = table.concat(lines, "\n")
+			countdown.Text = if ready then "Ready!" else getRitualStatus(steps)
+			detailBar.Set(SeedCatalog.CountRitualSteps(steps) / #SeedCatalog.RitualCheckpoints)
+		else
+			countdown.Text = if ready then "Ready!" else Catalog.Duration(remaining)
+			detailBar.Set(getProgress(plot, remaining))
+		end
 		for itemId, row in speedups do
 			local cut = math.min(remaining, SeedCatalog.GetSpeedupReductionSec(itemId, remaining))
 			local text = `Saves {Catalog.Duration(cut)}`
@@ -340,7 +389,7 @@ function GardenPanel.Create(parent: Instance): Window.Window
 				hasUses = usesLeft > 0
 				text ..= `\n{usesLeft} of {seed.MaxChronoUses} uses left`
 			end
-			row.Row.Visible = not isReady
+			row.Row.Visible = not ready and not ritual
 			row.Text.Text = text
 			row.Button.SetEnabled(hasUses and profile.Shards >= speedupItems[itemId].CostShards)
 		end

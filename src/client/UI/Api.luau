@@ -17,6 +17,7 @@ local MESSAGES: { [string]: string } = {
 	PlotOccupied = "Something is already growing there.",
 	PlotEmpty = "This plot is empty.",
 	NotReady = "Not ready to harvest yet.",
+	RitualNotReady = "This ritual still needs more weather.",
 	AlreadyReady = "This plant is already ready.",
 	ChronoLimitReached = "No Chrono Dew uses left on this plant.",
 	-- Trade

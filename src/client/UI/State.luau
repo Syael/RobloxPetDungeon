@@ -7,6 +7,7 @@ export type Plot = {
 	SeedId: string?,
 	PlantedAt: number?,
 	ReadyAt: number?,
+	RitualSteps: number?,
 	ChronoUses: number?,
 }
 

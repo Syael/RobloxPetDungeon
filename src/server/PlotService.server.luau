@@ -2,6 +2,8 @@
 -- PlotService: membagikan satu nomor plot per pemain (maksimal Constants.MaxPlots).
 -- Nomor plot dipasang sebagai atribut "PlotId" di Player, jadi client bisa membacanya.
 -- Juga memproses tanam bibit pet, speedup, dan panen di plot tanam pemain (profil Plots, indeks 1 sampai UnlockedPlots).
+-- Bibit ritual Demi-God tidak memakai waktu tumbuh: siap dipanen setelah melewati semua cuaca di
+-- SeedCatalog.RitualCheckpoints selama pemiliknya ada di server. Progresnya disimpan di Plot.RitualSteps.
 -- Plot tanam yang belum ada diisi kosong oleh ProfileStore saat profil dimuat, yaitu ketika pemain bergabung.
 
 local Players = game:GetService("Players")
@@ -19,6 +21,8 @@ local SeedCatalog = require(ReplicatedStorage.SeedCatalog)
 
 local speedupItems: { [string]: { CostShards: number } } = SeedCatalog.SpeedupItems :: any
 local random = Random.new()
+
+local PROFILE_WAIT = 90 -- detik; lebih lama dari batas tunggu session lock di ProfileStore
 
 local plotOwners: { [number]: Player } = {}
 
@@ -80,9 +84,6 @@ local function plantCrop(player: Player, plotIndex: number, seedId: string): Rem
 	if not seed then
 		return fail("UnknownSeed")
 	end
-	if seed.IsRitual then
-		return fail("RitualSeed")
-	end
 	if profile.Plots[plotIndex].SeedId ~= nil then
 		return fail("PlotOccupied")
 	end
@@ -96,7 +97,7 @@ local function plantCrop(player: Player, plotIndex: number, seedId: string): Rem
 		if not ProfileStore.SpendShards(player, seed.Price) then
 			return fail("InsufficientShards")
 		end
-	elseif seed.CurrencyType ~= "Free" then
+	elseif seed.CurrencyType ~= "Free" and not seed.IsRitual then
 		return fail("UnsupportedCurrency")
 	end
 	-- Waktu tumbuh dikunci dari cuaca saat menanam; pergantian cuaca sesudahnya tidak mengubah ReadyAt.
@@ -110,7 +111,7 @@ local function plantCrop(player: Player, plotIndex: number, seedId: string): Rem
 		PlantedAt = now,
 		ReadyAt = now + SeedCatalog.GetEffectiveDuration(seedId, currentWeather, hasSwiftGrowPass, usedTonic),
 		UsedTonic = usedTonic,
-		RitualSteps = 0,
+		RitualSteps = if seed.IsRitual then SeedCatalog.AddRitualStep(0, currentWeather) else 0,
 		ChronoUses = 0,
 	}
 	assert(ProfileStore.SetPlot(player, plotIndex, plot), "Plot gagal ditanami")
@@ -191,10 +192,15 @@ local function harvestCrop(player: Player, plotIndex: number): Remotes.Result
 	if not seedId then
 		return fail("PlotEmpty")
 	end
-	if not SeedCatalog.GetSeed(seedId) then
+	local seed = SeedCatalog.GetSeed(seedId)
+	if not seed then
 		return fail("UnknownSeed")
 	end
-	if os.time() < (plotData.ReadyAt or math.huge) then
+	if seed.IsRitual then
+		if not SeedCatalog.IsBloomReady(plotData.RitualSteps or 0) then
+			return fail("RitualNotReady")
+		end
+	elseif os.time() < (plotData.ReadyAt or math.huge) then
 		return fail("NotReady")
 	end
 
@@ -207,6 +213,34 @@ local function harvestCrop(player: Player, plotIndex: number): Remotes.Result
 	local sizeId = GachaTable.PickSize(random:NextNumber())
 	local pet, isNew = ProfileStore.AddPet(player, speciesId, mutationId, sizeId)
 	return { Ok = true, Data = { PlotIndex = plotIndex, SeedId = seedId, Pet = pet, IsNew = isNew } }
+end
+
+-- Mencatat cuaca sekarang pada semua tanaman ritual milik pemain. Tidak yield.
+local function recordRitualWeather(player: Player)
+	local profile = ProfileStore.Get(player)
+	if not profile then
+		return
+	end
+	local weather = WeatherService.GetCurrentWeather()
+	for plotIndex, plot in profile.Plots do
+		local seed = if plot.SeedId then SeedCatalog.GetSeed(plot.SeedId) else nil
+		if seed and seed.IsRitual then
+			local steps = plot.RitualSteps or 0
+			local newSteps = SeedCatalog.AddRitualStep(steps, weather)
+			if newSteps ~= steps then
+				plot.RitualSteps = newSteps
+				ProfileStore.SetPlot(player, plotIndex, plot)
+			end
+		end
+	end
+end
+
+-- Pemain yang baru masuk langsung mendapat cuaca yang sedang berjalan. Yield sampai profil dimuat.
+local function onPlayerAdded(player: Player)
+	assignPlot(player)
+	if ProfileStore.WaitFor(player, PROFILE_WAIT) then
+		recordRitualWeather(player)
+	end
 end
 
 local function getPlotState(player: Player): Remotes.Result
@@ -229,8 +263,15 @@ if Players.MaxPlayers > Constants.MaxPlots then
 	warn(`[PlotService] MaxPlayers ({Players.MaxPlayers}) melebihi jumlah plot ({Constants.MaxPlots})`)
 end
 
-Players.PlayerAdded:Connect(assignPlot)
+-- Atribut ini diisi WeatherService setiap kali cuaca berganti.
+ReplicatedStorage:GetAttributeChangedSignal("ActiveWeather"):Connect(function()
+	for _, player in Players:GetPlayers() do
+		recordRitualWeather(player)
+	end
+end)
+
+Players.PlayerAdded:Connect(onPlayerAdded)
 Players.PlayerRemoving:Connect(releasePlot)
 for _, player in Players:GetPlayers() do
-	assignPlot(player)
+	task.spawn(onPlayerAdded, player)
 end
