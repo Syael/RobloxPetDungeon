@@ -77,7 +77,7 @@ Setiap Model punya 4 socket berupa `Attachment`, dengan nama persis:
 # ATURAN KERJA & EFISIENSI TOKEN
 - Jangan memindai ulang, membaca, atau mengaudit seluruh proyek kecuali diminta secara eksplisit.
 - Modul yang sudah selesai/terverifikasi (jangan disentuh atau di-review ulang tanpa izin):
-  - PlayerDataService, ProfileStore, RemotesBootstrap, RemoteGuard
+  - ProfileStore, RemotesBootstrap, RemoteGuard
   - PlotService, GachaService, FuseService, DungeonService (25 lantai), DungeonTelemetry
   - TradeService (RequestTrade, RespondTrade, SetTradeOffer sudah OK)
 - Fokus HANYA pada file dan fungsi yang disebut di prompt.

@@ -1,6 +1,7 @@
 --!strict
 -- ProfileRuntime: menjalankan siklus profil (muat saat masuk, autosave, simpan saat keluar atau
 -- server tutup) dan mengirim profil ke client. Datanya sendiri ada di Modules/ProfileStore.
+-- Autosave hanya menulis profil yang berubah; untuk yang lain cukup memperpanjang session lock.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,7 +24,7 @@ local function onPlayerAdded(player: Player)
 end
 
 local function autosave(player: Player)
-	if ProfileStore.Save(player) == "LockLost" then
+	if ProfileStore.Autosave(player) == "LockLost" then
 		player:Kick("Data kamu sedang dipakai di server lain. Silakan masuk lagi.")
 	end
 end

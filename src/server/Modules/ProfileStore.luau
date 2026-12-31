@@ -11,8 +11,12 @@ local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Constants = require(ReplicatedStorage.Constants)
+local PetCatalog = require(ReplicatedStorage.Modules.PetCatalog)
 local ProfileDataStore = require(ServerScriptService.Modules.ProfileDataStore)
 
+local STORE_NAME = "PlayerSave_v1" -- profil pemain dan hasil trade
+local SCHEMA_VERSION = 1 -- naikkan setiap kali bentuk Profile berubah, dan tambahkan langkahnya di MIGRATIONS
+local LOCK_RENEW_INTERVAL = 110 -- detik; sedikit di bawah dua kali jeda autosave, jadi lock diperpanjang tiap 2 menit
 local LOCK_WAIT = 60 -- detik menunggu server lain melepas profil
 local LOCK_RETRY = 3
 local TRADE_RETRY = 30 -- detik sebelum menanyakan lagi hasil trade yang belum diketahui
@@ -37,6 +41,26 @@ export type Plot = {
 	ChronoUses: number?, -- jumlah ChronoDew yang sudah dipakai pada tanaman ini
 }
 
+-- Cuaca yang sudah dilalui satu ritual Demi-God.
+export type RitualCheckpoints = {
+	Rain: boolean,
+	Sunburst: boolean,
+	SporeNight: boolean,
+}
+
+-- Satu ritual Demi-God yang sedang berjalan. Fiturnya belum ada; ini baru bentuk datanya.
+export type PlotRitual = {
+	SeedId: string, -- "DemiGodRitualSeed"
+	SpeciesId: string?, -- Demi-God yang dituju
+	Stage: number, -- 0 sampai 3
+	Vitality: number, -- 0 sampai 100
+	Mood: number, -- 0 sampai 100
+	FertilizerId: string?,
+	RitualCheckpoints: RitualCheckpoints,
+	BloomReady: boolean, -- siap dipanen
+	UpdatedAt: number, -- os.time()
+}
+
 -- Pet milik sendiri yang sedang ditukar dikeluarkan dari Profile.Pets dan ditahan di sini,
 -- jadi tidak bisa dipakai fuse, konversi, atau trade lain sampai hasil trade diketahui.
 export type PendingTrade = {
@@ -45,15 +69,18 @@ export type PendingTrade = {
 }
 
 export type Profile = {
+	SchemaVersion: number,
 	Coins: number,
 	Essence: number, -- bahan fuse
 	Shards: number, -- bahan fuse
 	Pets: { [string]: Pet }, -- kunci: Pet.Id
 	PendingTrades: { [string]: PendingTrade }, -- kunci: TradeId
 	Codex: { [string]: number }, -- jumlah pet yang pernah didapat per SpeciesId (trade hanya mencatat spesies baru), tidak berkurang saat pet dihapus
+	CodexKeys: { [string]: boolean }, -- kombinasi yang pernah didapat; kunci: PetCatalog.BuildCodexKey
 	GachaPity: number, -- jumlah gacha beruntun tanpa tier pity
 	UnlockedPlots: number, -- BaseUnlockedPlots sampai MaxUnlockedPlots
 	Plots: { Plot }, -- indeks 1 sampai UnlockedPlots
+	PlotRituals: { [string]: PlotRitual }, -- kunci: tostring(nomor slot); hanya ritual yang sedang berjalan
 	WeeklyEssenceEarned: number, -- Essence dari dungeon pada siklus mingguan ini
 	WeeklyResetAt: number, -- os.time() saat siklus mingguan berikutnya dimulai
 	ClaimedMilestoneFloors: { number }, -- lantai yang bonus milestone-nya sudah dibayar pada siklus ini
@@ -98,6 +125,8 @@ local profiles: { [Player]: Profile } = {}
 local tokens: { [Player]: string } = {} -- pemegang session lock, satu token per Load
 local loading: { [Player]: { Cancelled: boolean } } = {}
 local saving: { [Player]: boolean } = {} -- Save yang sedang menulis, satu per pemain
+local dirty: { [Player]: boolean } = {} -- ada perubahan yang belum tersimpan
+local lockedAt: { [Player]: number } = {} -- os.clock() saat lock terakhir diperpanjang
 local pendingWrites = 0
 local changedCallbacks: { ChangedCallback } = {}
 
@@ -114,6 +143,12 @@ local function copyPets(pets: { Pet }): { Pet }
 	return copies
 end
 
+local function copyPlotRitual(ritual: PlotRitual): PlotRitual
+	local copy = table.clone(ritual)
+	copy.RitualCheckpoints = table.clone(ritual.RitualCheckpoints)
+	return copy
+end
+
 local function copyProfile(profile: Profile): Profile
 	local pets: { [string]: Pet } = {}
 	for petId, pet in profile.Pets do
@@ -127,16 +162,23 @@ local function copyProfile(profile: Profile): Profile
 	for index, plot in profile.Plots do
 		plots[index] = table.clone(plot)
 	end
+	local plotRituals: { [string]: PlotRitual } = {}
+	for slot, ritual in profile.PlotRituals do
+		plotRituals[slot] = copyPlotRitual(ritual)
+	end
 	return {
+		SchemaVersion = profile.SchemaVersion,
 		Coins = profile.Coins,
 		Essence = profile.Essence,
 		Shards = profile.Shards,
 		Pets = pets,
 		PendingTrades = pendingTrades,
 		Codex = table.clone(profile.Codex),
+		CodexKeys = table.clone(profile.CodexKeys),
 		GachaPity = profile.GachaPity,
 		UnlockedPlots = profile.UnlockedPlots,
 		Plots = plots,
+		PlotRituals = plotRituals,
 		WeeklyEssenceEarned = profile.WeeklyEssenceEarned,
 		WeeklyResetAt = profile.WeeklyResetAt,
 		ClaimedMilestoneFloors = table.clone(profile.ClaimedMilestoneFloors),
@@ -148,7 +190,13 @@ local function copyProfile(profile: Profile): Profile
 	}
 end
 
+local function markDirty(player: Player)
+	dirty[player] = true
+end
+
+-- Wajib dipanggil setelah setiap perubahan profil: menandai profil untuk disimpan dan memberi tahu client.
 local function notifyChanged(player: Player, profile: Profile)
+	markDirty(player)
 	for _, callback in changedCallbacks do
 		task.spawn(callback, player, copyProfile(profile))
 	end
@@ -159,18 +207,39 @@ local function assertAmount(amount: number)
 	assert(amount > 0 and amount < math.huge and amount % 1 == 0, "Jumlah harus bilangan bulat positif")
 end
 
-local function createStore(name: string): ProfileDataStore.Store
+local function createStore(): ProfileDataStore.Store
 	if RunService:IsStudio() then
 		if ServerScriptService:GetAttribute("UseDataStoreInStudio") ~= true then
 			return ProfileDataStore.CreateMemoryStore()
 		end
-		return DataStoreService:GetDataStore(`{name}_Studio`) :: any
+		return DataStoreService:GetDataStore(`{STORE_NAME}_Studio`) :: any
 	end
-	return DataStoreService:GetDataStore(name) :: any
+	return DataStoreService:GetDataStore(STORE_NAME) :: any
 end
 
-local store = createStore("PlayerProfiles")
-local tradeStore = createStore("TradeOutcomes") -- hasil akhir setiap trade, satu key kecil per trade
+local store = createStore()
+
+-- MIGRATIONS[n] mengubah data tersimpan dari versi n ke n + 1, langsung di tabelnya. Langkah yang tidak ada
+-- berarti cukup diisi nilai default oleh createProfile.
+local MIGRATIONS: { [number]: (data: any) -> () } = {}
+
+-- Data yang lebih baru dari SCHEMA_VERSION sudah ditolak ProfileDataStore.Acquire sebelum sampai ke sini.
+-- true jika data perlu disimpan ulang.
+local function migrate(data: any): boolean
+	if type(data) ~= "table" then
+		return true
+	end
+	local version = if type(data.SchemaVersion) == "number" then data.SchemaVersion else 0
+	assert(version <= SCHEMA_VERSION, "SchemaVersion lebih baru dari server ini")
+	for step = version, SCHEMA_VERSION - 1 do
+		local apply = MIGRATIONS[step]
+		if apply then
+			apply(data)
+		end
+	end
+	data.SchemaVersion = SCHEMA_VERSION
+	return version < SCHEMA_VERSION
+end
 
 -- Plot yang belum ada atau datanya tidak lengkap menjadi plot kosong.
 local function createPlots(saved: any, unlockedPlots: number): { Plot }
@@ -199,6 +268,34 @@ local function createPlots(saved: any, unlockedPlots: number): { Plot }
 	return plots
 end
 
+local function createPlotRituals(saved: any): { [string]: PlotRitual }
+	local rituals: { [string]: PlotRitual } = {}
+	if type(saved) ~= "table" then
+		return rituals
+	end
+	for slot, ritual in saved do
+		if type(ritual) == "table" and type(ritual.SeedId) == "string" then
+			local checkpoints = if type(ritual.RitualCheckpoints) == "table" then ritual.RitualCheckpoints else {}
+			rituals[slot] = {
+				SeedId = ritual.SeedId,
+				SpeciesId = if type(ritual.SpeciesId) == "string" then ritual.SpeciesId else nil,
+				Stage = if type(ritual.Stage) == "number" then math.clamp(ritual.Stage, 0, 3) else 0,
+				Vitality = if type(ritual.Vitality) == "number" then math.clamp(ritual.Vitality, 0, 100) else 100,
+				Mood = if type(ritual.Mood) == "number" then math.clamp(ritual.Mood, 0, 100) else 50,
+				FertilizerId = if type(ritual.FertilizerId) == "string" then ritual.FertilizerId else nil,
+				RitualCheckpoints = {
+					Rain = checkpoints.Rain == true,
+					Sunburst = checkpoints.Sunburst == true,
+					SporeNight = checkpoints.SporeNight == true,
+				},
+				BloomReady = ritual.BloomReady == true,
+				UpdatedAt = if type(ritual.UpdatedAt) == "number" then ritual.UpdatedAt else 0,
+			}
+		end
+	end
+	return rituals
+end
+
 -- Mengisi nilai default untuk field yang belum ada di data tersimpan.
 local function createProfile(saved: any): Profile
 	local source = if type(saved) == "table" then saved else {}
@@ -208,15 +305,18 @@ local function createProfile(saved: any): Profile
 		Constants.MaxUnlockedPlots
 	)
 	return {
+		SchemaVersion = SCHEMA_VERSION,
 		Coins = if type(source.Coins) == "number" then source.Coins else Constants.StartingCoins,
 		Essence = if type(source.Essence) == "number" then source.Essence else 0,
 		Shards = if type(source.Shards) == "number" then source.Shards else 0,
 		Pets = if type(source.Pets) == "table" then source.Pets else {},
 		PendingTrades = if type(source.PendingTrades) == "table" then source.PendingTrades else {},
 		Codex = if type(source.Codex) == "table" then source.Codex else {},
+		CodexKeys = if type(source.CodexKeys) == "table" then source.CodexKeys else {},
 		GachaPity = if type(source.GachaPity) == "number" then source.GachaPity else 0,
 		UnlockedPlots = unlockedPlots,
 		Plots = createPlots(source.Plots, unlockedPlots),
+		PlotRituals = createPlotRituals(source.PlotRituals),
 		WeeklyEssenceEarned = if type(source.WeeklyEssenceEarned) == "number" then source.WeeklyEssenceEarned else 0,
 		WeeklyResetAt = if type(source.WeeklyResetAt) == "number" then source.WeeklyResetAt else os.time() + WEEK_SECONDS,
 		ClaimedMilestoneFloors = if type(source.ClaimedMilestoneFloors) == "table"
@@ -286,6 +386,10 @@ local function assertPity(pity: number)
 	assert(pity >= 0 and pity < math.huge and pity % 1 == 0, "Pity harus bilangan bulat nol atau lebih")
 end
 
+local function recordCodexKey(profile: Profile, pet: Pet)
+	profile.CodexKeys[PetCatalog.BuildCodexKey(pet.SpeciesId, pet.MutationId or "None", pet.SizeId or "Normal")] = true
+end
+
 -- Tidak yield. Tidak berbuat apa-apa jika profil sudah dilepas: catatannya tersimpan dan diselesaikan saat dimuat lagi.
 local function finishTrade(player: Player, tradeId: string, outcome: ProfileDataStore.TradeOutcome)
 	local profile = profiles[player]
@@ -301,6 +405,7 @@ local function finishTrade(player: Player, tradeId: string, outcome: ProfileData
 			if not profile.Codex[pet.SpeciesId] then
 				profile.Codex[pet.SpeciesId] = 1
 			end
+			recordCodexKey(profile, pet)
 		end
 	else
 		for _, pet in pending.Give do
@@ -323,7 +428,7 @@ local function settleTrade(tradeId: string, proposed: ProfileDataStore.TradeOutc
 		if not waiting then
 			return
 		end
-		local outcome = ProfileDataStore.DecideTrade(tradeStore, tradeId, proposed)
+		local outcome = ProfileDataStore.DecideTrade(store, tradeId, proposed)
 		if outcome ~= "Error" then
 			for _, player in players do
 				finishTrade(player, tradeId, outcome)
@@ -349,10 +454,10 @@ function ProfileStore.Load(player: Player): (boolean, string?)
 	loading[player] = state
 	local token = HttpService:GenerateGUID(false)
 	local deadline = os.clock() + LOCK_WAIT
-	local status, saved = ProfileDataStore.Acquire(store, player.UserId, token)
+	local status, saved = ProfileDataStore.Acquire(store, player.UserId, token, SCHEMA_VERSION)
 	while status == "Locked" and not state.Cancelled and os.clock() < deadline do
 		task.wait(LOCK_RETRY)
-		status, saved = ProfileDataStore.Acquire(store, player.UserId, token)
+		status, saved = ProfileDataStore.Acquire(store, player.UserId, token, SCHEMA_VERSION)
 	end
 	if status == "Ok" and state.Cancelled then
 		-- Pemain keluar saat memuat: kembalikan data apa adanya dan lepas lock.
@@ -365,10 +470,13 @@ function ProfileStore.Load(player: Player): (boolean, string?)
 		return false, status
 	end
 
+	local needsSave = migrate(saved)
 	local profile = createProfile(saved)
 	profiles[player] = profile
 	tokens[player] = token
+	lockedAt[player] = os.clock()
 	notifyChanged(player, profile)
+	dirty[player] = needsSave
 	-- Trade yang terputus: ikuti hasilnya jika sudah ditetapkan, atau batalkan untuk kedua sisi jika belum.
 	for tradeId in profile.PendingTrades do
 		task.defer(settleTrade, tradeId, "Aborted", { player })
@@ -377,19 +485,38 @@ function ProfileStore.Load(player: Player): (boolean, string?)
 end
 
 -- Isi profil diambil saat DataStore menulis, bukan saat Save dipanggil, jadi percobaan ulang
--- tidak pernah menimpa data dengan isi yang lebih lama.
-local function createLiveStore(profile: Profile): ProfileDataStore.Store
+-- tidak pernah menimpa data dengan isi yang lebih lama. Tanda dirty dilepas pada saat yang sama, jadi
+-- perubahan selama tulisan berjalan menandainya lagi.
+local function createLiveStore(player: Player, profile: Profile): ProfileDataStore.Store
 	return {
 		UpdateAsync = function(_self: any, key: string, transform: (old: any) -> (any, { number }?)): any
 			return store:UpdateAsync(key, function(old: any): (any, { number }?)
 				local new, userIds = transform(old)
 				if new ~= nil then
 					new.Data = copyProfile(profile)
+					if profiles[player] == profile then
+						dirty[player] = false
+					end
 				end
 				return new, userIds
 			end)
 		end,
 	}
+end
+
+-- Mencatat hasil tulisan yang memakai saving[player].
+local function finishWrite(
+	player: Player,
+	status: ProfileDataStore.WriteStatus
+): ProfileDataStore.WriteStatus | "NotLoaded"
+	saving[player] = nil
+	if not profiles[player] then
+		return "NotLoaded"
+	end
+	if status == "Ok" then
+		lockedAt[player] = os.clock()
+	end
+	return status
 end
 
 -- Yield. Menyimpan tanpa melepas profil, sekaligus memperpanjang lock.
@@ -404,9 +531,28 @@ function ProfileStore.Save(player: Player): ProfileDataStore.WriteStatus | "NotL
 		return "NotLoaded"
 	end
 	saving[player] = true
-	local status = ProfileDataStore.Write(createLiveStore(profile), player.UserId, tokens[player], profile, false)
-	saving[player] = nil
-	return if profiles[player] then status else "NotLoaded"
+	local status = ProfileDataStore.Write(createLiveStore(player, profile), player.UserId, tokens[player], profile, false)
+	if status ~= "Ok" and profiles[player] then
+		markDirty(player)
+	end
+	return finishWrite(player, status)
+end
+
+-- Yield. Seperti Save, tetapi profil yang tidak berubah tidak ditulis ulang: hanya lock-nya yang
+-- diperpanjang setiap LOCK_RENEW_INTERVAL, supaya server lain tidak mengambil profil ini.
+function ProfileStore.Autosave(player: Player): ProfileDataStore.WriteStatus | "NotLoaded"
+	while saving[player] do
+		task.wait()
+	end
+	if not profiles[player] then
+		return "NotLoaded"
+	elseif dirty[player] then
+		return ProfileStore.Save(player)
+	elseif os.clock() - lockedAt[player] < LOCK_RENEW_INTERVAL then
+		return "Ok"
+	end
+	saving[player] = true
+	return finishWrite(player, ProfileDataStore.RenewLock(store, player.UserId, tokens[player]))
 end
 
 -- Yield. Profil langsung tidak bisa diubah lagi, lalu disimpan dan lock dilepas.
@@ -424,6 +570,8 @@ function ProfileStore.Release(player: Player)
 	profile.CurrentFloor = 0
 	profiles[player] = nil
 	tokens[player] = nil
+	dirty[player] = nil
+	lockedAt[player] = nil
 	writeAndUnlock(player, token, profile)
 end
 
@@ -545,6 +693,7 @@ function ProfileStore.AddPet(player: Player, speciesId: string, mutationId: stri
 	profile.Pets[pet.Id] = pet
 	local obtained = profile.Codex[speciesId] or 0
 	profile.Codex[speciesId] = obtained + 1
+	recordCodexKey(profile, pet)
 	notifyChanged(player, profile)
 	return table.clone(pet), obtained == 0
 end
@@ -593,7 +742,7 @@ end
 
 -- Yield. Menukar pet dua pemain: berhasil untuk keduanya atau tidak sama sekali, juga jika server mati di tengah.
 -- 1. Pet kedua sisi ditahan di PendingTrades, lalu kedua profil disimpan.
--- 2. Hasil "Committed" ditulis sekali di tradeStore. Hanya tulisan ini yang menentukan trade berhasil.
+-- 2. Hasil "Committed" ditulis sekali di key trade_<id>. Hanya tulisan ini yang menentukan trade berhasil.
 -- 3. Pet dibagikan. Profil yang keburu dilepas menyelesaikannya sendiri saat dimuat lagi.
 -- "Invalid" dikembalikan tanpa yield jika salah satu profil belum dimuat, ada Id ganda, atau ada pet yang tidak dimiliki.
 function ProfileStore.TradePets(
@@ -628,7 +777,7 @@ function ProfileStore.TradePets(
 	-- Jangan pernah menulis "Committed" sebelum catatan kedua sisi pasti tersimpan.
 	local outcome: ProfileDataStore.TradeOutcome | "Error" = "Aborted"
 	if statusA == "Ok" and statusB == "Ok" then
-		outcome = ProfileDataStore.DecideTrade(tradeStore, tradeId, "Committed")
+		outcome = ProfileDataStore.DecideTrade(store, tradeId, "Committed")
 	end
 	if outcome == "Error" then
 		-- Tulisannya mungkin sudah masuk, jadi pet tetap ditahan sampai hasilnya terbaca.
