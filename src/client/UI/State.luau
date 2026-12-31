@@ -24,6 +24,8 @@ export type Profile = {
 	Plots: { Plot },
 	WeeklyEssenceEarned: number,
 	WeeklyResetAt: number,
+	DailyCoinsEarned: number,
+	DailyCoinDay: number,
 	ClaimedMilestoneFloors: { number },
 	CurrentFloor: number,
 	InDungeon: boolean,

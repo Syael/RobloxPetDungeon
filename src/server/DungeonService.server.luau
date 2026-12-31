@@ -367,6 +367,7 @@ local function clearFloor(player: Player): Remotes.Result
 			Ok = true,
 			Data = {
 				Floor = reward.Floor,
+				Coins = reward.Coins,
 				Shards = reward.Shards,
 				Essence = reward.Essence,
 				MilestoneEssence = reward.MilestoneEssence,

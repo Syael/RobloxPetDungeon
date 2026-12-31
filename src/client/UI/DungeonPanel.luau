@@ -248,6 +248,7 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		table.insert(milestoneChildren, row)
 	end
 
+	local coinText = Kit.Label({ LayoutOrder = 4, Size = UDim2.new(1, -10, 0, 20), TextSize = 14 })
 	Kit.Scroll({ Parent = window.Body, Size = UDim2.new(1, 0, 1, -58) }, {
 		Kit.List(12),
 		Kit.Padding(2, 2),
@@ -265,11 +266,12 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 			LayoutOrder = 3,
 			Size = UDim2.new(1, -10, 0, 38),
 		}, { essenceText, essenceBar.Instance }),
+		coinText,
 		Kit.Create("Frame", {
 			Name = "Milestones",
 			AutomaticSize = Enum.AutomaticSize.Y,
 			BackgroundTransparency = 1,
-			LayoutOrder = 4,
+			LayoutOrder = 5,
 			Size = UDim2.new(1, -10, 0, 0),
 		}, milestoneChildren),
 	})
@@ -295,7 +297,7 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		end
 		modifier = data.ActiveModifier
 		Toast.Show(
-			`Floor {data.Floor} cleared: +{data.Shards} Shards, +{data.Essence} Essence`
+			`Floor {data.Floor} cleared: +{data.Coins} Coins, +{data.Shards} Shards, +{data.Essence} Essence`
 				.. (if data.Completed then ". Dungeon complete!" else "")
 		)
 		startBattle(data.Battle)
@@ -342,7 +344,7 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		if profile.InDungeon then
 			local floor = profile.CurrentFloor
 			title.Text = `Floor {floor} of {Constants.MaxFloors}`
-			status.Text = `Modifier: {modifier or "..."}\nReward: {Constants.ShardsPerFloor[floor] or 0} Shards, up to {Constants.EssencePerFloor[floor] or 0} Essence`
+			status.Text = `Modifier: {modifier or "..."}\nReward: {Constants.CoinsPerFloor[floor] or 0} Coins, {Constants.ShardsPerFloor[floor] or 0} Shards, up to {Constants.EssencePerFloor[floor] or 0} Essence`
 		else
 			title.Text = "Ready to explore?"
 			status.Text = "Runs start at Floor 1. Gacha, Garden, Fuse and Trade are locked while you're inside."
@@ -350,6 +352,9 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		local resetIn = profile.WeeklyResetAt - workspace:GetServerTimeNow()
 		essenceText.Text =
 			`Weekly Essence {profile.WeeklyEssenceEarned}/{Constants.WeeklyEssenceCap} · resets in {Catalog.LongDuration(resetIn)}`
+		local coinsEarned, coinResetIn = Catalog.DailyCoins(profile)
+		coinText.Text =
+			`Daily Coins {Catalog.Number(coinsEarned)}/{Catalog.Number(Constants.DailyCoinCap)} · resets in {Catalog.Duration(coinResetIn)}`
 		essenceBar.Set(profile.WeeklyEssenceEarned / Constants.WeeklyEssenceCap)
 		for floor, milestone in milestones do
 			local isClaimed = table.find(profile.ClaimedMilestoneFloors, floor) ~= nil

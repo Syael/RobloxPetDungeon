@@ -22,6 +22,7 @@ local CONVERT_ESSENCE: { [string]: number } = { Common = 0, Uncommon = 0, Rare =
 local TAB_HEIGHT = 38
 local FOOTER_HEIGHT = 56
 local SKILL_HEIGHT = 56 -- hanya dipakai saat pet yang dipilih punya stat pertarungan
+local PETS_BUTTON_WIDTH = 92 -- Sell dan Convert di tab Pets
 local SHORT_PAGE = 260 -- di bawah tinggi ini (ponsel mendatar) stat pindah ke samping kartu
 
 type Tab = {
@@ -103,6 +104,7 @@ end
 local function createPetsPage(page: Frame, requestRefresh: () -> ()): (profile: State.Profile) -> ()
 	local selectedId: string? = nil
 	local info = createFooterText(page)
+	info.Size = UDim2.new(1, -(PETS_BUTTON_WIDTH + 8) * 2, 0, FOOTER_HEIGHT - 6)
 	local skill = createSkillLabel(page)
 	local grid = PetGrid.Create(page, "No pets yet. Try the Gacha or harvest your Garden!", {
 		Size = UDim2.new(1, 0, 1, -FOOTER_HEIGHT),
@@ -115,7 +117,35 @@ local function createPetsPage(page: Frame, requestRefresh: () -> ()): (profile: 
 		layoutSkill(skill, grid.Scroll)
 	end)
 
-	local convert = Kit.Button("Convert", Theme.Clay, footerButtonProps(page), function()
+	local sellProps = footerButtonProps(page)
+	sellProps.Position = UDim2.new(1, -PETS_BUTTON_WIDTH - 8, 1, 0)
+	sellProps.Size = UDim2.fromOffset(PETS_BUTTON_WIDTH, FOOTER_HEIGHT - 10)
+	local sell = Kit.Button("Sell", Theme.Gold, sellProps, function()
+		local profile = State.Get()
+		local pet = if profile and selectedId then profile.Pets[selectedId] else nil
+		if not pet then
+			return
+		end
+		local name = Catalog.PetName(pet)
+		local confirmed = Dialog.Ask({
+			Title = `Sell {name}?`,
+			Text = `This pet will be gone forever. You get {Constants.SellCoins[pet.TierId]} Coins.`,
+			ConfirmText = "Sell",
+			ConfirmColor = Theme.Gold,
+			CancelText = "Keep",
+			SpeciesId = pet.SpeciesId,
+		})
+		if not confirmed then
+			return
+		end
+		local data = Api.Call(Remotes.Functions.SellPet, pet.Id)
+		if data then
+			Toast.Show(`{name} sold: +{data.Coins} Coins`)
+		end
+	end)
+	local convertProps = footerButtonProps(page)
+	convertProps.Size = UDim2.fromOffset(PETS_BUTTON_WIDTH, FOOTER_HEIGHT - 10)
+	local convert = Kit.Button("Convert", Theme.Clay, convertProps, function()
 		local profile = State.Get()
 		local pet = if profile and selectedId then profile.Pets[selectedId] else nil
 		if not pet then
@@ -150,14 +180,28 @@ local function createPetsPage(page: Frame, requestRefresh: () -> ()): (profile: 
 		local count = grid.Refresh(profile, function()
 			return true
 		end, if selectedId then { [selectedId] = true } else {})
+		local canSell = false
 		if not pet then
 			info.Text = `{Catalog.Number(count)} pets. Tap one to select it.`
-		elseif CONVERT_ESSENCE[pet.TierId] == nil then
-			info.Text = `{Catalog.TierName(pet.TierId)} pets can't be converted.`
 		else
-			info.Text = `{Catalog.PetName(pet)} selected. Converts into {CONVERT_ESSENCE[pet.TierId]} Essence.`
+			local coins = Constants.SellCoins[pet.TierId]
+			local essence = CONVERT_ESSENCE[pet.TierId]
+			local earned = Catalog.DailyCoins(profile)
+			if not coins or not essence then
+				info.Text = `{Catalog.TierName(pet.TierId)} pets can't be sold or converted.`
+			elseif table.find(profile.PartyIds, pet.Id) then
+				info.Text = `Can't sell: in your team. Converts into {essence} Essence.`
+			elseif count <= Constants.MinPetsAfterSell then
+				info.Text = `Can't sell your last {Constants.MinPetsAfterSell} pets. Converts into {essence} Essence.`
+			elseif earned + coins > Constants.DailyCoinCap then
+				info.Text = `Can't sell: daily Coin limit. Converts into {essence} Essence.`
+			else
+				info.Text = `Sells for {coins} Coins. Converts into {essence} Essence.`
+				canSell = true
+			end
 		end
 		showSkill(skill, grid.Scroll, pet)
+		sell.SetEnabled(canSell)
 		convert.SetEnabled(pet ~= nil and CONVERT_ESSENCE[pet.TierId] ~= nil)
 	end
 end

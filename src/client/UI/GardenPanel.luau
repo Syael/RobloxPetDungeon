@@ -451,7 +451,12 @@ function GardenPanel.Create(parent: Instance): Window.Window
 		elseif view == "Seeds" then
 			subTitle.Text = `Choose a seed for Plot {plotIndex}`
 			for _, entry in plantButtons do
-				local isBlocked = entry.Seed.IsRitual and SeedCatalog.IsRitualLimitReached(profile.Plots :: any)
+				local isLocked = SeedCatalog.IsCodexLocked(entry.Seed, profile.Codex)
+				local isBlocked = isLocked
+					or (entry.Seed.IsRitual and SeedCatalog.IsRitualLimitReached(profile.Plots :: any))
+				if isLocked then
+					entry.Button.SetText("Locked")
+				end
 				entry.Button.SetEnabled(canAfford(profile, entry.Seed) and not isBlocked)
 			end
 		elseif plot and seedId then

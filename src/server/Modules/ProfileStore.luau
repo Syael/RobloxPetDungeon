@@ -16,8 +16,8 @@ local ProfileDataStore = require(ServerScriptService.Modules.ProfileDataStore)
 
 local STORE_NAME = "PlayerSave_v1" -- profil pemain dan hasil trade
 -- Naikkan setiap kali bentuk Profile berubah, dan tambahkan langkahnya di MIGRATIONS jika perlu.
--- Versi 2: PartyIds.
-local SCHEMA_VERSION = 2
+-- Versi 2: PartyIds. Versi 3: DailyCoinsEarned dan DailyCoinDay.
+local SCHEMA_VERSION = 3
 local LOCK_RENEW_INTERVAL = 110 -- detik; sedikit di bawah dua kali jeda autosave, jadi lock diperpanjang tiap 2 menit
 local LOCK_WAIT = 60 -- detik menunggu server lain melepas profil
 local LOCK_RETRY = 3
@@ -86,6 +86,8 @@ export type Profile = {
 	PlotRituals: { [string]: PlotRitual }, -- kunci: tostring(nomor slot); hanya ritual yang sedang berjalan
 	WeeklyEssenceEarned: number, -- Essence dari dungeon pada siklus mingguan ini
 	WeeklyResetAt: number, -- os.time() saat siklus mingguan berikutnya dimulai
+	DailyCoinsEarned: number, -- Coins dari dungeon dan penjualan pet pada DailyCoinDay
+	DailyCoinDay: number, -- nomor hari UTC sejak 1970
 	ClaimedMilestoneFloors: { number }, -- lantai yang bonus milestone-nya sudah dibayar pada siklus ini
 	CurrentFloor: number, -- lantai dungeon yang sedang dijalani; 0 = di luar dungeon
 	PurchaseIds: { string }, -- Developer Product yang hadiahnya sudah diberikan, terlama di depan
@@ -96,6 +98,7 @@ export type Profile = {
 
 export type FloorReward = {
 	Floor: number, -- lantai yang baru diselesaikan
+	Coins: number, -- setelah dibatasi DailyCoinCap
 	Shards: number,
 	Essence: number, -- termasuk MilestoneEssence, setelah dibatasi WeeklyEssenceCap
 	MilestoneEssence: number,
@@ -185,6 +188,8 @@ local function copyProfile(profile: Profile): Profile
 		PlotRituals = plotRituals,
 		WeeklyEssenceEarned = profile.WeeklyEssenceEarned,
 		WeeklyResetAt = profile.WeeklyResetAt,
+		DailyCoinsEarned = profile.DailyCoinsEarned,
+		DailyCoinDay = profile.DailyCoinDay,
 		ClaimedMilestoneFloors = table.clone(profile.ClaimedMilestoneFloors),
 		CurrentFloor = profile.CurrentFloor,
 		PurchaseIds = table.clone(profile.PurchaseIds),
@@ -343,6 +348,8 @@ local function createProfile(saved: any): Profile
 		PlotRituals = createPlotRituals(source.PlotRituals),
 		WeeklyEssenceEarned = if type(source.WeeklyEssenceEarned) == "number" then source.WeeklyEssenceEarned else 0,
 		WeeklyResetAt = if type(source.WeeklyResetAt) == "number" then source.WeeklyResetAt else os.time() + WEEK_SECONDS,
+		DailyCoinsEarned = if type(source.DailyCoinsEarned) == "number" then source.DailyCoinsEarned else 0,
+		DailyCoinDay = if type(source.DailyCoinDay) == "number" then source.DailyCoinDay else 0,
 		ClaimedMilestoneFloors = if type(source.ClaimedMilestoneFloors) == "table"
 			then source.ClaimedMilestoneFloors
 			else {},
@@ -366,6 +373,28 @@ local function resetWeeklyIfDue(profile: Profile): boolean
 	-- Maju dari jadwal lama, melewati minggu yang tidak dimainkan.
 	profile.WeeklyResetAt += (math.floor(overdue / WEEK_SECONDS) + 1) * WEEK_SECONDS
 	return true
+end
+
+-- Sisa jatah Coins harian. Hari hanya boleh maju, supaya beda jam antar server tidak membuka jatah dua kali.
+local function getDailyCoinsLeft(profile: Profile): number
+	local today = os.time() // DAY_SECONDS
+	if today > profile.DailyCoinDay then
+		return Constants.DailyCoinCap
+	end
+	return math.max(0, Constants.DailyCoinCap - profile.DailyCoinsEarned)
+end
+
+-- Menambah Coins gratis sampai batas harian dan mengembalikan jumlah yang masuk. Tidak memberi tahu perubahan.
+local function addDailyCoins(profile: Profile, amount: number): number
+	local granted = math.min(amount, getDailyCoinsLeft(profile))
+	local today = os.time() // DAY_SECONDS
+	if today > profile.DailyCoinDay then
+		profile.DailyCoinDay = today
+		profile.DailyCoinsEarned = 0
+	end
+	profile.Coins += granted
+	profile.DailyCoinsEarned += granted
+	return granted
 end
 
 -- Minggu ISO 8601 menurut jam server (UTC), berganti setiap Senin 00:00 UTC. Dihitung sendiri karena
@@ -657,6 +686,18 @@ function ProfileStore.AddCoins(player: Player, amount: number): boolean
 	return true
 end
 
+-- Menghapus satu pet dan memberi Coins dari jatah harian, sekaligus atau tidak sama sekali.
+-- false jika profil belum dimuat, pet tidak dimiliki, atau sisa jatah kurang dari coins.
+function ProfileStore.SellPet(player: Player, petId: string, coins: number): boolean
+	assertAmount(coins)
+	local profile = profiles[player]
+	if not profile or not profile.Pets[petId] or getDailyCoinsLeft(profile) < coins then
+		return false
+	end
+	addDailyCoins(profile, coins)
+	return ProfileStore.RemovePets(player, { petId })
+end
+
 -- false jika profil belum dimuat atau saldo kurang. Saldo tidak berubah saat gagal.
 function ProfileStore.SpendCoins(player: Player, amount: number): boolean
 	assertAmount(amount)
@@ -901,8 +942,8 @@ function ProfileStore.RefreshWeeklyEssence(player: Player): boolean
 	return true
 end
 
--- Menyelesaikan CurrentFloor dalam satu transaksi tanpa yield: reset mingguan jika perlu, beri Shards dan
--- Essence (lantai + milestone yang belum diklaim, dibatasi WeeklyEssenceCap), lalu naik lantai atau mengakhiri run setelah lantai terakhir.
+-- Menyelesaikan CurrentFloor dalam satu transaksi tanpa yield: reset mingguan jika perlu, beri Coins
+-- (dibatasi DailyCoinCap), Shards, dan Essence (lantai + milestone yang belum diklaim, dibatasi WeeklyEssenceCap), lalu naik lantai atau mengakhiri run setelah lantai terakhir.
 -- nil jika profil belum dimuat, pemain di luar dungeon, atau CurrentFloor tidak valid.
 function ProfileStore.CompleteFloor(player: Player): FloorReward?
 	local profile = profiles[player]
@@ -926,6 +967,7 @@ function ProfileStore.CompleteFloor(player: Player): FloorReward?
 		table.insert(profile.ClaimedMilestoneFloors, floor)
 	end
 	local essence = floorEssence + milestoneEssence
+	local coins = addDailyCoins(profile, Constants.CoinsPerFloor[floor])
 	profile.Shards += shards
 	profile.Essence += essence
 	profile.WeeklyEssenceEarned += essence
@@ -936,6 +978,7 @@ function ProfileStore.CompleteFloor(player: Player): FloorReward?
 	notifyChanged(player, profile)
 	return {
 		Floor = floor,
+		Coins = coins,
 		Shards = shards,
 		Essence = essence,
 		MilestoneEssence = milestoneEssence,

@@ -91,6 +91,9 @@ local function plantCrop(player: Player, plotIndex: number, seedId: string): Rem
 	if seed.IsRitual and SeedCatalog.IsRitualLimitReached(profile.Plots :: any) then
 		return fail("RitualActive")
 	end
+	if SeedCatalog.IsCodexLocked(seed, profile.Codex) then
+		return fail("SeedLocked")
+	end
 
 	-- Mulai dari sini jangan ada kode yang yield: transaksi harus selesai utuh.
 	if seed.CurrencyType == "Coins" then

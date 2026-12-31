@@ -1,7 +1,7 @@
 --!strict
 -- FuseService: menggabungkan pet lewat dua jalur saja, sesuai Constants.FuseRecipes:
 -- 4 Mythic -> 1 Ancient (pasti) dan 5 Ancient -> 1 DemiGod (peluang tetap, tanpa pity).
--- Juga mengonversi satu pet Common sampai Mythic menjadi refund Essence.
+-- Juga mengonversi satu pet Common sampai Mythic menjadi refund Essence, atau menjualnya menjadi Coins.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -133,5 +133,42 @@ local function convertPet(player: Player, petId: string): Remotes.Result
 	return { Ok = true, Data = { PetId = petId, Essence = essence } }
 end
 
+local function sellPet(player: Player, petId: string): Remotes.Result
+	if not RemoteGuard.Allow(player, "SellPet", 0.5) then
+		return fail("RateLimited")
+	end
+	local profile = ProfileStore.Get(player)
+	if not profile then
+		return fail("ProfileNotLoaded")
+	end
+	if profile.InDungeon == true then
+		return fail("InDungeon")
+	end
+	local pet = profile.Pets[petId]
+	if not pet then
+		return fail("PetNotOwned")
+	end
+	local coins = Constants.SellCoins[pet.TierId]
+	if not coins then
+		return fail("TierNotSellable")
+	end
+	if table.find(profile.PartyIds, petId) then
+		return fail("PetInTeam")
+	end
+	local petCount = 0
+	for _ in profile.Pets do
+		petCount += 1
+	end
+	if petCount <= Constants.MinPetsAfterSell then
+		return fail("LastPets")
+	end
+	-- Ditolak jika sisa jatah kurang dari harga jual, supaya pet tidak hilang dengan harga lebih murah.
+	if not ProfileStore.SellPet(player, petId, coins) then
+		return fail("DailyCoinLimit")
+	end
+	return { Ok = true, Data = { PetId = petId, Coins = coins } }
+end
+
 Remotes.Functions.FusePets.OnServerInvoke = RemoteGuard.Wrap({ Args = { isPetIdList } }, fusePets)
 Remotes.Functions.ConvertPet.OnServerInvoke = RemoteGuard.Wrap({ Args = { isString } }, convertPet)
+Remotes.Functions.SellPet.OnServerInvoke = RemoteGuard.Wrap({ Args = { isString } }, sellPet)

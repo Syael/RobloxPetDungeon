@@ -111,6 +111,22 @@ local ESSENCE_PER_FLOOR: { number } = {
 	2, 2, 2, 2, 2,
 	4, 4, 4, 4, 4,
 }
+-- Coins per lantai selesai: 10 + 2 x nomor lantai. Ikut dihitung dalam DailyCoinCap.
+local COINS_PER_FLOOR: { number } = {}
+for floor = 1, #ESSENCE_PER_FLOOR do
+	COINS_PER_FLOOR[floor] = 10 + 2 * floor
+end
+table.freeze(COINS_PER_FLOOR)
+
+-- Kunci: tier pet yang boleh dijual, nilainya Coins. Tier yang tidak ada di sini (Ancient, DemiGod) terkunci.
+local SELL_COINS: { [string]: number } = {
+	Common = 10,
+	Uncommon = 25,
+	Rare = 60,
+	Mythic = 200,
+}
+table.freeze(SELL_COINS)
+
 -- Kunci: nomor lantai. Bonus Essence sekali per siklus mingguan, ikut dihitung dalam WeeklyEssenceCap.
 local MILESTONE_ESSENCE_BONUS: { [number]: number } = {
 	[10] = 1,
@@ -206,6 +222,11 @@ local Constants = {
 	EssencePerFloor = ESSENCE_PER_FLOOR,
 	MilestoneEssenceBonus = MILESTONE_ESSENCE_BONUS,
 	ShardsPerFloor = SHARDS_PER_FLOOR,
+	CoinsPerFloor = COINS_PER_FLOOR,
+	-- Coins gratis per hari (UTC) dari dungeon dan penjualan pet digabung.
+	DailyCoinCap = 1500,
+	SellCoins = SELL_COINS,
+	MinPetsAfterSell = 3, -- pet yang harus tersisa setelah menjual
 	MinFloorClearSeconds = 20, -- clear yang lebih cepat dari ini ditolak
 	ReentryCooldownSec = 30, -- jeda masuk lagi setelah keluar sebelum run selesai
 	ModifierPool = MODIFIER_POOL,
@@ -231,7 +252,7 @@ local Constants = {
 	SwiftGrowPassId = 0, -- Game Pass; 0 = belum dibuat, nonaktif
 	WeeklyCoinPurchaseCap = 5000, -- nilai sementara; jendela beli ditolak jika total Coins dari Robux pada minggu ISO (UTC) ini akan melewatinya
 	StartingCoins = 500,
-	GachaCost = 100,
+	GachaCost = 250,
 	MutationWeights = MUTATION_WEIGHTS,
 	SizeWeights = SIZE_WEIGHTS,
 	-- Hard pity: gacha ke-GachaPityLimit pasti GachaPityTierId ke atas jika sebelumnya belum dapat.

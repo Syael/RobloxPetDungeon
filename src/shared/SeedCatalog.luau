@@ -12,6 +12,7 @@ export type SeedDef = {
     DisplayName: string,
     TierTag: PetTier, -- label tier di UI; tidak memengaruhi hasil panen
     Description: string?,
+    MaxCodexSpecies: number?, -- terkunci setelah Codex pemain berisi sebanyak ini
     BaseDurationSec: number,
     CurrencyType: CurrencyType,
     Price: number,
@@ -28,6 +29,8 @@ SeedCatalog.Seeds = {
         Id = "StarterSprout",
         DisplayName = "Starter Sprout",
         TierTag = "Common",
+        Description = "A free start for new players. Locks once your Codex has 3 species.",
+        MaxCodexSpecies = 3,
         BaseDurationSec = 15,
         CurrencyType = "Free",
         Price = 0,
@@ -44,7 +47,7 @@ SeedCatalog.Seeds = {
         TierTag = "Common",
         BaseDurationSec = 360,
         CurrencyType = "Coins",
-        Price = 100,
+        Price = 50,
         PreferredWeather = "Rain",
         WeatherSpeedMult = 1.35,
         TierFloor = "Common",
@@ -58,7 +61,7 @@ SeedCatalog.Seeds = {
         TierTag = "Uncommon",
         BaseDurationSec = 1500,
         CurrencyType = "Coins",
-        Price = 450,
+        Price = 200,
         PreferredWeather = "Sunburst",
         WeatherSpeedMult = 1.35,
         TierFloor = "Uncommon",
@@ -72,7 +75,7 @@ SeedCatalog.Seeds = {
         TierTag = "Rare",
         BaseDurationSec = 5400,
         CurrencyType = "Coins",
-        Price = 1800,
+        Price = 900,
         PreferredWeather = "Rain",
         WeatherSpeedMult = 1.35,
         TierFloor = "Rare",
@@ -200,6 +203,18 @@ function SeedCatalog.IsRitualLimitReached(plots: { { SeedId: string? } }): boole
         end
     end
     return count >= SeedCatalog.MaxActiveRituals
+end
+
+-- true jika bibit khusus pemain baru sudah terkunci. codex: Profile.Codex.
+function SeedCatalog.IsCodexLocked(seed: SeedDef, codex: { [string]: number }): boolean
+    if not seed.MaxCodexSpecies then
+        return false
+    end
+    local count = 0
+    for _ in codex do
+        count += 1
+    end
+    return count >= seed.MaxCodexSpecies
 end
 
 function SeedCatalog.GetEffectiveDuration(

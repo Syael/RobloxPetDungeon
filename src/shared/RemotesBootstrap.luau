@@ -56,6 +56,7 @@ local Remotes = {
 		RollGacha = getFunction("RollGacha"),
 		FusePets = getFunction("FusePets"),
 		ConvertPet = getFunction("ConvertPet"),
+		SellPet = getFunction("SellPet"),
 		PlantCrop = getFunction("PlantCrop"),
 		HarvestCrop = getFunction("HarvestCrop"),
 		UseSpeedup = getFunction("UseSpeedup"),
