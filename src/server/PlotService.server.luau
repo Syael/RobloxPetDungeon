@@ -8,6 +8,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Constants = require(ReplicatedStorage.Constants)
@@ -262,7 +263,8 @@ Remotes.Functions.UseSpeedup.OnServerInvoke = RemoteGuard.Wrap({ Args = { isNumb
 Remotes.Functions.HarvestCrop.OnServerInvoke = RemoteGuard.Wrap({ Args = { isNumber } }, harvestCrop)
 Remotes.Functions.GetPlotState.OnServerInvoke = RemoteGuard.Wrap({ Args = {} }, getPlotState)
 
-if Players.MaxPlayers > Constants.MaxPlots then
+-- Studio tidak melaporkan MaxPlayers yang sebenarnya, jadi hanya dicek di server asli.
+if not RunService:IsStudio() and Players.MaxPlayers > Constants.MaxPlots then
 	warn(`[PlotService] MaxPlayers ({Players.MaxPlayers}) melebihi jumlah plot ({Constants.MaxPlots})`)
 end
 
