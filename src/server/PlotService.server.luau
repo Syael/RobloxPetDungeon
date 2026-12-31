@@ -99,8 +99,9 @@ local function plantCrop(player: Player, plotIndex: number, seedId: string): Rem
 	elseif seed.CurrencyType ~= "Free" then
 		return fail("UnsupportedCurrency")
 	end
-	-- Cuaca baru memengaruhi mutasi saat panen, belum waktu tumbuh. Tonic belum punya sumber data.
-	local currentWeather: string? = nil
+	-- Waktu tumbuh dikunci dari cuaca saat menanam; pergantian cuaca sesudahnya tidak mengubah ReadyAt.
+	-- Tonic belum punya sumber data di server, jadi belum berpengaruh.
+	local currentWeather = WeatherService.GetCurrentWeather()
 	local hasSwiftGrowPass = PassOwnership.HasSwiftGrow(player)
 	local usedTonic = false
 	local now = os.time()

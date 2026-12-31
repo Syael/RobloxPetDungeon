@@ -189,6 +189,20 @@ function GardenPanel.Create(parent: Instance): Window.Window
 			end
 		)
 		table.insert(plantButtons, { Seed = seed, Button = plant })
+		local growTime = Kit.Label({
+			Position = UDim2.fromOffset(12, 26),
+			Size = UDim2.new(1, -118, 0, 18),
+			TextColor3 = Theme.TextMuted,
+			TextSize = 14,
+		})
+		local function refreshGrowTime()
+			local weather: any = ReplicatedStorage:GetAttribute("ActiveWeather")
+			local duration = SeedCatalog.GetEffectiveDuration(seed.Id, weather, false, false)
+			local hasBonus = duration < SeedCatalog.GetEffectiveDuration(seed.Id, nil, false, false)
+			growTime.Text = `{if hasBonus then "Weather boost:" else "Base time"} {Catalog.Duration(duration)}`
+		end
+		ReplicatedStorage:GetAttributeChangedSignal("ActiveWeather"):Connect(refreshGrowTime)
+		refreshGrowTime()
 		Kit.Create("Frame", {
 			Name = seed.Id,
 			BackgroundColor3 = Theme.Card,
@@ -205,13 +219,7 @@ function GardenPanel.Create(parent: Instance): Window.Window
 				Size = UDim2.new(1, -118, 0, 20),
 				Text = seed.DisplayName,
 			}),
-			Kit.Label({
-				Position = UDim2.fromOffset(12, 26),
-				Size = UDim2.new(1, -118, 0, 18),
-				Text = `Base time {Catalog.Duration(seed.BaseDurationSec)}`,
-				TextColor3 = Theme.TextMuted,
-				TextSize = 14,
-			}),
+			growTime,
 			Kit.Label({
 				Position = UDim2.fromOffset(12, 44),
 				Size = UDim2.new(1, -118, 0, 36),
