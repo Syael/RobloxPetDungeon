@@ -17,7 +17,6 @@ local ProfileStore = require(ServerScriptService.Modules.ProfileStore)
 local RemoteGuard = require(ServerScriptService.Modules.RemoteGuard)
 local Remotes = require(ReplicatedStorage.RemotesBootstrap)
 
-local SWIFT_GROW_KEY = "SwiftGrowPass"
 local PROFILE_TIMEOUT = 30
 local PROMPT_LOCK_TIMEOUT = 120 -- detik; pengaman jika event penutupan jendela atau receipt tidak datang
 
@@ -59,12 +58,12 @@ local function fail(reason: string): Remotes.Result
 end
 
 local function promptPurchase(player: Player, productKey: string): Remotes.Result
-	local isPass = productKey == SWIFT_GROW_KEY
+	local passId = PassOwnership.GetPassId(productKey)
 	local product = Constants.TopupProducts[productKey]
-	if not isPass and not product then
+	if not passId and not product then
 		return fail("UnknownProduct")
 	end
-	local id = if isPass then Constants.SwiftGrowPassId else product.ProductId
+	local id = passId or product.ProductId
 	if id == 0 then
 		return fail("ProductUnavailable")
 	end
@@ -72,8 +71,8 @@ local function promptPurchase(player: Player, productKey: string): Remotes.Resul
 	if lock and os.clock() < lock.ExpiresAt then
 		return fail("PurchaseInProgress")
 	end
-	if isPass then
-		if PassOwnership.HasSwiftGrow(player) then
+	if passId then
+		if PassOwnership.Has(player, productKey :: PassOwnership.PassKey) then
 			return fail("AlreadyOwned")
 		end
 	else
@@ -89,7 +88,7 @@ local function promptPurchase(player: Player, productKey: string): Remotes.Resul
 	-- Tidak ada yield antara pemeriksaan lock di atas dan baris ini.
 	promptLocks[player] = { Id = id, ExpiresAt = os.clock() + PROMPT_LOCK_TIMEOUT }
 	local ok, err = pcall(function()
-		if isPass then
+		if passId then
 			MarketplaceService:PromptGamePassPurchase(player, id)
 		else
 			MarketplaceService:PromptProductPurchase(player, id)
@@ -174,9 +173,6 @@ end)
 
 -- Kepemilikan ditanyakan ulang ke Roblox, tidak dipercaya dari argumen event.
 MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, wasPurchased)
-	if passId ~= Constants.SwiftGrowPassId then
-		return
-	end
 	if wasPurchased then
 		PassOwnership.Refresh(player)
 	end

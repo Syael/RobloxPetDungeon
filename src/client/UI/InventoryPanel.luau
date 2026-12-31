@@ -1,6 +1,7 @@
 --!strict
 -- InventoryPanel: daftar pet dan konversi, tim dungeon, Fuse, serta Codex dalam empat tab.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Constants = require(ReplicatedStorage:WaitForChild("Constants"))
@@ -433,16 +434,33 @@ local function createFusePage(page: Frame, requestRefresh: () -> ()): (profile: 
 end
 
 local function createCodexPage(page: Frame): (profile: State.Profile) -> ()
-	local progress = Kit.Label({ FontFace = Theme.Bold, Parent = page, Size = UDim2.new(1, 0, 0, 22) })
+	local progress = Kit.Label({ FontFace = Theme.Bold, Parent = page, Size = UDim2.new(1, -140, 0, 32) })
+	-- Hanya tampil jika pemain punya title.
+	local titleToggle = Kit.Button("Title", Theme.Card, {
+		AnchorPoint = Vector2.new(1, 0),
+		Parent = page,
+		Position = UDim2.new(1, -4, 0, 0),
+		Size = UDim2.fromOffset(126, 32),
+		TextSize = 14,
+		Visible = false,
+	}, function()
+		local profile = State.Get()
+		if profile then
+			Api.Call(Remotes.Functions.SetPreference, "ShowTitle", not profile.ShowTitle)
+		end
+	end)
 	local scroll = Kit.Scroll({
 		Parent = page,
-		Position = UDim2.fromOffset(0, 28),
-		Size = UDim2.new(1, 0, 1, -28),
+		Position = UDim2.fromOffset(0, 38),
+		Size = UDim2.new(1, 0, 1, -38),
 	}, { Kit.Grid(Kit.PetCardSize), Kit.Padding(4, 4) })
 	local shown: { [string]: number } = {}
 	local cards: { [string]: Kit.PetCard } = {}
 
 	return function(profile)
+		titleToggle.Instance.Visible = Players.LocalPlayer:GetAttribute(Constants.TitleAttribute) ~= nil
+		titleToggle.SetText(if profile.ShowTitle then "Title: Shown" else "Title: Hidden")
+		titleToggle.SetColor(if profile.ShowTitle then Theme.Sage else Theme.Card)
 		local found = 0
 		for index, species in Constants.PetSpecies do
 			local count = profile.Codex[species.Id] or 0
@@ -469,7 +487,8 @@ end
 
 local InventoryPanel = {}
 
-function InventoryPanel.Create(parent: Instance): Window.Window
+-- Fungsi kedua membuka panel langsung di tab Fuse.
+function InventoryPanel.Create(parent: Instance): (Window.Window, () -> ())
 	local window: Window.Window
 	local tabs: { [string]: Tab } = {}
 	local activeTab = "Pets"
@@ -523,7 +542,11 @@ function InventoryPanel.Create(parent: Instance): Window.Window
 	addTab("Codex", 4, createCodexPage)
 
 	State.OnChanged(refresh)
-	return window
+	Players.LocalPlayer:GetAttributeChangedSignal(Constants.TitleAttribute):Connect(refresh)
+	return window, function()
+		activeTab = "Fuse"
+		window.Open()
+	end
 end
 
 return table.freeze(InventoryPanel)

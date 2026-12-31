@@ -40,9 +40,9 @@ local panelScreen = createScreen("Panels", 2)
 Dialog.Mount(createScreen("Dialogs", 3))
 Toast.Mount(createScreen("Toasts", 4))
 
-local garden = GardenPanel.Create(panelScreen)
+local garden, openSeeds = GardenPanel.Create(panelScreen)
 local gacha = GachaPanel.Create(panelScreen)
-local inventory = InventoryPanel.Create(panelScreen)
+local inventory, openFuse = InventoryPanel.Create(panelScreen)
 local dungeon = DungeonPanel.Create(panelScreen)
 local shop = ShopPanel.Create(panelScreen)
 local tradeButton: Kit.Button? = nil
@@ -59,6 +59,10 @@ local menuButtons = Hud.Create(hudScreen, topbarScreen, {
 	{ Text = "Trade", Color = Theme.Panel, OnClick = trade.Toggle },
 	{ Text = "Dungeon", Color = Theme.Panel, OnClick = dungeon.Toggle },
 	{ Text = "Shop", Color = Theme.Gold, OnClick = shop.Toggle },
+}, {
+	{ Text = "Seeds", Color = Theme.Sage, OnClick = openSeeds },
+	{ Text = "Fuse", Color = Theme.Panel, OnClick = openFuse },
+	{ Text = "Gacha", Color = Theme.Gold, OnClick = gacha.Open },
 })
 tradeButton = menuButtons[4]
 

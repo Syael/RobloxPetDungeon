@@ -30,7 +30,6 @@ type Item = {
 type Row = { Item: Item, Button: Kit.Button, Text: TextLabel, Price: string? }
 
 local localPlayer = Players.LocalPlayer
-local ownsSwiftGrow = false
 
 local UNAVAILABLE = "Unavailable"
 local PolicyAttributes = Constants.PolicyAttributes
@@ -74,6 +73,20 @@ local function createPack(
 	}
 end
 
+-- Kepemilikan dibaca dari atribut yang diisi server.
+local function createPass(key: string, passId: number, name: string, text: string): Item
+	return {
+		Key = key,
+		Id = passId,
+		InfoType = Enum.InfoType.GamePass,
+		Name = name,
+		Text = text,
+		GetBlock = function(_profile: State.Profile): string?
+			return if localPlayer:GetAttribute(Constants.PassAttributes[key]) == true then "Owned" else nil
+		end,
+	}
+end
+
 local function createItems(): { Item }
 	local items: { Item } = {}
 	for tier, expansion in Constants.PlotExpansions do
@@ -97,16 +110,26 @@ local function createItems(): { Item }
 			})
 		end
 	end
-	table.insert(items, {
-		Key = "SwiftGrowPass",
-		Id = Constants.SwiftGrowPassId,
-		InfoType = Enum.InfoType.GamePass,
-		Name = "Swift Grow Pass",
-		Text = "Newly planted seeds grow 1.4x faster, forever",
-		GetBlock = function(_profile: State.Profile): string?
-			return if ownsSwiftGrow then "Owned" else nil
-		end,
-	})
+	table.insert(
+		items,
+		createPass(
+			"SwiftGrowPass",
+			Constants.SwiftGrowPassId,
+			"Swift Grow Pass",
+			"Newly planted seeds grow 1.4x faster, forever"
+		)
+	)
+	table.insert(
+		items,
+		createPass(
+			"RoyalKeeperPass",
+			Constants.RoyalKeeperPassId,
+			"Royal Keeper Pass",
+			`+{math.round(Constants.RoyalKeeperSpeedBonus * 100)}% walk speed\n`
+				.. "Auto-Replant: buys and plants the same seed again after each harvest (except Astral Crown)\n"
+				.. "Quick Menu: open Seeds, Fuse and Gacha with one tap"
+		)
+	)
 	local shards = Constants.TopupProducts.ShardPack
 	if shards and shards.Reward.Shards then
 		local text = `{Catalog.Number(shards.Reward.Shards)} Shards`
@@ -155,19 +178,6 @@ function ShopPanel.Create(parent: Instance): Window.Window
 		end
 	end
 
-	local function checkSwiftGrow()
-		if Constants.SwiftGrowPassId == 0 or ownsSwiftGrow then
-			return
-		end
-		local ok, owned = pcall(function(): boolean
-			return MarketplaceService:UserOwnsGamePassAsync(localPlayer.UserId, Constants.SwiftGrowPassId)
-		end)
-		if ok and owned then
-			ownsSwiftGrow = true
-			refresh()
-		end
-	end
-
 	-- Harga dibaca dari Roblox, supaya selalu sama dengan Creator Dashboard.
 	local function loadPrice(row: Row)
 		if row.Item.Id == 0 or row.Price then
@@ -184,7 +194,6 @@ function ShopPanel.Create(parent: Instance): Window.Window
 
 	window = Window.Create(parent, "Shop", function()
 		refresh()
-		task.spawn(checkSwiftGrow)
 		for _, row in rows do
 			task.spawn(loadPrice, row)
 		end
@@ -201,15 +210,17 @@ function ShopPanel.Create(parent: Instance): Window.Window
 			Api.Call(Remotes.Functions.PromptPurchase, item.Key)
 		end)
 		local text = Kit.Label({
+			AutomaticSize = Enum.AutomaticSize.Y, -- kartu ikut meninggi jika keterangannya panjang
 			Position = UDim2.fromOffset(12, 29),
-			Size = UDim2.new(1, -136, 0, 38),
+			Size = UDim2.new(1, -136, 0, 45),
 			Text = item.Text,
 			TextColor3 = Theme.TextMuted,
 			TextSize = 14,
 			TextYAlignment = Enum.TextYAlignment.Top,
-		})
+		}, { Kit.Create("UIPadding", { PaddingBottom = UDim.new(0, 8) }) })
 		Kit.Create("Frame", {
 			Name = item.Key,
+			AutomaticSize = Enum.AutomaticSize.Y,
 			BackgroundColor3 = Theme.Card,
 			BorderSizePixel = 0,
 			LayoutOrder = index,
@@ -236,12 +247,19 @@ function ShopPanel.Create(parent: Instance): Window.Window
 		end
 	end)
 	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, wasPurchased)
-		if player == localPlayer and passId == Constants.SwiftGrowPassId and wasPurchased then
-			Toast.Show("Thank you! Swift Grow Pass is active for new plants.")
-			checkSwiftGrow()
+		if player ~= localPlayer or not wasPurchased then
+			return
+		end
+		for _, row in rows do
+			if row.Item.InfoType == Enum.InfoType.GamePass and row.Item.Id == passId then
+				Toast.Show(`Thank you! {row.Item.Name} is now active.`)
+			end
 		end
 	end)
 	State.OnChanged(refresh)
+	for _, attribute in Constants.PassAttributes do
+		localPlayer:GetAttributeChangedSignal(attribute):Connect(refresh)
+	end
 	localPlayer:GetAttributeChangedSignal(PolicyAttributes.GachaRestricted):Connect(refresh)
 	localPlayer:GetAttributeChangedSignal(PolicyAttributes.CurrencyAllowed):Connect(refresh)
 	return window

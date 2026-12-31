@@ -41,6 +41,8 @@ export type Profile = {
 	CurrentFloor: number,
 	HighestFloor: number,
 	InDungeon: boolean,
+	ShowTitle: boolean,
+	AutoReplant: boolean,
 }
 
 local profile: Profile? = nil

@@ -1,6 +1,7 @@
 --!strict
 -- GardenPanel: plot tanam pemain. Tiga tampilan: daftar plot, pilih bibit, dan detail tanaman.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Constants = require(ReplicatedStorage:WaitForChild("Constants"))
@@ -15,6 +16,8 @@ local Toast = require(script.Parent.Toast)
 local Window = require(script.Parent.Window)
 
 local TICK = 0.5
+local AUTO_REPLANT_HEIGHT = 36
+local localPlayer = Players.LocalPlayer
 local CELL_SIZE = Vector2.new(102, 104)
 
 type Cell = {
@@ -95,7 +98,8 @@ end
 
 local GardenPanel = {}
 
-function GardenPanel.Create(parent: Instance): Window.Window
+-- Fungsi kedua membuka panel langsung di daftar bibit untuk plot kosong pertama.
+function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 	local window: Window.Window
 	local view: "Plots" | "Seeds" | "Detail" = "Plots"
 	local plotIndex = 1
@@ -114,6 +118,18 @@ function GardenPanel.Create(parent: Instance): Window.Window
 		local tier = Catalog.Tiers[data.Pet.TierId]
 		local text = `Harvested {Catalog.PetName(data.Pet)} ({Catalog.TierName(data.Pet.TierId)})`
 		Toast.Show(if data.IsNew then `{text} - new Codex entry!` else text, if tier then tier.Color else nil)
+		local seed = SeedCatalog.GetSeed(data.SeedId)
+		if data.Replanted and seed then
+			local cost = if seed.Price > 0 then ` (-{Catalog.Number(seed.Price)} {seed.CurrencyType})` else ""
+			Toast.Show(`{seed.DisplayName} replanted{cost}`)
+		elseif data.ReplantError and seed then
+			local isPoor = string.find(data.ReplantError, "Insufficient", 1, true) ~= nil
+			Toast.Error(
+				if isPoor
+					then `Not enough {seed.CurrencyType} to replant {seed.DisplayName}.`
+					else `{seed.DisplayName} couldn't be replanted.`
+			)
+		end
 		return true
 	end
 
@@ -127,6 +143,19 @@ function GardenPanel.Create(parent: Instance): Window.Window
 		Kit.Grid(CELL_SIZE),
 		Kit.Padding(4, 4),
 	})
+	-- Hanya untuk pemilik Royal Keeper Pass, supaya mata uang tidak terpakai tanpa bisa dihentikan.
+	local autoReplant = Kit.Button("Auto-Replant", Theme.Card, {
+		Parent = window.Body,
+		Position = UDim2.fromOffset(4, 0),
+		Size = UDim2.fromOffset(170, AUTO_REPLANT_HEIGHT - 4),
+		TextSize = 14,
+		Visible = false,
+	}, function()
+		local profile = State.Get()
+		if profile then
+			Api.Call(Remotes.Functions.SetPreference, "AutoReplant", not profile.AutoReplant)
+		end
+	end)
 	for index = 1, Constants.MaxUnlockedPlots do
 		local status = Kit.Label({
 			Position = UDim2.fromOffset(6, 26),
@@ -443,7 +472,12 @@ function GardenPanel.Create(parent: Instance): Window.Window
 		if (view == "Seeds" and seedId ~= nil) or (view == "Detail" and seedId == nil) then
 			view = "Plots"
 		end
+		local hasAutoReplant = localPlayer:GetAttribute(Constants.PassAttributes.RoyalKeeperPass) == true
+		local offset = if hasAutoReplant then AUTO_REPLANT_HEIGHT else 0
+		plotsPage.Position = UDim2.fromOffset(0, offset)
+		plotsPage.Size = UDim2.new(1, 0, 1, -offset)
 		plotsPage.Visible = view == "Plots"
+		autoReplant.Instance.Visible = view == "Plots" and hasAutoReplant
 		subPage.Visible = view ~= "Plots"
 		seedsPage.Visible = view == "Seeds"
 		detailPage.Visible = view == "Detail"
@@ -451,6 +485,8 @@ function GardenPanel.Create(parent: Instance): Window.Window
 			return
 		end
 		if view == "Plots" then
+			autoReplant.SetText(`Auto-Replant: {if profile.AutoReplant then "On" else "Off"}`)
+			autoReplant.SetColor(if profile.AutoReplant then Theme.Sage else Theme.Card)
 			refreshPlots(profile)
 		elseif view == "Seeds" then
 			subTitle.Text = `Choose a seed for Plot {plotIndex}`
@@ -467,6 +503,23 @@ function GardenPanel.Create(parent: Instance): Window.Window
 		end
 	end
 
+	local function openSeeds()
+		window.Open()
+		local profile = State.Get()
+		if not profile then
+			return
+		end
+		for index, plot in profile.Plots do
+			if plot.SeedId == nil then
+				plotIndex = index
+				view = "Seeds"
+				refresh()
+				return
+			end
+		end
+		Toast.Show("All your plots are full.")
+	end
+
 	State.OnChanged(function()
 		refresh()
 	end)
@@ -478,7 +531,7 @@ function GardenPanel.Create(parent: Instance): Window.Window
 			end
 		end
 	end)
-	return window
+	return window, openSeeds
 end
 
 return table.freeze(GardenPanel)

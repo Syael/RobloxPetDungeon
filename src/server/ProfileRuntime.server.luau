@@ -15,6 +15,14 @@ local AUTOSAVE_INTERVAL = 60
 local GET_PROFILE_COOLDOWN = 0.5
 local GET_PROFILE_TIMEOUT = 30
 
+local function isPreferenceKey(value: any): boolean
+	return value == "ShowTitle" or value == "AutoReplant"
+end
+
+local function isBoolean(value: any): boolean
+	return type(value) == "boolean"
+end
+
 local function onPlayerAdded(player: Player)
 	local ok, reason = ProfileStore.Load(player)
 	if not ok and reason ~= "Cancelled" and reason ~= "AlreadyLoading" then
@@ -37,6 +45,16 @@ Remotes.Functions.GetProfile.OnServerInvoke = RemoteGuard.Wrap(
 			return { Ok = false, Error = "ProfileNotLoaded" }
 		end
 		return { Ok = true, Data = profile }
+	end
+)
+
+Remotes.Functions.SetPreference.OnServerInvoke = RemoteGuard.Wrap(
+	{ Cooldown = 0.3, Args = { isPreferenceKey, isBoolean } },
+	function(player: Player, key: ProfileStore.PreferenceKey, value: boolean): Remotes.Result
+		if not ProfileStore.SetPreference(player, key, value) then
+			return { Ok = false, Error = "ProfileNotLoaded" }
+		end
+		return { Ok = true }
 	end
 )
 

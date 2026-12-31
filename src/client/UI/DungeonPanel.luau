@@ -27,6 +27,7 @@ type BattleState = {
 	IsBoss: boolean,
 	IsCleared: boolean,
 	ClearableAt: number, -- jam server
+	Revision: number, -- naik setiap HP musuh berubah
 }
 
 -- Urut slot tim. HP 0 = kalah sampai run selesai.
@@ -69,11 +70,7 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 	-- Balasan serangan bisa datang tidak berurutan; keadaan yang lebih lama diabaikan.
 	local function updateBattle(new: BattleState)
 		local current = battle
-		if
-			current
-			and current.Floor == new.Floor
-			and (new.Wave < current.Wave or (new.Wave == current.Wave and new.EnemyHP > current.EnemyHP))
-		then
+		if current and current.Floor == new.Floor and new.Revision < current.Revision then
 			return
 		end
 		battle = new
@@ -175,6 +172,7 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		TextSize = 20,
 	})
 	local status = Kit.Label({
+		AutomaticSize = Enum.AutomaticSize.Y,
 		Position = UDim2.fromOffset(14, 38),
 		Size = UDim2.new(1, -28, 0, 40),
 		TextColor3 = Theme.TextMuted,
@@ -276,11 +274,18 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		Kit.Padding(2, 2),
 		Kit.Create("Frame", {
 			Name = "Status",
+			AutomaticSize = Enum.AutomaticSize.Y,
 			BackgroundColor3 = Theme.Card,
 			BorderSizePixel = 0,
 			LayoutOrder = 2,
 			Size = UDim2.new(1, -10, 0, 84),
-		}, { Kit.Corner(12), Kit.Stroke(Theme.Wood, 1.5), title, status }),
+		}, {
+			Kit.Corner(12),
+			Kit.Stroke(Theme.Wood, 1.5),
+			Kit.Create("UIPadding", { PaddingBottom = UDim.new(0, 8) }),
+			title,
+			status,
+		}),
 		battleFrame,
 		Kit.Create("Frame", {
 			Name = "Essence",
@@ -369,7 +374,7 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 			local coinReward = Constants.GetDungeonCoins(Constants.CoinsPerFloor[floor] or 0, coinsEarned, coinBonus)
 			local shardReward = Constants.GetDungeonShards(Constants.ShardsPerFloor[floor] or 0, shardsEarned, shardBonus)
 			title.Text = `Floor {floor} of {Constants.MaxFloors}`
-			status.Text = `Modifier: {modifier or "..."}\nReward: {coinReward} Coins, {shardReward} Shards, up to {Constants.EssencePerFloor[floor] or 0} Essence`
+			status.Text = `{if modifier then `{modifier}: {Catalog.ModifierText(modifier)}` else "..."}\nReward: {coinReward} Coins, {shardReward} Shards, up to {Constants.EssencePerFloor[floor] or 0} Essence`
 		else
 			title.Text = "Ready to explore?"
 			status.Text = "Runs start at Floor 1. Gacha, Garden, Fuse and Trade are locked while you're inside."

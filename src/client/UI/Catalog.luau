@@ -117,6 +117,25 @@ function Catalog.SkillText(skill: PetCatalog.PetSkill): string
 	return `{skill.Name}{kind}: {table.concat(parts, ", ")}{note}`
 end
 
+-- "Enemies deal 12% more DMG". Dibuat dari angka yang dipakai DungeonService, jadi selalu cocok.
+function Catalog.ModifierText(modifierId: string): string
+	local modifier = Constants.FloorModifiers[modifierId]
+	if not modifier then
+		return ""
+	elseif modifier.EnemyDamageBonus then
+		return `Enemies deal {percent(modifier.EnemyDamageBonus)} more DMG`
+	elseif modifier.EnemyDamageReduction then
+		return `Enemies take {percent(modifier.EnemyDamageReduction)} less DMG`
+	elseif modifier.EnemySpeedBonus then
+		return `Enemies attack {percent(modifier.EnemySpeedBonus)} faster`
+	elseif modifier.ReflectPercent then
+		return `{percent(modifier.ReflectPercent)} of your pets' DMG hits them back`
+	elseif modifier.RegenPercent then
+		return `Enemies heal {percent(modifier.RegenPercent)} max HP every {modifier.RegenInterval}s`
+	end
+	return ""
+end
+
 -- Bobot per tier menjadi "Common 70% · Rare 30%", urut dari tier terendah.
 function Catalog.Odds(weights: { [string]: number }): string
 	local total = 0

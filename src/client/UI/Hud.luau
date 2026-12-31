@@ -1,8 +1,11 @@
 --!strict
--- Hud: saldo di bar atas, tombol menu dua kolom di sisi kiri, dan cuaca aktif di bawah menu.
+-- Hud: saldo di bar atas, tombol menu dua kolom di sisi kiri, cuaca aktif di bawah menu, dan
+-- Quick Menu di bawah cuaca untuk pemilik Royal Keeper Pass.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Constants = require(ReplicatedStorage:WaitForChild("Constants"))
 local Catalog = require(script.Parent.Catalog)
 local Kit = require(script.Parent.Kit)
 local State = require(script.Parent.State)
@@ -16,6 +19,8 @@ local WEATHER_NAMES: { [string]: string } = {
 	Sunburst = "Sunburst",
 	SporeNight = "Spore Night",
 }
+
+local SHORT_SCREEN_HEIGHT = 480 -- piksel
 
 local Hud = {}
 
@@ -104,8 +109,47 @@ local function createWeather(parent: Instance, position: UDim2)
 	end)
 end
 
+-- Sebaris di bawah cuaca. Di layar pendek (ponsel mendatar) menjadi kolom di samping menu, supaya tidak menutupi thumbstick.
+local function createQuickMenu(parent: ScreenGui, menuHeight: number, items: { MenuItem })
+	local frame: Frame = Kit.Create("Frame", {
+		Name = "QuickMenu",
+		BackgroundTransparency = 1,
+		Parent = parent,
+		Visible = false,
+	}, {
+		Kit.Create("UIGridLayout", {
+			CellPadding = UDim2.fromOffset(6, 6),
+			CellSize = UDim2.fromOffset(56, 34),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	local function layout()
+		local isShort = parent.AbsoluteSize.Y < SHORT_SCREEN_HEIGHT
+		frame.Position = if isShort
+			then UDim2.new(0, 198, 0.42, -menuHeight / 2)
+			else UDim2.new(0, 10, 0.42, menuHeight / 2 + 46)
+		frame.Size = if isShort then UDim2.fromOffset(56, #items * 40) else UDim2.fromOffset(180, 34)
+	end
+	parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+	layout()
+	for index, item in items do
+		Kit.Button(item.Text, item.Color, {
+			LayoutOrder = index,
+			Parent = frame,
+			TextSize = 14,
+		}, item.OnClick)
+	end
+	local player = Players.LocalPlayer
+	local attribute = Constants.PassAttributes.RoyalKeeperPass
+	local function refresh()
+		frame.Visible = player:GetAttribute(attribute) == true
+	end
+	player:GetAttributeChangedSignal(attribute):Connect(refresh)
+	refresh()
+end
+
 -- topbar: ScreenGui di area kosong bar atas. Mengembalikan tombol menu, dengan urutan yang sama seperti menu.
-function Hud.Create(parent: Instance, topbar: Instance, menu: { MenuItem }): { Kit.Button }
+function Hud.Create(parent: ScreenGui, topbar: Instance, menu: { MenuItem }, quickMenu: { MenuItem }): { Kit.Button }
 	local balances = Kit.Create("Frame", {
 		Name = "Balances",
 		AnchorPoint = Vector2.new(0.5, 1),
@@ -137,6 +181,7 @@ function Hud.Create(parent: Instance, topbar: Instance, menu: { MenuItem }): { K
 		}),
 	})
 	createWeather(parent, UDim2.new(0, 10, 0.42, menuHeight / 2 + 8))
+	createQuickMenu(parent, menuHeight, quickMenu)
 
 	local menuButtons: { Kit.Button } = {}
 	for index, item in menu do

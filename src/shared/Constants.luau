@@ -31,8 +31,17 @@ export type PlotExpansion = {
 	Tier: number,
 	AddedPlots: number,
 	TotalPlots: number,
-	MinRobux: number, -- harga referensi
-	MaxRobux: number, -- harga referensi
+}
+
+-- Efek satu modifier lantai untuk musuh. Field kosong = tanpa efek itu. 0.10 = 10%.
+-- Teksnya di UI dibuat dari angka yang sama (Catalog.ModifierText).
+export type FloorModifier = {
+	EnemyDamageBonus: number?,
+	EnemyDamageReduction: number?,
+	EnemySpeedBonus: number?,
+	ReflectPercent: number?, -- bagian damage serangan pet yang kembali ke penyerangnya
+	RegenPercent: number?, -- bagian HP maksimal musuh yang pulih setiap RegenInterval detik
+	RegenInterval: number?,
 }
 
 export type WeightedId = { Id: string, Weight: number }
@@ -91,10 +100,10 @@ for _, recipe in FUSE_RECIPES do
 end
 table.freeze(FUSE_RECIPES)
 
--- Hanya data batas dan harga referensi. Pembeliannya diproses TopupService.
+-- Hanya data batas. Harga referensinya di REFERENCE_ROBUX, dan pembeliannya diproses TopupService.
 local PLOT_EXPANSIONS: { PlotExpansion } = {
-	{ Tier = 1, AddedPlots = 3, TotalPlots = 12, MinRobux = 149, MaxRobux = 199 },
-	{ Tier = 2, AddedPlots = 3, TotalPlots = 15, MinRobux = 349, MaxRobux = 499 },
+	{ Tier = 1, AddedPlots = 3, TotalPlots = 12 },
+	{ Tier = 2, AddedPlots = 3, TotalPlots = 15 },
 }
 
 for _, expansion in PLOT_EXPANSIONS do
@@ -173,6 +182,18 @@ table.freeze(WAVE_HP_SHARES)
 local MODIFIER_POOL: { string } = { "Frenzy", "Fortified", "Haste", "Thorns", "Regeneration" }
 table.freeze(MODIFIER_POOL)
 
+local FLOOR_MODIFIERS: { [string]: FloorModifier } = {
+	Frenzy = { EnemyDamageBonus = 0.12 },
+	Fortified = { EnemyDamageReduction = 0.15 },
+	Haste = { EnemySpeedBonus = 0.15 },
+	Thorns = { ReflectPercent = 0.05 },
+	Regeneration = { RegenPercent = 0.02, RegenInterval = 5 },
+}
+for _, modifierId in MODIFIER_POOL do
+	table.freeze(assert(FLOOR_MODIFIERS[modifierId], `Modifier tanpa efek: {modifierId}`))
+end
+table.freeze(FLOOR_MODIFIERS)
+
 -- Kunci: tier pet yang boleh ditukar. Tier yang tidak ada di sini (Ancient, DemiGod) terkunci.
 local TRADABLE_TIERS: { [string]: boolean } = {
 	Common = true,
@@ -183,12 +204,11 @@ local TRADABLE_TIERS: { [string]: boolean } = {
 table.freeze(TRADABLE_TIERS)
 
 -- Kunci: nama produk yang dikirim client. Harga Robux diatur di Creator Dashboard, bukan di sini.
--- Jumlah Coins dan Shards adalah nilai sementara.
 local TOPUP_PRODUCTS: { [string]: TopupProduct } = {
 	PlotExpansion1 = { ProductId = 0, Reward = { PlotTier = 1 } },
 	PlotExpansion2 = { ProductId = 0, Reward = { PlotTier = 2 } },
 	CoinPack = { ProductId = 0, Reward = { Coins = 1000 } },
-	ShardPack = { ProductId = 0, Reward = { Shards = 500 } },
+	ShardPack = { ProductId = 0, Reward = { Shards = 1500 } },
 }
 
 for _, product in TOPUP_PRODUCTS do
@@ -196,6 +216,17 @@ for _, product in TOPUP_PRODUCTS do
 	table.freeze(product)
 end
 table.freeze(TOPUP_PRODUCTS)
+
+-- Harga Robux yang harus dipasang di Creator Dashboard. Hanya catatan; UI membaca harga asli dari Roblox.
+local REFERENCE_ROBUX: { [string]: number } = {
+	PlotExpansion1 = 149,
+	PlotExpansion2 = 299,
+	SwiftGrowPass = 249,
+	RoyalKeeperPass = 199,
+	CoinPack = 49,
+	ShardPack = 79,
+}
+table.freeze(REFERENCE_ROBUX)
 
 -- Pengganti ekspansi plot yang dibeli saat plot sudah maksimal. Indeks = tier yang dibeli. Nilai sementara.
 local MAXED_PLOT_SHARDS: { number } = { 500, 1000 }
@@ -246,6 +277,7 @@ local Constants = {
 	MinFloorClearSeconds = 20, -- clear yang lebih cepat dari ini ditolak
 	ReentryCooldownSec = 30, -- jeda masuk lagi setelah keluar sebelum run selesai
 	ModifierPool = MODIFIER_POOL,
+	FloorModifiers = FLOOR_MODIFIERS,
 	-- Pertarungan dungeon. Semua angka di bagian ini nilai sementara.
 	DungeonTeamSize = 3, -- jumlah slot tim; pemain yang belum memilih memakai pet terkuatnya
 	SkillEveryHits = 5, -- serangan ke-5, ke-10, dan seterusnya memakai StrikeMultiplier
@@ -271,7 +303,16 @@ local Constants = {
 	-- Topup
 	TopupProducts = TOPUP_PRODUCTS,
 	MaxedPlotShards = MAXED_PLOT_SHARDS,
+	ReferenceRobux = REFERENCE_ROBUX,
 	SwiftGrowPassId = 0, -- Game Pass; 0 = belum dibuat, nonaktif
+	RoyalKeeperPassId = 0, -- Game Pass; 0 = belum dibuat, nonaktif
+	-- Atribut Player yang diisi PassOwnership di server; true = memiliki pass.
+	PassAttributes = table.freeze({
+		SwiftGrowPass = "OwnsSwiftGrowPass",
+		RoyalKeeperPass = "OwnsRoyalKeeperPass",
+	} :: { [string]: string }),
+	RoyalKeeperSpeedBonus = 0.1, -- 10% dari StarterPlayer.CharacterWalkSpeed
+	TitleAttribute = "Title", -- atribut Player yang diisi TitleService; kosong = belum punya title
 	-- Paket dari Robux per siklus mingguan (WeeklyResetAt). Jendela beli ditolak setelah batasnya tercapai.
 	WeeklyCoinPackCap = 4,
 	WeeklyShardPackCap = 3,

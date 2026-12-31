@@ -19,7 +19,8 @@ local STORE_NAME = "PlayerSave_v1" -- profil pemain dan hasil trade
 -- Versi 2: PartyIds. Versi 3: DailyCoinsEarned dan DailyCoinDay.
 -- Versi 4: WeeklyCoinPacksBought dan WeeklyShardPacksBought, menggantikan CoinPurchaseWeek dan CoinsPurchased.
 -- Versi 5: DailyShardsEarned, WeeklyMythicsReceived, dan HighestFloor.
-local SCHEMA_VERSION = 5
+-- Versi 6: ShowTitle dan AutoReplant.
+local SCHEMA_VERSION = 6
 local LOCK_RENEW_INTERVAL = 110 -- detik; sedikit di bawah dua kali jeda autosave, jadi lock diperpanjang tiap 2 menit
 local LOCK_WAIT = 60 -- detik menunggu server lain melepas profil
 local LOCK_RETRY = 3
@@ -99,8 +100,13 @@ export type Profile = {
 	PurchaseIds: { string }, -- Developer Product yang hadiahnya sudah diberikan, terlama di depan
 	WeeklyCoinPacksBought: number, -- paket Coins dari Robux pada siklus mingguan ini
 	WeeklyShardPacksBought: number, -- paket Shards dari Robux pada siklus mingguan ini
+	ShowTitle: boolean, -- title tampil di atas kepala
+	AutoReplant: boolean, -- hanya berpengaruh bagi pemilik Royal Keeper Pass
 	InDungeon: boolean, -- lock gacha, fuse, konversi, dan plot; selalu false saat profil dimuat
 }
+
+-- Pilihan pemain yang boleh diubah lewat SetPreference.
+export type PreferenceKey = "ShowTitle" | "AutoReplant"
 
 export type FloorReward = {
 	Floor: number, -- lantai yang baru diselesaikan
@@ -204,6 +210,8 @@ local function copyProfile(profile: Profile): Profile
 		PurchaseIds = table.clone(profile.PurchaseIds),
 		WeeklyCoinPacksBought = profile.WeeklyCoinPacksBought,
 		WeeklyShardPacksBought = profile.WeeklyShardPacksBought,
+		ShowTitle = profile.ShowTitle,
+		AutoReplant = profile.AutoReplant,
 		InDungeon = profile.InDungeon,
 	}
 end
@@ -371,6 +379,8 @@ local function createProfile(saved: any): Profile
 		WeeklyShardPacksBought = if type(source.WeeklyShardPacksBought) == "number"
 			then source.WeeklyShardPacksBought
 			else 0,
+		ShowTitle = source.ShowTitle ~= false,
+		AutoReplant = source.AutoReplant ~= false,
 		-- Sengaja tidak dibaca dari data tersimpan: sesi dungeon berakhir saat pemain keluar.
 		InDungeon = false,
 	}
@@ -973,6 +983,21 @@ function ProfileStore.SetPlot(player: Player, plotIndex: number, plot: Plot?): b
 		return false
 	end
 	profile.Plots[plotIndex] = if plot then table.clone(plot) else {}
+	notifyChanged(player, profile)
+	return true
+end
+
+-- false jika profil belum dimuat.
+function ProfileStore.SetPreference(player: Player, key: PreferenceKey, value: boolean): boolean
+	local profile = profiles[player]
+	if not profile then
+		return false
+	end
+	if key == "ShowTitle" then
+		profile.ShowTitle = value
+	else
+		profile.AutoReplant = value
+	end
 	notifyChanged(player, profile)
 	return true
 end

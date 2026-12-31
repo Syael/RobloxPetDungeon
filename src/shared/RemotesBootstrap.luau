@@ -53,6 +53,7 @@ local Remotes = {
 	-- Client -> server, selalu membalas Result
 	Functions = {
 		GetProfile = getFunction("GetProfile"),
+		SetPreference = getFunction("SetPreference"),
 		RollGacha = getFunction("RollGacha"),
 		FusePets = getFunction("FusePets"),
 		ConvertPet = getFunction("ConvertPet"),

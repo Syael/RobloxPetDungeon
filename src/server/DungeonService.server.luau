@@ -50,6 +50,7 @@ export type Battle = {
 	IsBoss: boolean,
 	IsCleared: boolean, -- semua wave sudah kalah
 	ClearableAt: number, -- os.time() paling awal ClearFloor diterima
+	Revision: number, -- naik setiap HP musuh berubah, supaya client bisa mengabaikan keadaan yang lebih lama
 }
 
 type Session = {
@@ -165,8 +166,23 @@ local function startWave(battle: Battle, wave: number)
 	battle.EnemyHP = battle.EnemyMaxHP
 end
 
+-- Lantai yang sama selalu mendapat modifier yang sama.
+local function getModifierId(floor: number): string
+	return Constants.ModifierPool[(floor - 1) % #Constants.ModifierPool + 1]
+end
+
+local function getModifier(battle: Battle): Constants.FloorModifier
+	return Constants.FloorModifiers[getModifierId(battle.Floor)]
+end
+
+-- Kerusakan ke musuh setelah pengurangan dari modifier lantai.
+local function reduceDamage(battle: Battle, damage: number): number
+	return math.round(damage * (1 - (getModifier(battle).EnemyDamageReduction or 0)))
+end
+
 -- Kerusakan berlebih tidak terbawa ke wave berikutnya.
 local function damageEnemy(battle: Battle, damage: number)
+	battle.Revision += 1
 	battle.EnemyHP = math.max(0, battle.EnemyHP - damage)
 	if battle.EnemyHP > 0 then
 		return
@@ -278,26 +294,16 @@ local function tryRebirth(fighter: Fighter, battle: Battle): string?
 		if hpPercent then
 			fighter.HasRebirthed = true
 			fighter.HP = math.round(fighter.Stats.HP * hpPercent)
-			damageEnemy(battle, math.round(fighter.Stats.ATK * (skill.Effects.RebirthStrike or 0)))
+			damageEnemy(battle, reduceDamage(battle, fighter.Stats.ATK * (skill.Effects.RebirthStrike or 0)))
 			return skill.Name
 		end
 	end
 	return nil
 end
 
--- Satu serangan musuh. Tidak yield.
-local function enemyAttack(player: Player, session: Session, battle: Battle)
-	local target = pickTarget(session)
-	if not target then
-		return
-	end
-	local multiplier = if battle.IsBoss then Constants.BossATKMultiplier else 1
-	multiplier *= (1 - target.Stats.TankReduction)
-		* (1 - (target.Stats.Effects.DamageReduction or 0))
-		* (1 - getTeamEffect(session, getTeamDamageReduction))
-	local damage = math.round(Constants.EnemyBaseATK * Constants.EnemyATKGrowth ^ (battle.Floor - 1) * multiplier)
+-- Mengurangi HP satu pet, memberi tahu client, dan mengakhiri run jika semua pet kalah. Tidak yield.
+local function damageFighter(player: Player, session: Session, battle: Battle, target: Fighter, damage: number)
 	target.HP = math.max(0, target.HP - damage)
-	session.LastTargetSlot = target.Slot
 	local skillName = if target.HP <= 0 then tryRebirth(target, battle) else nil
 	local rebornPetId: string? = nil
 	if skillName then
@@ -322,14 +328,44 @@ local function enemyAttack(player: Player, session: Session, battle: Battle)
 	Remotes.Events.DungeonStateChanged:FireClient(player, { DefeatedOnFloor = battle.Floor })
 end
 
+-- Satu serangan musuh. Tidak yield.
+local function enemyAttack(player: Player, session: Session, battle: Battle)
+	local target = pickTarget(session)
+	if not target then
+		return
+	end
+	local multiplier = if battle.IsBoss then Constants.BossATKMultiplier else 1
+	multiplier *= (1 + (getModifier(battle).EnemyDamageBonus or 0))
+		* (1 - target.Stats.TankReduction)
+		* (1 - (target.Stats.Effects.DamageReduction or 0))
+		* (1 - getTeamEffect(session, getTeamDamageReduction))
+	local damage = math.round(Constants.EnemyBaseATK * Constants.EnemyATKGrowth ^ (battle.Floor - 1) * multiplier)
+	session.LastTargetSlot = target.Slot
+	damageFighter(player, session, battle, target, damage)
+end
+
 -- Berhenti sendiri saat lantai selesai, atau saat battle ini sudah diganti atau dihapus.
 local function runEnemyAttacks(player: Player, session: Session, battle: Battle)
+	local interval = Constants.EnemyAttackInterval / (1 + (getModifier(battle).EnemySpeedBonus or 0))
 	while true do
-		task.wait(Constants.EnemyAttackInterval)
+		task.wait(interval)
 		if session.Battle ~= battle or battle.IsCleared then
 			return
 		end
 		enemyAttack(player, session, battle)
+	end
+end
+
+-- Pemulihan HP musuh dari modifier lantai. Berhenti seperti runEnemyAttacks.
+local function runEnemyRegen(player: Player, session: Session, battle: Battle, percent: number, interval: number)
+	while true do
+		task.wait(interval)
+		if session.Battle ~= battle or battle.IsCleared then
+			return
+		end
+		battle.EnemyHP = math.min(battle.EnemyMaxHP, battle.EnemyHP + math.round(battle.EnemyMaxHP * percent))
+		battle.Revision += 1
+		Remotes.Events.DungeonStateChanged:FireClient(player, { Battle = getBattleData(session) })
 	end
 end
 
@@ -361,8 +397,7 @@ local function startFloor(player: Player, session: Session, floor: number)
 		fighter.FloorHits = 0
 		fighter.HasRebirthed = false
 	end
-	-- Deterministik: lantai yang sama selalu mendapat modifier yang sama.
-	session.ActiveModifier = Constants.ModifierPool[(floor - 1) % #Constants.ModifierPool + 1]
+	session.ActiveModifier = getModifierId(floor)
 	local battle: Battle = {
 		Floor = floor,
 		Wave = 1,
@@ -372,10 +407,15 @@ local function startFloor(player: Player, session: Session, floor: number)
 		IsBoss = false,
 		IsCleared = false,
 		ClearableAt = session.FloorStartedAt + Constants.MinFloorClearSeconds,
+		Revision = 0,
 	}
 	startWave(battle, 1)
 	session.Battle = battle
 	task.spawn(runEnemyAttacks, player, session, battle)
+	local modifier = getModifier(battle)
+	if modifier.RegenPercent and modifier.RegenInterval then
+		task.spawn(runEnemyRegen, player, session, battle, modifier.RegenPercent, modifier.RegenInterval)
+	end
 	local healIntervals: { [number]: boolean } = {}
 	for _, fighter in session.Fighters do
 		local interval = fighter.Stats.Effects.TeamHealInterval
@@ -603,12 +643,14 @@ local function petAttackTick(player: Player, petId: string): Remotes.Result
 	local damageBonus = getDamageBonus(session, battle, fighter)
 	fighter.FloorHits += 1
 	local isSkill = fighter.Hits % Constants.SkillEveryHits == 0
-	local damage = math.round(
-		stats.ATK
-			* (if isSkill then stats.Effects.StrikeMultiplier or 1 else 1)
-			* (1 + damageBonus)
-	)
+	local strike = if isSkill then stats.Effects.StrikeMultiplier or 1 else 1
+	local damage = reduceDamage(battle, stats.ATK * strike * (1 + damageBonus))
 	damageEnemy(battle, damage)
+	-- Serangan yang menyelesaikan lantai tidak dipantulkan, supaya tim tidak kalah di lantai yang sudah menang.
+	local reflected = math.round(damage * (getModifier(battle).ReflectPercent or 0))
+	if reflected > 0 and not battle.IsCleared then
+		damageFighter(player, session, battle, fighter, reflected)
+	end
 	return {
 		Ok = true,
 		Data = {

@@ -4,6 +4,7 @@
 -- Juga memproses tanam bibit pet, speedup, dan panen di plot tanam pemain (profil Plots, indeks 1 sampai UnlockedPlots).
 -- Bibit ritual Demi-God siap dipanen setelah waktu tumbuhnya penuh dan melewati semua cuaca di
 -- SeedCatalog.RitualCheckpoints selama pemiliknya ada di server. Waktunya tidak bisa dipercepat. Progresnya disimpan di Plot.RitualSteps.
+-- Pemilik Royal Keeper Pass menanam ulang bibit yang sama saat panen (kecuali ritual), dengan harga dan aturan biasa.
 -- Plot tanam yang belum ada diisi kosong oleh ProfileStore saat profil dimuat, yaitu ketika pemain bergabung.
 
 local Players = game:GetService("Players")
@@ -111,7 +112,7 @@ local function plantCrop(player: Player, plotIndex: number, seedId: string): Rem
 	-- Waktu tumbuh dikunci dari cuaca saat menanam; pergantian cuaca sesudahnya tidak mengubah ReadyAt.
 	-- Tonic belum punya sumber data di server, jadi belum berpengaruh.
 	local currentWeather = WeatherService.GetCurrentWeather()
-	local hasSwiftGrowPass = PassOwnership.HasSwiftGrow(player)
+	local hasSwiftGrowPass = PassOwnership.Has(player, "SwiftGrowPass")
 	local usedTonic = false
 	local now = os.time()
 	local plot: ProfileStore.Plot = {
@@ -216,7 +217,22 @@ local function harvestCrop(player: Player, plotIndex: number): Remotes.Result
 	local mutationId = WeatherService.RollWeatherMutation() or GachaTable.PickMutation(random:NextNumber())
 	local sizeId = GachaTable.PickSize(random:NextNumber())
 	local pet, isNew = ProfileStore.AddPet(player, speciesId, mutationId, sizeId, seed.IsUntradable)
-	return { Ok = true, Data = { PlotIndex = plotIndex, SeedId = seedId, Pet = pet, IsNew = isNew } }
+	-- Lewat plantCrop, jadi harga, cuaca, dan syarat bibit sama dengan menanam sendiri.
+	local replant: Remotes.Result? = nil
+	if profile.AutoReplant and not seed.IsRitual and PassOwnership.Has(player, "RoyalKeeperPass") then
+		replant = plantCrop(player, plotIndex, seedId)
+	end
+	return {
+		Ok = true,
+		Data = {
+			PlotIndex = plotIndex,
+			SeedId = seedId,
+			Pet = pet,
+			IsNew = isNew,
+			Replanted = replant ~= nil and replant.Ok,
+			ReplantError = if replant then replant.Error else nil,
+		},
+	}
 end
 
 -- Mencatat cuaca sekarang pada semua tanaman ritual milik pemain. Tidak yield.
