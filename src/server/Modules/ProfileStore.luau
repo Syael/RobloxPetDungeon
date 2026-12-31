@@ -24,9 +24,23 @@ export type Pet = {
 
 export type Profile = {
 	Coins: number,
+	Shards: number,
+	Essence: number,
 	Pets: { [string]: Pet }, -- kunci: Pet.Id
 	Codex: { [string]: number }, -- jumlah pet yang pernah didapat per SpeciesId, tidak berkurang saat pet dihapus
-	GachaPity: number, -- jumlah gacha beruntun tanpa tier pity
+	GachaPity: { [string]: number }, -- jumlah gacha beruntun tanpa tier pity, per Id banner
+	FuseMythicPity: number, -- jumlah fuse Mythic -> Ancient yang gagal beruntun
+	InDungeon: boolean, -- lock gacha dan fuse; selalu false saat profil dimuat
+}
+
+-- Semua field opsional. Seluruh isi transaksi diterapkan sekaligus, atau tidak sama sekali.
+export type Transaction = {
+	Cost: Constants.Currencies?,
+	RemovePetIds: { string }?,
+	Grant: Constants.Currencies?, -- refund
+	AddSpeciesId: string?, -- pet baru
+	GachaPity: { BannerId: string, Value: number }?,
+	FuseMythicPity: number?,
 }
 
 type ChangedCallback = (player: Player, snapshot: Profile) -> ()
@@ -49,9 +63,13 @@ local function copyProfile(profile: Profile): Profile
 	end
 	return {
 		Coins = profile.Coins,
+		Shards = profile.Shards,
+		Essence = profile.Essence,
 		Pets = pets,
 		Codex = table.clone(profile.Codex),
-		GachaPity = profile.GachaPity,
+		GachaPity = table.clone(profile.GachaPity),
+		FuseMythicPity = profile.FuseMythicPity,
+		InDungeon = profile.InDungeon,
 	}
 end
 
@@ -81,11 +99,21 @@ local store = createStore()
 -- Mengisi nilai default untuk field yang belum ada di data tersimpan.
 local function createProfile(saved: any): Profile
 	local source = if type(saved) == "table" then saved else {}
+	local savedPity = if type(source.GachaPity) == "table" then source.GachaPity else {}
+	local gachaPity: { [string]: number } = {}
+	for bannerId in Constants.GachaBanners do
+		gachaPity[bannerId] = if type(savedPity[bannerId]) == "number" then savedPity[bannerId] else 0
+	end
 	return {
 		Coins = if type(source.Coins) == "number" then source.Coins else Constants.StartingCoins,
+		Shards = if type(source.Shards) == "number" then source.Shards else 0,
+		Essence = if type(source.Essence) == "number" then source.Essence else 0,
 		Pets = if type(source.Pets) == "table" then source.Pets else {},
 		Codex = if type(source.Codex) == "table" then source.Codex else {},
-		GachaPity = if type(source.GachaPity) == "number" then source.GachaPity else 0,
+		GachaPity = gachaPity,
+		FuseMythicPity = if type(source.FuseMythicPity) == "number" then source.FuseMythicPity else 0,
+		-- Sengaja tidak dibaca dari data tersimpan: sesi dungeon berakhir saat pemain keluar.
+		InDungeon = false,
 	}
 end
 
@@ -96,6 +124,38 @@ local function writeAndUnlock(player: Player, token: string, data: any)
 	if status ~= "Ok" then
 		warn(`[ProfileStore] Simpan terakhir {player.UserId} gagal: {status}`)
 	end
+end
+
+local function assertPity(pity: number)
+	assert(pity >= 0 and pity < math.huge and pity % 1 == 0, "Pity harus bilangan bulat nol atau lebih")
+end
+
+local function assertCurrencies(currencies: Constants.Currencies)
+	for _, amount in { currencies.Coins or 0, currencies.Shards or 0, currencies.Essence or 0 } do
+		assert(amount >= 0 and amount < math.huge and amount % 1 == 0, "Jumlah harus bilangan bulat nol atau lebih")
+	end
+end
+
+-- false jika ada Id ganda atau pet yang tidak dimiliki.
+local function ownsAll(profile: Profile, petIds: { string }): boolean
+	local seen: { [string]: boolean } = {}
+	for _, petId in petIds do
+		if seen[petId] or not profile.Pets[petId] then
+			return false
+		end
+		seen[petId] = true
+	end
+	return true
+end
+
+-- Satu-satunya tempat pet dibuat, supaya Codex selalu ikut diperbarui.
+-- Mengembalikan pet baru dan apakah spesiesnya baru di Codex.
+local function insertPet(profile: Profile, speciesId: string, tierId: string): (Pet, boolean)
+	local pet: Pet = { Id = HttpService:GenerateGUID(false), SpeciesId = speciesId, TierId = tierId }
+	profile.Pets[pet.Id] = pet
+	local obtained = profile.Codex[speciesId] or 0
+	profile.Codex[speciesId] = obtained + 1
+	return pet, obtained == 0
 end
 
 local ProfileStore = {}
@@ -231,27 +291,17 @@ function ProfileStore.AddPet(player: Player, speciesId: string): (Pet?, boolean)
 	if not profile then
 		return nil, false
 	end
-	local pet: Pet = { Id = HttpService:GenerateGUID(false), SpeciesId = speciesId, TierId = tierId }
-	profile.Pets[pet.Id] = pet
-	local obtained = profile.Codex[speciesId] or 0
-	profile.Codex[speciesId] = obtained + 1
+	local pet, isNew = insertPet(profile, speciesId, tierId)
 	notifyChanged(player, profile)
-	return table.clone(pet), obtained == 0
+	return table.clone(pet), isNew
 end
 
 -- Menghapus semua pet sekaligus, atau tidak sama sekali.
 -- false jika profil belum dimuat, daftar kosong, ada Id ganda, atau ada pet yang tidak dimiliki.
 function ProfileStore.RemovePets(player: Player, petIds: { string }): boolean
 	local profile = profiles[player]
-	if not profile or #petIds == 0 then
+	if not profile or #petIds == 0 or not ownsAll(profile, petIds) then
 		return false
-	end
-	local seen: { [string]: boolean } = {}
-	for _, petId in petIds do
-		if seen[petId] or not profile.Pets[petId] then
-			return false
-		end
-		seen[petId] = true
 	end
 	for _, petId in petIds do
 		profile.Pets[petId] = nil
@@ -260,14 +310,71 @@ function ProfileStore.RemovePets(player: Player, petIds: { string }): boolean
 	return true
 end
 
+-- Menjalankan seluruh transaksi tanpa yield: potong biaya, hapus bahan, beri refund dan pet, simpan pity.
+-- Semua syarat dicek sebelum perubahan pertama, jadi profil tidak berubah saat gagal.
+-- Error: "ProfileNotLoaded", "InsufficientCoins", "InsufficientShards", "InsufficientEssence", "PetNotOwned".
+-- Saat berhasil Error = nil, disusul salinan pet baru (jika ada) dan apakah spesiesnya baru di Codex.
+function ProfileStore.Transact(player: Player, transaction: Transaction): (string?, Pet?, boolean)
+	local cost: Constants.Currencies = transaction.Cost or {}
+	local grant: Constants.Currencies = transaction.Grant or {}
+	local removePetIds: { string } = transaction.RemovePetIds or {}
+	local speciesId = transaction.AddSpeciesId
+	local gachaPity = transaction.GachaPity
+	local fuseMythicPity = transaction.FuseMythicPity
+	assertCurrencies(cost)
+	assertCurrencies(grant)
+	local tierId = if speciesId then tierBySpecies[speciesId] else nil
+	assert(not speciesId or tierId, `Spesies pet tidak dikenal: {speciesId}`)
+	if gachaPity then
+		assert(Constants.GachaBanners[gachaPity.BannerId], `Banner tidak dikenal: {gachaPity.BannerId}`)
+		assertPity(gachaPity.Value)
+	end
+	if fuseMythicPity then
+		assertPity(fuseMythicPity)
+	end
+
+	local profile = profiles[player]
+	if not profile then
+		return "ProfileNotLoaded", nil, false
+	elseif profile.Coins < (cost.Coins or 0) then
+		return "InsufficientCoins", nil, false
+	elseif profile.Shards < (cost.Shards or 0) then
+		return "InsufficientShards", nil, false
+	elseif profile.Essence < (cost.Essence or 0) then
+		return "InsufficientEssence", nil, false
+	elseif not ownsAll(profile, removePetIds) then
+		return "PetNotOwned", nil, false
+	end
+
+	-- Mulai dari sini tidak boleh ada yield atau error.
+	profile.Coins += (grant.Coins or 0) - (cost.Coins or 0)
+	profile.Shards += (grant.Shards or 0) - (cost.Shards or 0)
+	profile.Essence += (grant.Essence or 0) - (cost.Essence or 0)
+	for _, petId in removePetIds do
+		profile.Pets[petId] = nil
+	end
+	if gachaPity then
+		profile.GachaPity[gachaPity.BannerId] = gachaPity.Value
+	end
+	if fuseMythicPity then
+		profile.FuseMythicPity = fuseMythicPity
+	end
+	local newPet: Pet?, isNew = nil, false
+	if speciesId and tierId then
+		local pet, isNewSpecies = insertPet(profile, speciesId, tierId)
+		newPet, isNew = table.clone(pet), isNewSpecies
+	end
+	notifyChanged(player, profile)
+	return nil, newPet, isNew
+end
+
 -- false jika profil belum dimuat.
-function ProfileStore.SetGachaPity(player: Player, pity: number): boolean
-	assert(pity >= 0 and pity < math.huge and pity % 1 == 0, "Pity harus bilangan bulat nol atau lebih")
+function ProfileStore.SetInDungeon(player: Player, inDungeon: boolean): boolean
 	local profile = profiles[player]
 	if not profile then
 		return false
 	end
-	profile.GachaPity = pity
+	profile.InDungeon = inDungeon
 	notifyChanged(player, profile)
 	return true
 end

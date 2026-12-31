@@ -55,6 +55,7 @@ local Remotes = {
 		GetProfile = getFunction("GetProfile"),
 		RollGacha = getFunction("RollGacha"),
 		FusePets = getFunction("FusePets"),
+		ConvertPet = getFunction("ConvertPet"),
 		EnterDungeon = getFunction("EnterDungeon"),
 		RequestTrade = getFunction("RequestTrade"),
 		RespondTrade = getFunction("RespondTrade"),
