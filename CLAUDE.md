@@ -67,6 +67,25 @@ Setiap Model punya 4 socket berupa `Attachment`, dengan nama persis:
 - `Massless = true`
 - Sambungkan ke `RootAnchor` dengan `WeldConstraint`. `Massless` tidak berpengaruh jika `HitFrame` menjadi root assembly-nya sendiri.
 
+## Art Direction
+
+Berlaku untuk semua aset 3D, ikon UI, dan prompt generator.
+
+- **Gaya utama:** terinspirasi Seal Online, yaitu chibi (super-deformed) anime 3D yang cerah, hangat, dan ramah layar ponsel. Ambil gayanya saja; jangan menyalin karakter, logo, atau aset aslinya.
+- **Proporsi:** rasio kepala dan badan 1:1 sampai 1:1,5. Bentuk bulat dan gemuk, mata besar ekspresif, siluet jelas dari jauh.
+- **Tekstur:** hand-painted stylized dengan diffuse bersih, bukan realistis atau PBR berat. Warna lembut dan cerah.
+- **Kontras:** objek aktif (pet, musuh, tanaman) harus menonjol dari latar belakang.
+- **Palet hub dan kebun:** hijau rumput cerah, kayu hangat, krem, langit pastel.
+- **Palet dungeon:** batu abu-abu hangat dan biru-ungu lembut, dengan cahaya kristal hangat atau emas.
+- **Performa:** low sampai mid poly, animasi idle sederhana, hitbox NPC tidak solid.
+- **Gaya UI:** Cozy Warm / Soft Fantasy, teks bahasa Inggris.
+
+### Daftar aset NPC
+
+| NPC | Peran | Wujud | Status |
+|---|---|---|---|
+| Lumi | Daily Quests dan Login 7 Hari | Roh Tunas Bercahaya hijau zamrud, membawa lentera kecil dari kayu dan emas serta tas selempang berisi gulungan misi | Belum dibuat (model dan fiturnya) |
+
 ## Checklist aset
 
 - [ ] Depan menghadap -Z
@@ -129,7 +148,8 @@ Setiap Model punya 4 socket berupa `Attachment`, dengan nama persis:
 
 ## Backlog Pasca-Rilis
 
-- Update 1.1: Mining dan Pet Equip. Belum dirancang; jangan dikerjakan sebelum rilis kecuali diminta.
+- Update 1.1: Pet Equip. Belum dirancang; jangan dikerjakan sebelum rilis kecuali diminta.
+- Mining sudah dikeluarkan dari scope. Jangan dirancang atau dikerjakan kecuali diminta lagi.
 
 ## Template Prompt
 
@@ -166,16 +186,3 @@ Setelah selesai mengubah kode:
    - Lakukan siklus Play -> Stop -> Play (dengan UseDataStoreInStudio aktif) jika perubahan menyentuh data pemain/profil, untuk memastikan persistensi di PlayerSave_v1_Studio tetap utuh.
    - Jika menyentuh UI, cek tampilan di ukuran layar desktop serta ponsel (tegak dan mendatar).
 3. Laporkan ringkasan hasil uji di Studio (termasuk log penting jika ada) sebelum melakukan commit di branch main tanpa push.
-
-Tolong kunci patokan Art Direction resmi proyek "Pet Dungeon Farm: Repeat" (PDF Repeat) di dalam CLAUDE.md agar seluruh aset 3D, ikon UI, dan prompt generator ke depan konsisten:
-
-- Referensi Gaya Utama: Seal Online (Lytogame) — chibi / super-deformed anime 3D yang cerah, hangat, dan ramah layar mobile.
-- Proporsi: Kepala besar (rasio 1:1 sampai 1:1.5), bentuk bulat/gemuk yang lucu, siluet sangat jelas dari jauh, mata besar ekspresif.
-- Tekstur & Material: Hand-painted stylized / diffuse bersih (bukan realistis/PBR berat), warna lembut-cerah, kontras tinggi antara objek aktif (pet/musuh/tanaman) dan latar belakang.
-- Palet:
-  - Hub & Kebun: hijau rumput cerah, kayu hangat, krem, langit pastel.
-  - Dungeon: batu abu-abu hangat & biru-ungu lembut dengan pencahayaan kristal hangat/emas.
-- Performa: Low-to-mid poly agar ringan di perangkat mobile, animasi idle sederhana, hitbox non-solid untuk NPC.
-- Sertakan catatan NPC ikonik Lumi (Daily Quests & Login 7 Hari): Roh Tunas Bercahaya (emerald green sprout spirit) membawa lentera kayu/emas kecil dan tas selempang berisi gulungan misi, dibuat mengikuti gaya Seal Online di atas.
-
-Jangan ubah kode game apa pun. Setelah CLAUDE.md diperbarui, commit di branch main.
