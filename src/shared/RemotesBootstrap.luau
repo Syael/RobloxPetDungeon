@@ -69,6 +69,7 @@ local Remotes = {
 		SetTradeOffer = getFunction("SetTradeOffer"),
 		ConfirmTrade = getFunction("ConfirmTrade"),
 		CancelTrade = getFunction("CancelTrade"),
+		PromptPurchase = getFunction("PromptPurchase"),
 	},
 }
 

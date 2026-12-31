@@ -31,6 +31,18 @@ export type PlotExpansion = {
 	MaxRobux: number, -- harga referensi
 }
 
+-- Hadiah satu Developer Product. Isi tepat satu field hadiah.
+export type TopupReward = {
+	PlotTier: number?, -- indeks di PlotExpansions
+	Coins: number?,
+	Shards: number?,
+}
+
+export type TopupProduct = {
+	ProductId: number, -- 0 = belum dibuat di Creator Dashboard, produk nonaktif
+	Reward: TopupReward,
+}
+
 -- Urut dari tier terendah ke tertinggi. Order harus sama dengan posisi di daftar.
 -- Total GachaWeight = 1000, jadi 1 poin = 0,1%.
 -- Ancient dan DemiGod hanya bisa didapat dari fuse, jadi GachaWeight-nya harus tetap 0.
@@ -138,6 +150,25 @@ local TRADABLE_TIERS: { [string]: boolean } = {
 }
 table.freeze(TRADABLE_TIERS)
 
+-- Kunci: nama produk yang dikirim client. Harga Robux diatur di Creator Dashboard, bukan di sini.
+-- Jumlah Coins dan Shards adalah nilai sementara.
+local TOPUP_PRODUCTS: { [string]: TopupProduct } = {
+	PlotExpansion1 = { ProductId = 0, Reward = { PlotTier = 1 } },
+	PlotExpansion2 = { ProductId = 0, Reward = { PlotTier = 2 } },
+	CoinPack = { ProductId = 0, Reward = { Coins = 1000 } },
+	ShardPack = { ProductId = 0, Reward = { Shards = 500 } },
+}
+
+for _, product in TOPUP_PRODUCTS do
+	table.freeze(product.Reward)
+	table.freeze(product)
+end
+table.freeze(TOPUP_PRODUCTS)
+
+-- Pengganti ekspansi plot yang dibeli saat plot sudah maksimal. Indeks = tier yang dibeli. Nilai sementara.
+local MAXED_PLOT_SHARDS: { number } = { 500, 1000 }
+table.freeze(MAXED_PLOT_SHARDS)
+
 local Constants = {
 	PetTiers = PET_TIERS,
 	PetSpecies = PET_SPECIES,
@@ -166,6 +197,11 @@ local Constants = {
 	MAX_TRADE_PETS = 5, -- per pemain dalam satu trade
 	TradableTiers = TRADABLE_TIERS,
 	TradeRequestTimeoutSec = 30,
+	-- Topup
+	TopupProducts = TOPUP_PRODUCTS,
+	MaxedPlotShards = MAXED_PLOT_SHARDS,
+	SwiftGrowPassId = 0, -- Game Pass; 0 = belum dibuat, nonaktif
+	WeeklyCoinPurchaseCap = 5000, -- nilai sementara; jendela beli ditolak jika total Coins dari Robux pada minggu ISO (UTC) ini akan melewatinya
 	StartingCoins = 500,
 	GachaCost = 100,
 	-- Hard pity: gacha ke-GachaPityLimit pasti GachaPityTierId ke atas jika sebelumnya belum dapat.

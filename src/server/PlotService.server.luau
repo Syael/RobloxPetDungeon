@@ -10,6 +10,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local Constants = require(ReplicatedStorage.Constants)
 local GachaTable = require(ServerScriptService.Modules.GachaTable)
+local PassOwnership = require(ServerScriptService.Modules.PassOwnership)
 local ProfileStore = require(ServerScriptService.Modules.ProfileStore)
 local RemoteGuard = require(ServerScriptService.Modules.RemoteGuard)
 local Remotes = require(ReplicatedStorage.RemotesBootstrap)
@@ -97,9 +98,9 @@ local function plantCrop(player: Player, plotIndex: number, seedId: string): Rem
 	elseif seed.CurrencyType ~= "Free" then
 		return fail("UnsupportedCurrency")
 	end
-	-- Cuaca, Swift Grow Pass, dan tonic belum punya sumber data di server, jadi belum berpengaruh.
+	-- Cuaca dan tonic belum punya sumber data di server, jadi belum berpengaruh.
 	local currentWeather: string? = nil
-	local hasSwiftGrowPass = false
+	local hasSwiftGrowPass = PassOwnership.HasSwiftGrow(player)
 	local usedTonic = false
 	local now = os.time()
 	local plot: ProfileStore.Plot = {
