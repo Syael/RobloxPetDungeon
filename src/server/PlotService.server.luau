@@ -1,11 +1,22 @@
 --!strict
 -- PlotService: membagikan satu nomor plot per pemain (maksimal Constants.MaxPlots).
 -- Nomor plot dipasang sebagai atribut "PlotId" di Player, jadi client bisa membacanya.
+-- Juga memproses tanam bibit pet, speedup, dan panen di plot tanam pemain (profil Plots, indeks 1 sampai UnlockedPlots).
+-- Plot tanam yang belum ada diisi kosong oleh ProfileStore saat profil dimuat, yaitu ketika pemain bergabung.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 
 local Constants = require(ReplicatedStorage.Constants)
+local GachaTable = require(ServerScriptService.Modules.GachaTable)
+local ProfileStore = require(ServerScriptService.Modules.ProfileStore)
+local RemoteGuard = require(ServerScriptService.Modules.RemoteGuard)
+local Remotes = require(ReplicatedStorage.RemotesBootstrap)
+local SeedCatalog = require(ReplicatedStorage.SeedCatalog)
+
+local speedupItems: { [string]: { CostShards: number } } = SeedCatalog.SpeedupItems :: any
+local random = Random.new()
 
 local plotOwners: { [number]: Player } = {}
 
@@ -32,6 +43,181 @@ local function releasePlot(player: Player)
 		end
 	end
 end
+
+local function isNumber(value: any): boolean
+	return type(value) == "number"
+end
+
+local function isString(value: any): boolean
+	return type(value) == "string"
+end
+
+local function fail(reason: string): Remotes.Result
+	return { Ok = false, Error = reason }
+end
+
+local function isUnlockedPlot(profile: ProfileStore.Profile, plotIndex: number): boolean
+	return plotIndex % 1 == 0 and plotIndex >= 1 and plotIndex <= profile.UnlockedPlots
+end
+
+local function plantCrop(player: Player, plotIndex: number, seedId: string): Remotes.Result
+	if not RemoteGuard.Allow(player, "PlantCrop", 0.3) then
+		return fail("RateLimited")
+	end
+	local profile = ProfileStore.Get(player)
+	if not profile then
+		return fail("ProfileNotLoaded")
+	end
+	if profile.InDungeon == true then
+		return fail("InDungeon")
+	end
+	if not isUnlockedPlot(profile, plotIndex) then
+		return fail("InvalidPlot")
+	end
+	local seed = SeedCatalog.GetSeed(seedId)
+	if not seed then
+		return fail("UnknownSeed")
+	end
+	if seed.IsRitual then
+		return fail("RitualSeed")
+	end
+	if profile.Plots[plotIndex].SeedId ~= nil then
+		return fail("PlotOccupied")
+	end
+
+	-- Mulai dari sini jangan ada kode yang yield: transaksi harus selesai utuh.
+	if seed.CurrencyType == "Coins" then
+		if not ProfileStore.SpendCoins(player, seed.Price) then
+			return fail("InsufficientCoins")
+		end
+	elseif seed.CurrencyType == "Shards" then
+		if not ProfileStore.SpendShards(player, seed.Price) then
+			return fail("InsufficientShards")
+		end
+	elseif seed.CurrencyType ~= "Free" then
+		return fail("UnsupportedCurrency")
+	end
+	-- Cuaca, Swift Grow Pass, dan tonic belum punya sumber data di server, jadi belum berpengaruh.
+	local currentWeather: string? = nil
+	local hasSwiftGrowPass = false
+	local usedTonic = false
+	local now = os.time()
+	local plot: ProfileStore.Plot = {
+		SeedId = seedId,
+		PlantedAt = now,
+		ReadyAt = now + SeedCatalog.GetEffectiveDuration(seedId, currentWeather, hasSwiftGrowPass, usedTonic),
+		UsedTonic = usedTonic,
+		RitualSteps = 0,
+		ChronoUses = 0,
+	}
+	assert(ProfileStore.SetPlot(player, plotIndex, plot), "Plot gagal ditanami")
+	return { Ok = true, Data = { PlotIndex = plotIndex, Plot = plot } }
+end
+
+local function useSpeedup(player: Player, plotIndex: number, itemId: string): Remotes.Result
+	if not RemoteGuard.Allow(player, "UseSpeedup", 0.3) then
+		return fail("RateLimited")
+	end
+	local profile = ProfileStore.Get(player)
+	if not profile then
+		return fail("ProfileNotLoaded")
+	end
+	if profile.InDungeon == true then
+		return fail("InDungeon")
+	end
+	if not isUnlockedPlot(profile, plotIndex) then
+		return fail("InvalidPlot")
+	end
+	local plotData = profile.Plots[plotIndex] -- salinan; disimpan lewat SetPlot
+	if not plotData.SeedId then
+		return fail("PlotEmpty")
+	end
+	local seed = SeedCatalog.GetSeed(plotData.SeedId)
+	if not seed then
+		return fail("UnknownSeed")
+	end
+	if seed.IsRitual then
+		return fail("RitualSeed")
+	end
+	local item = speedupItems[itemId]
+	if not item then
+		return fail("UnknownItem")
+	end
+	-- MaxChronoUses hanya membatasi ChronoDew, dihitung per tanaman.
+	local chronoUses = plotData.ChronoUses or 0
+	if itemId == "ChronoDew" and chronoUses >= seed.MaxChronoUses then
+		return fail("ChronoLimitReached")
+	end
+
+	local now = os.time()
+	local readyAt = plotData.ReadyAt or now
+	local remaining = math.max(0, readyAt - now)
+	local cut = SeedCatalog.GetSpeedupReductionSec(itemId, remaining)
+	if cut <= 0 then
+		return fail("AlreadyReady") -- jangan memotong Shards jika tidak ada waktu yang dipotong
+	end
+	plotData.ReadyAt = math.max(now, readyAt - cut)
+	if itemId == "ChronoDew" then
+		plotData.ChronoUses = chronoUses + 1
+	end
+
+	-- Mulai dari sini jangan ada kode yang yield: transaksi harus selesai utuh.
+	if not ProfileStore.SpendShards(player, item.CostShards) then
+		return fail("InsufficientShards")
+	end
+	assert(ProfileStore.SetPlot(player, plotIndex, plotData), "Speedup gagal disimpan")
+	return { Ok = true, Data = { PlotIndex = plotIndex, Plot = plotData } }
+end
+
+local function harvestCrop(player: Player, plotIndex: number): Remotes.Result
+	if not RemoteGuard.Allow(player, "HarvestCrop", 0.3) then
+		return fail("RateLimited")
+	end
+	local profile = ProfileStore.Get(player)
+	if not profile then
+		return fail("ProfileNotLoaded")
+	end
+	if profile.InDungeon == true then
+		return fail("InDungeon")
+	end
+	if not isUnlockedPlot(profile, plotIndex) then
+		return fail("InvalidPlot")
+	end
+	local plotData = profile.Plots[plotIndex]
+	local seedId = plotData.SeedId
+	if not seedId then
+		return fail("PlotEmpty")
+	end
+	if not SeedCatalog.GetSeed(seedId) then
+		return fail("UnknownSeed")
+	end
+	if os.time() < (plotData.ReadyAt or math.huge) then
+		return fail("NotReady")
+	end
+
+	-- Mulai dari sini jangan ada kode yang yield: transaksi harus selesai utuh.
+	assert(ProfileStore.SetPlot(player, plotIndex, nil), "Plot gagal dikosongkan")
+	local tierId = SeedCatalog.RollTier(seedId)
+	local speciesId = GachaTable.PickSpecies(random:NextNumber(), tierId)
+	local pet, isNew = ProfileStore.AddPet(player, speciesId)
+	return { Ok = true, Data = { PlotIndex = plotIndex, SeedId = seedId, Pet = pet, IsNew = isNew } }
+end
+
+local function getPlotState(player: Player): Remotes.Result
+	if not RemoteGuard.Allow(player, "GetPlotState", 0.5) then
+		return fail("RateLimited")
+	end
+	local profile = ProfileStore.Get(player) -- sudah berupa salinan
+	if not profile then
+		return fail("ProfileNotLoaded")
+	end
+	return { Ok = true, Data = { UnlockedPlots = profile.UnlockedPlots, Plots = profile.Plots } }
+end
+
+Remotes.Functions.PlantCrop.OnServerInvoke = RemoteGuard.Wrap({ Args = { isNumber, isString } }, plantCrop)
+Remotes.Functions.UseSpeedup.OnServerInvoke = RemoteGuard.Wrap({ Args = { isNumber, isString } }, useSpeedup)
+Remotes.Functions.HarvestCrop.OnServerInvoke = RemoteGuard.Wrap({ Args = { isNumber } }, harvestCrop)
+Remotes.Functions.GetPlotState.OnServerInvoke = RemoteGuard.Wrap({ Args = {} }, getPlotState)
 
 if Players.MaxPlayers > Constants.MaxPlots then
 	warn(`[PlotService] MaxPlayers ({Players.MaxPlayers}) melebihi jumlah plot ({Constants.MaxPlots})`)

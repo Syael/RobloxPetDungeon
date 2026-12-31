@@ -1,12 +1,138 @@
 --!strict
--- FuseService: menggabungkan beberapa pet menjadi pet bertier lebih tinggi.
--- Kerangka: semua permintaan masih dibalas "NotImplemented".
+-- FuseService: menggabungkan pet lewat dua jalur saja, sesuai Constants.FuseRecipes:
+-- 4 Mythic -> 1 Ancient (pasti) dan 5 Ancient -> 1 DemiGod (peluang tetap, tanpa pity).
+-- Juga mengonversi satu pet Common sampai Mythic menjadi refund Essence.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 
+local Constants = require(ReplicatedStorage.Constants)
+local GachaTable = require(ServerScriptService.Modules.GachaTable)
+local ProfileStore = require(ServerScriptService.Modules.ProfileStore)
+local RemoteGuard = require(ServerScriptService.Modules.RemoteGuard)
 local Remotes = require(ReplicatedStorage.RemotesBootstrap)
 
-Remotes.Functions.FusePets.OnServerInvoke = function(_player: Player): Remotes.Result
-	-- TODO: validasi kepemilikan pet, hapus bahan, lalu tambahkan hasil fuse.
-	return { Ok = false, Error = "NotImplemented" }
+-- Refund Essence per tier. Tier yang tidak ada di sini (Ancient, DemiGod) terkunci.
+local CONVERT_ESSENCE: { [string]: number } = {
+	Common = 0,
+	Uncommon = 0,
+	Rare = 0,
+	Epic = 0,
+	Mythic = 1,
+}
+table.freeze(CONVERT_ESSENCE)
+
+local random = Random.new()
+
+local maxCount = 0
+for _, recipe in Constants.FuseRecipes do
+	maxCount = math.max(maxCount, recipe.Count)
 end
+
+-- Hanya menerima daftar string berurutan yang tidak kosong, paling banyak maxCount.
+local function isPetIdList(value: any): boolean
+	if type(value) ~= "table" then
+		return false
+	end
+	local count = 0
+	for _, petId in value do
+		count += 1
+		if count > maxCount or type(petId) ~= "string" then
+			return false
+		end
+	end
+	return count > 0 and count == #value
+end
+
+local function isString(value: any): boolean
+	return type(value) == "string"
+end
+
+local function fail(reason: string): Remotes.Result
+	return { Ok = false, Error = reason }
+end
+
+local function fusePets(player: Player, petIds: { string }): Remotes.Result
+	if not RemoteGuard.Allow(player, "FusePets", 0.8) then
+		return fail("RateLimited")
+	end
+	local profile = ProfileStore.Get(player)
+	if not profile then
+		return fail("ProfileNotLoaded")
+	end
+	if profile.InDungeon == true then
+		return fail("InDungeon")
+	end
+
+	-- Yang wajib berbeda adalah PetId (instance), bukan spesiesnya.
+	local seen: { [string]: boolean } = {}
+	local tierId: string? = nil
+	for _, petId in petIds do
+		local pet = profile.Pets[petId]
+		if seen[petId] then
+			return fail("DuplicatePet")
+		elseif not pet then
+			return fail("PetNotOwned")
+		elseif tierId and pet.TierId ~= tierId then
+			return fail("MixedTiers")
+		end
+		seen[petId] = true
+		tierId = pet.TierId
+	end
+	local recipe = if tierId then Constants.FuseRecipes[tierId] else nil
+	if not recipe then
+		return fail("TierNotFusable")
+	end
+	if #petIds ~= recipe.Count then
+		return fail("WrongPetCount")
+	end
+
+	-- Mulai dari sini jangan ada kode yang yield: transaksi harus selesai utuh.
+	if not ProfileStore.SpendFuseMaterials(player, recipe.EssenceCost, recipe.ShardCost) then
+		return fail("InsufficientMaterials")
+	end
+
+	if recipe.ResultTierId == "DemiGod" and random:NextNumber() >= Constants.DemiGodFuseChance then
+		-- Gagal: satu Ancient acak tetap milik pemain sebagai kompensasi, sisanya hangus.
+		local consumed = table.clone(petIds)
+		local returnedId = table.remove(consumed, random:NextInteger(1, #consumed)) :: string
+		assert(ProfileStore.RemovePets(player, consumed), "Bahan fuse gagal dihapus")
+		return { Ok = true, Data = { Success = false, Pet = profile.Pets[returnedId], IsNew = false } }
+	end
+
+	assert(ProfileStore.RemovePets(player, petIds), "Bahan fuse gagal dihapus")
+	local speciesId = GachaTable.PickSpecies(random:NextNumber(), recipe.ResultTierId)
+	local pet, isNew = ProfileStore.AddPet(player, speciesId)
+	return { Ok = true, Data = { Success = true, Pet = pet, IsNew = isNew } }
+end
+
+local function convertPet(player: Player, petId: string): Remotes.Result
+	if not RemoteGuard.Allow(player, "ConvertPet", 0.5) then
+		return fail("RateLimited")
+	end
+	local profile = ProfileStore.Get(player)
+	if not profile then
+		return fail("ProfileNotLoaded")
+	end
+	if profile.InDungeon == true then
+		return fail("InDungeon")
+	end
+	local pet = profile.Pets[petId]
+	if not pet then
+		return fail("PetNotOwned")
+	end
+	local essence = CONVERT_ESSENCE[pet.TierId]
+	if not essence then
+		return fail("TierNotConvertible")
+	end
+
+	-- Mulai dari sini jangan ada kode yang yield: transaksi harus selesai utuh.
+	assert(ProfileStore.RemovePets(player, { petId }), "Pet konversi gagal dihapus")
+	if essence > 0 then
+		assert(ProfileStore.AddEssence(player, essence), "Refund konversi gagal ditambahkan")
+	end
+	return { Ok = true, Data = { PetId = petId, Essence = essence } }
+end
+
+Remotes.Functions.FusePets.OnServerInvoke = RemoteGuard.Wrap({ Args = { isPetIdList } }, fusePets)
+Remotes.Functions.ConvertPet.OnServerInvoke = RemoteGuard.Wrap({ Args = { isString } }, convertPet)

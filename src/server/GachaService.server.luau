@@ -1,7 +1,6 @@
 --!strict
 -- GachaService: mengundi pet baru. Biaya dan hasil undian selalu ditentukan server.
--- Membaca atribut Player "InDungeon" (lock) dan "Luck" (pengali peluang, default 1).
--- Keduanya hanya berlaku jika dipasang dari server.
+-- Pool gacha hanya Common sampai Mythic. Atribut Player "Luck" (default 1) dipasang dari server.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -20,12 +19,15 @@ local function getLuck(player: Player): number
 end
 
 local function rollGacha(player: Player): Remotes.Result
-	if player:GetAttribute("InDungeon") == true then
-		return { Ok = false, Error = "InDungeon" }
+	if not RemoteGuard.Allow(player, "RollGacha", 0.5) then
+		return { Ok = false, Error = "RateLimited" }
 	end
 	local profile = ProfileStore.Get(player)
 	if not profile then
 		return { Ok = false, Error = "ProfileNotLoaded" }
+	end
+	if profile.InDungeon == true then
+		return { Ok = false, Error = "InDungeon" }
 	end
 	-- Jangan menambah kode yang yield di antara potong koin dan AddPet:
 	-- pemain bisa keluar di tengahnya dan kehilangan koin tanpa mendapat pet.
@@ -40,5 +42,4 @@ local function rollGacha(player: Player): Remotes.Result
 	return { Ok = true, Data = { Pet = pet, IsNew = isNew, Pity = pity } }
 end
 
-Remotes.Functions.RollGacha.OnServerInvoke =
-	RemoteGuard.Wrap({ Cooldown = Constants.GachaCooldown, Args = {} }, rollGacha)
+Remotes.Functions.RollGacha.OnServerInvoke = RemoteGuard.Wrap({ Args = {} }, rollGacha)

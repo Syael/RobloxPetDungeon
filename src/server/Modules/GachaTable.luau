@@ -1,5 +1,5 @@
 --!strict
--- GachaTable: aturan peluang gacha, yaitu bobot tier, luck, hard pity, dan pilihan spesies.
+-- GachaTable: aturan peluang gacha, yaitu bobot tier, luck, soft/hard pity, dan pilihan spesies.
 -- Tidak mengacak atau menyimpan data sendiri, supaya aturannya bisa dites dengan pasti.
 -- Parameter alpha adalah angka acak dari 0 sampai kurang dari 1, misalnya Random:NextNumber().
 
@@ -34,14 +34,19 @@ function GachaTable.GetWeights(pity: number, luck: number): ({ number }, number)
 	assert(luck == luck, "luck tidak boleh NaN")
 	local multiplier = math.clamp(luck, 1, Constants.GachaMaxLuck)
 	local guaranteed = pity + 1 >= Constants.GachaPityLimit
+	local softSteps = math.max(0, pity - Constants.GachaSoftPityStart + 1)
+	local softPity = 1 + softSteps * Constants.GachaSoftPityStep
 	local weights: { number } = {}
 	local total = 0
 	for index, tier in Constants.PetTiers do
 		local weight = tier.GachaWeight
-		if guaranteed and tier.Order < pityOrder then
-			weight = 0
-		elseif tier.Order >= luckOrder then
+		if tier.Order >= luckOrder then
 			weight *= multiplier
+		end
+		if tier.Order >= pityOrder then
+			weight *= softPity
+		elseif guaranteed then
+			weight = 0
 		end
 		weights[index] = weight
 		total += weight

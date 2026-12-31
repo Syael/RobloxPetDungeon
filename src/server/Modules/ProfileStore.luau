@@ -22,11 +22,25 @@ export type Pet = {
 	TierId: string,
 }
 
+export type Plot = {
+	SeedId: string?, -- nil = plot kosong
+	PlantedAt: number?, -- os.time() saat ditanam
+	ReadyAt: number?, -- os.time() saat bisa dipanen
+	UsedTonic: boolean?,
+	RitualSteps: number?,
+	ChronoUses: number?, -- jumlah ChronoDew yang sudah dipakai pada tanaman ini
+}
+
 export type Profile = {
 	Coins: number,
+	Essence: number, -- bahan fuse
+	Shards: number, -- bahan fuse
 	Pets: { [string]: Pet }, -- kunci: Pet.Id
 	Codex: { [string]: number }, -- jumlah pet yang pernah didapat per SpeciesId, tidak berkurang saat pet dihapus
 	GachaPity: number, -- jumlah gacha beruntun tanpa tier pity
+	UnlockedPlots: number, -- BaseUnlockedPlots sampai MaxUnlockedPlots
+	Plots: { Plot }, -- indeks 1 sampai UnlockedPlots
+	InDungeon: boolean, -- lock gacha dan fuse; selalu false saat profil dimuat
 }
 
 type ChangedCallback = (player: Player, snapshot: Profile) -> ()
@@ -47,11 +61,20 @@ local function copyProfile(profile: Profile): Profile
 	for petId, pet in profile.Pets do
 		pets[petId] = table.clone(pet)
 	end
+	local plots: { Plot } = {}
+	for index, plot in profile.Plots do
+		plots[index] = table.clone(plot)
+	end
 	return {
 		Coins = profile.Coins,
+		Essence = profile.Essence,
+		Shards = profile.Shards,
 		Pets = pets,
 		Codex = table.clone(profile.Codex),
 		GachaPity = profile.GachaPity,
+		UnlockedPlots = profile.UnlockedPlots,
+		Plots = plots,
+		InDungeon = profile.InDungeon,
 	}
 end
 
@@ -78,14 +101,52 @@ end
 
 local store = createStore()
 
+-- Plot yang belum ada atau datanya tidak lengkap menjadi plot kosong.
+local function createPlots(saved: any, unlockedPlots: number): { Plot }
+	local source = if type(saved) == "table" then saved else {}
+	local plots: { Plot } = {}
+	for index = 1, unlockedPlots do
+		local plot = source[index]
+		if
+			type(plot) == "table"
+			and type(plot.SeedId) == "string"
+			and type(plot.PlantedAt) == "number"
+			and type(plot.ReadyAt) == "number"
+		then
+			plots[index] = {
+				SeedId = plot.SeedId,
+				PlantedAt = plot.PlantedAt,
+				ReadyAt = plot.ReadyAt,
+				UsedTonic = plot.UsedTonic == true,
+				RitualSteps = if type(plot.RitualSteps) == "number" then plot.RitualSteps else 0,
+				ChronoUses = if type(plot.ChronoUses) == "number" then plot.ChronoUses else 0,
+			}
+		else
+			plots[index] = {}
+		end
+	end
+	return plots
+end
+
 -- Mengisi nilai default untuk field yang belum ada di data tersimpan.
 local function createProfile(saved: any): Profile
 	local source = if type(saved) == "table" then saved else {}
+	local unlockedPlots = math.clamp(
+		if type(source.UnlockedPlots) == "number" then math.floor(source.UnlockedPlots) else Constants.BaseUnlockedPlots,
+		Constants.BaseUnlockedPlots,
+		Constants.MaxUnlockedPlots
+	)
 	return {
 		Coins = if type(source.Coins) == "number" then source.Coins else Constants.StartingCoins,
+		Essence = if type(source.Essence) == "number" then source.Essence else 0,
+		Shards = if type(source.Shards) == "number" then source.Shards else 0,
 		Pets = if type(source.Pets) == "table" then source.Pets else {},
 		Codex = if type(source.Codex) == "table" then source.Codex else {},
 		GachaPity = if type(source.GachaPity) == "number" then source.GachaPity else 0,
+		UnlockedPlots = unlockedPlots,
+		Plots = createPlots(source.Plots, unlockedPlots),
+		-- Sengaja tidak dibaca dari data tersimpan: sesi dungeon berakhir saat pemain keluar.
+		InDungeon = false,
 	}
 end
 
@@ -96,6 +157,10 @@ local function writeAndUnlock(player: Player, token: string, data: any)
 	if status ~= "Ok" then
 		warn(`[ProfileStore] Simpan terakhir {player.UserId} gagal: {status}`)
 	end
+end
+
+local function assertPity(pity: number)
+	assert(pity >= 0 and pity < math.huge and pity % 1 == 0, "Pity harus bilangan bulat nol atau lebih")
 end
 
 local ProfileStore = {}
@@ -223,6 +288,45 @@ function ProfileStore.SpendCoins(player: Player, amount: number): boolean
 	return true
 end
 
+-- false jika profil belum dimuat atau saldo kurang. Saldo tidak berubah saat gagal.
+function ProfileStore.SpendShards(player: Player, amount: number): boolean
+	assertAmount(amount)
+	local profile = profiles[player]
+	if not profile or profile.Shards < amount then
+		return false
+	end
+	profile.Shards -= amount
+	notifyChanged(player, profile)
+	return true
+end
+
+-- false jika profil belum dimuat.
+function ProfileStore.AddEssence(player: Player, amount: number): boolean
+	assertAmount(amount)
+	local profile = profiles[player]
+	if not profile then
+		return false
+	end
+	profile.Essence += amount
+	notifyChanged(player, profile)
+	return true
+end
+
+-- Memotong Essence dan Shards sekaligus, atau tidak sama sekali.
+-- false jika profil belum dimuat atau salah satunya kurang.
+function ProfileStore.SpendFuseMaterials(player: Player, essence: number, shards: number): boolean
+	assertAmount(essence)
+	assertAmount(shards)
+	local profile = profiles[player]
+	if not profile or profile.Essence < essence or profile.Shards < shards then
+		return false
+	end
+	profile.Essence -= essence
+	profile.Shards -= shards
+	notifyChanged(player, profile)
+	return true
+end
+
 -- Menambah pet dan mencatatnya di Codex.
 -- Mengembalikan salinan pet baru dan apakah spesiesnya baru di Codex, atau nil jika profil belum dimuat.
 function ProfileStore.AddPet(player: Player, speciesId: string): (Pet?, boolean)
@@ -262,12 +366,35 @@ end
 
 -- false jika profil belum dimuat.
 function ProfileStore.SetGachaPity(player: Player, pity: number): boolean
-	assert(pity >= 0 and pity < math.huge and pity % 1 == 0, "Pity harus bilangan bulat nol atau lebih")
+	assertPity(pity)
 	local profile = profiles[player]
 	if not profile then
 		return false
 	end
 	profile.GachaPity = pity
+	notifyChanged(player, profile)
+	return true
+end
+
+-- Mengganti isi plot dengan salinan plot, atau mengosongkannya jika plot nil. Tidak yield.
+-- false jika profil belum dimuat atau plot tidak ada.
+function ProfileStore.SetPlot(player: Player, plotIndex: number, plot: Plot?): boolean
+	local profile = profiles[player]
+	if not profile or not profile.Plots[plotIndex] then
+		return false
+	end
+	profile.Plots[plotIndex] = if plot then table.clone(plot) else {}
+	notifyChanged(player, profile)
+	return true
+end
+
+-- false jika profil belum dimuat.
+function ProfileStore.SetInDungeon(player: Player, inDungeon: boolean): boolean
+	local profile = profiles[player]
+	if not profile then
+		return false
+	end
+	profile.InDungeon = inDungeon
 	notifyChanged(player, profile)
 	return true
 end
