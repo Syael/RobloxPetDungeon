@@ -1,6 +1,6 @@
 --!strict
 -- DungeonPanel: status run, pertarungan, Essence mingguan, milestone, serta masuk dan keluar dungeon.
--- Client hanya mengirim serangan tim sesuai jadwal; kerusakan dan HP musuh dihitung server.
+-- Client hanya mengirim serangan tim sesuai jadwal; kerusakan, HP musuh, dan HP pet dihitung server.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -29,7 +29,12 @@ type BattleState = {
 	ClearableAt: number, -- jam server
 }
 
-type BattleData = { State: BattleState, Team: { { PetId: string, AttackCooldown: number } } }
+-- Urut slot tim. HP 0 = kalah sampai run selesai.
+type TeamMember = { PetId: string, AttackCooldown: number, HP: number, MaxHP: number }
+
+type BattleData = { State: BattleState, Team: { TeamMember } }
+
+type TeamCell = { Instance: Frame, Name: TextLabel, HP: TextLabel, Bar: Kit.Bar }
 
 local milestoneFloors: { number } = {}
 for floor in Constants.MilestoneEssenceBonus do
@@ -45,6 +50,7 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 	local modifier: string? = nil -- hanya diketahui dari balasan server
 	local lastFetch = -math.huge
 	local battle: BattleState? = nil
+	local team: { TeamMember } = {}
 	local battleId = 0 -- naik setiap pertarungan baru, supaya loop serangan yang lama berhenti
 	local lastHit = ""
 
@@ -61,15 +67,28 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		battle = new
 	end
 
+	local function getPetName(petId: string): string
+		local profile = State.Get()
+		local pet = if profile then profile.Pets[petId] else nil
+		return if pet then Catalog.PetName(pet) else "Pet"
+	end
+
+	local function isAlive(petId: string): boolean
+		for _, member in team do
+			if member.PetId == petId then
+				return member.HP > 0
+			end
+		end
+		return false
+	end
+
 	local function attackOnce(id: number, petId: string)
 		local data = Api.CallQuietly(Remotes.Functions.PetAttackTick, petId)
 		if not data or id ~= battleId then
 			return
 		end
 		updateBattle(data.State)
-		local profile = State.Get()
-		local pet = if profile then profile.Pets[petId] else nil
-		local name = if pet then Catalog.PetName(pet) else data.SpeciesId
+		local name = getPetName(petId)
 		lastHit = if data.IsSkill
 			then `{name} used {data.SkillName}: {Catalog.Number(data.Damage)} DMG!`
 			else `{name} hit for {Catalog.Number(data.Damage)} DMG`
@@ -86,14 +105,16 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		lastHit = ""
 		if not data then
 			battle = nil
+			team = {}
 			return
 		end
 		battle = data.State
+		team = data.Team
 		local id = battleId
 		for _, member in data.Team do
 			task.spawn(function()
 				local nextAttack = os.clock()
-				while isFighting(id) do
+				while isFighting(id) and isAlive(member.PetId) do
 					task.spawn(attackOnce, id, member.PetId)
 					nextAttack = math.max(nextAttack + member.AttackCooldown, os.clock())
 					task.wait(nextAttack - os.clock())
@@ -101,6 +122,18 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 			end)
 		end
 	end
+
+	Remotes.Events.DungeonStateChanged.OnClientEvent:Connect(function(data: any)
+		if data.DefeatedOnFloor then
+			modifier = nil
+			startBattle(nil)
+			Toast.Error(`Your team was defeated on Floor {data.DefeatedOnFloor}. Rewards from cleared floors are kept.`)
+		elseif battle and data.Battle.State.Floor == battle.Floor then
+			updateBattle(data.Battle.State)
+			team = data.Battle.Team
+		end
+		refresh()
+	end)
 
 	window = Window.Create(parent, "Dungeon", function()
 		refresh()
@@ -141,13 +174,44 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		TextWrapped = false,
 	})
+	local teamFrame = Kit.Create("Frame", {
+		Name = "Team",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, 72),
+		Size = UDim2.new(1, 0, 0, 58),
+	}, { Kit.List(8, { FillDirection = Enum.FillDirection.Horizontal }) })
+	local teamCells: { TeamCell } = {}
+	for slot = 1, Constants.DungeonTeamSize do
+		local name = Kit.Label({
+			FontFace = Theme.Bold,
+			Size = UDim2.new(1, 0, 0, 18),
+			TextSize = 13,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			TextWrapped = false,
+		})
+		local bar = Kit.Bar(Theme.Sage, { Position = UDim2.fromOffset(0, 22), Size = UDim2.new(1, 0, 0, 12) })
+		local hp = Kit.Label({
+			Position = UDim2.fromOffset(0, 38),
+			Size = UDim2.new(1, 0, 0, 18),
+			TextColor3 = Theme.TextMuted,
+			TextSize = 13,
+			TextWrapped = false,
+		})
+		local cell: Frame = Kit.Create("Frame", {
+			BackgroundTransparency = 1,
+			LayoutOrder = slot,
+			Parent = teamFrame,
+			Size = UDim2.new(1 / Constants.DungeonTeamSize, -6, 1, 0),
+		}, { name, bar.Instance, hp })
+		teamCells[slot] = { Instance = cell, Name = name, HP = hp, Bar = bar }
+	end
 	local battleFrame: Frame = Kit.Create("Frame", {
 		Name = "Battle",
 		BackgroundTransparency = 1,
-		LayoutOrder = 2,
-		Size = UDim2.new(1, -10, 0, 66),
+		LayoutOrder = 1, -- paling atas, supaya HP tim terlihat tanpa menggulir di layar pendek
+		Size = UDim2.new(1, -10, 0, 130),
 		Visible = false,
-	}, { enemyText, enemyBar.Instance, hitText })
+	}, { enemyText, enemyBar.Instance, hitText, teamFrame })
 	local essenceText = Kit.Label({ Size = UDim2.new(1, 0, 0, 20), TextSize = 15 })
 	local essenceBar = Kit.Bar(Theme.Sage, { Position = UDim2.fromOffset(0, 24), Size = UDim2.new(1, 0, 0, 12) })
 
@@ -191,7 +255,7 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 			Name = "Status",
 			BackgroundColor3 = Theme.Card,
 			BorderSizePixel = 0,
-			LayoutOrder = 1,
+			LayoutOrder = 2,
 			Size = UDim2.new(1, -10, 0, 84),
 		}, { Kit.Corner(12), Kit.Stroke(Theme.Wood, 1.5), title, status }),
 		battleFrame,
@@ -305,6 +369,17 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 				else `Wave {battle.Wave}/{battle.WaveCount} · {enemy} {Catalog.Number(battle.EnemyHP)}/{Catalog.Number(battle.EnemyMaxHP)} HP`
 			enemyBar.Set(battle.EnemyHP / battle.EnemyMaxHP)
 			hitText.Text = lastHit
+			for slot, cell in teamCells do
+				local member = team[slot]
+				cell.Instance.Visible = member ~= nil
+				if member then
+					cell.Name.Text = getPetName(member.PetId)
+					cell.HP.Text = if member.HP > 0
+						then `{Catalog.Number(member.HP)}/{Catalog.Number(member.MaxHP)} HP`
+						else "Defeated"
+					cell.Bar.Set(member.HP / member.MaxHP)
+				end
+			end
 			local waitLeft = math.ceil(battle.ClearableAt - workspace:GetServerTimeNow())
 			clear.SetEnabled(battle.IsCleared and waitLeft <= 0)
 			clear.SetText(

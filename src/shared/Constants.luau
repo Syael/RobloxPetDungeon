@@ -217,6 +217,10 @@ local Constants = {
 	WaveHPShares = WAVE_HP_SHARES,
 	BossFloorInterval = 5, -- wave terakhir di setiap lantai kelipatan ini adalah boss
 	BossHPMultiplier = 1.5,
+	EnemyBaseATK = 12, -- kerusakan satu serangan musuh di lantai 1
+	EnemyATKGrowth = 1.1, -- pengali kerusakan per lantai
+	BossATKMultiplier = 1.5,
+	EnemyAttackInterval = 2, -- detik antar serangan musuh
 	-- Trade
 	MAX_TRADE_PETS = 5, -- per pemain dalam satu trade
 	TradableTiers = TRADABLE_TIERS,

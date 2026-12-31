@@ -2,6 +2,7 @@
 -- DungeonService: mengatur masuk dungeon, penyelesaian lantai F1 sampai F25, dan hadiahnya.
 -- Lantai, modifier, waktu, dan hadiah selalu ditentukan server. Selama InDungeon, gacha, fuse, konversi,
 -- dan plot terkunci. Lantai baru bisa diselesaikan setelah semua wave dikalahkan lewat PetAttackTick.
+-- Musuh membalas sesuai jadwal server. Jika semua pet kalah, run berakhir; hadiah lantai yang sudah selesai tetap ada.
 -- Sesi aktif hanya ada di memori server; progres dan hadiah ada di ProfileStore.
 
 local HttpService = game:GetService("HttpService")
@@ -21,7 +22,16 @@ local START_FLOOR = 1 -- setiap run selalu mulai dari sini
 -- Kelonggaran untuk jeda jaringan yang naik turun. Rata-rata serangan tetap tidak bisa melebihi AttackCooldown.
 local ATTACK_TOLERANCE_SEC = 0.15
 
+-- Selama masih hidup, pet ini diserang lebih dulu.
+local TANK_ARCHETYPES: { [PetCatalog.PetArchetype]: boolean } = {
+	Tank = true,
+	["Heavy Tank"] = true,
+	["Support/Tank"] = true,
+}
+
 type Fighter = {
+	Slot: number, -- urutan giliran diserang, 1 = pet terkuat
+	HP: number, -- 0 = kalah sampai run selesai; HP maksimal ada di Stats.HP
 	SpeciesId: string,
 	Stats: PetCatalog.ResolvedCombatStat,
 	NextAttackAt: number, -- os.clock()
@@ -47,6 +57,7 @@ type Session = {
 	InFlightLock: boolean, -- true selama satu permintaan sedang diproses
 	Fighters: { [string]: Fighter }, -- tim run ini; kunci: PetId, stat dihitung sekali saat run dimulai
 	Battle: Battle?, -- nil = tidak ada run aktif
+	LastTargetSlot: number, -- Slot yang terakhir diserang musuh
 	LastExitAt: number?, -- untuk ReentryCooldownSec
 }
 
@@ -57,7 +68,7 @@ local function getSession(player: Player): Session
 	if existing then
 		return existing
 	end
-	local session: Session = { FloorStartedAt = 0, InFlightLock = false, Fighters = {} }
+	local session: Session = { FloorStartedAt = 0, InFlightLock = false, Fighters = {}, LastTargetSlot = 0 }
 	sessions[player.UserId] = session
 	return session
 end
@@ -67,6 +78,7 @@ local function endRun(session: Session)
 	session.FloorStartedAt = 0
 	session.Fighters = {}
 	session.Battle = nil
+	session.LastTargetSlot = 0
 	session.ActiveModifier = nil
 end
 
@@ -82,7 +94,14 @@ local function createFighters(profile: ProfileStore.Profile): { [string]: Fighte
 			local averageHit = stats.ATK * (Constants.SkillEveryHits - 1 + stats.SkillMultiplier) / Constants.SkillEveryHits
 			table.insert(candidates, {
 				PetId = petId,
-				Fighter = { SpeciesId = pet.SpeciesId, Stats = stats, NextAttackAt = 0, Hits = 0 },
+				Fighter = {
+					Slot = 0, -- diisi setelah diurutkan
+					HP = stats.HP,
+					SpeciesId = pet.SpeciesId,
+					Stats = stats,
+					NextAttackAt = 0,
+					Hits = 0,
+				},
 				Power = averageHit * stats.AttackSpeed,
 			})
 		end
@@ -95,7 +114,9 @@ local function createFighters(profile: ProfileStore.Profile): { [string]: Fighte
 	end)
 	local fighters: { [string]: Fighter } = {}
 	for index = 1, math.min(#candidates, Constants.DungeonTeamSize) do
-		fighters[candidates[index].PetId] = candidates[index].Fighter
+		local candidate = candidates[index]
+		candidate.Fighter.Slot = index
+		fighters[candidate.PetId] = candidate.Fighter
 	end
 	return fighters
 end
@@ -130,15 +151,71 @@ local function getBattleData(session: Session): any
 	end
 	local team = {}
 	for petId, fighter in session.Fighters do
-		table.insert(team, {
+		team[fighter.Slot] = {
 			PetId = petId,
 			AttackCooldown = fighter.Stats.AttackCooldown,
-		})
+			HP = fighter.HP,
+			MaxHP = fighter.Stats.HP,
+		}
 	end
 	return { State = table.clone(session.Battle), Team = team }
 end
 
-local function startFloorTimer(session: Session, floor: number)
+-- Pet hidup dengan Slot berikutnya setelah LastTargetSlot, lalu kembali ke awal. Tank didahulukan.
+-- nil jika semua pet sudah kalah.
+local function pickTarget(session: Session): Fighter?
+	local hasTank = false
+	for _, fighter in session.Fighters do
+		if fighter.HP > 0 and TANK_ARCHETYPES[fighter.Stats.Archetype] then
+			hasTank = true
+		end
+	end
+	local target: Fighter? = nil
+	local bestDistance = math.huge
+	for _, fighter in session.Fighters do
+		if fighter.HP > 0 and (not hasTank or TANK_ARCHETYPES[fighter.Stats.Archetype]) then
+			local distance = (fighter.Slot - session.LastTargetSlot - 1) % Constants.DungeonTeamSize
+			if distance < bestDistance then
+				target, bestDistance = fighter, distance
+			end
+		end
+	end
+	return target
+end
+
+-- Satu serangan musuh. Tidak yield.
+local function enemyAttack(player: Player, session: Session, battle: Battle)
+	local target = pickTarget(session)
+	if not target then
+		return
+	end
+	local multiplier = if battle.IsBoss then Constants.BossATKMultiplier else 1
+	local damage = math.round(Constants.EnemyBaseATK * Constants.EnemyATKGrowth ^ (battle.Floor - 1) * multiplier)
+	target.HP = math.max(0, target.HP - damage)
+	session.LastTargetSlot = target.Slot
+	if pickTarget(session) then
+		Remotes.Events.DungeonStateChanged:FireClient(player, { Battle = getBattleData(session) })
+		return
+	end
+	-- Semua pet kalah. Hadiah lantai yang sudah selesai sudah ada di profil sejak CompleteFloor.
+	ProfileStore.SetInDungeon(player, false, 0)
+	session.LastExitAt = os.time()
+	endRun(session)
+	Remotes.Events.DungeonStateChanged:FireClient(player, { DefeatedOnFloor = battle.Floor })
+end
+
+-- Berhenti sendiri saat lantai selesai, atau saat battle ini sudah diganti atau dihapus.
+local function runEnemyAttacks(player: Player, session: Session, battle: Battle)
+	while true do
+		task.wait(Constants.EnemyAttackInterval)
+		if session.Battle ~= battle or battle.IsCleared then
+			return
+		end
+		enemyAttack(player, session, battle)
+	end
+end
+
+local function startFloor(player: Player, session: Session, floor: number)
 	session.FloorStartedAt = os.time()
 	-- Deterministik: lantai yang sama selalu mendapat modifier yang sama.
 	session.ActiveModifier = Constants.ModifierPool[(floor - 1) % #Constants.ModifierPool + 1]
@@ -154,6 +231,7 @@ local function startFloorTimer(session: Session, floor: number)
 	}
 	startWave(battle, 1)
 	session.Battle = battle
+	task.spawn(runEnemyAttacks, player, session, battle)
 end
 
 local function isOptionalNumber(value: any): boolean
@@ -182,7 +260,7 @@ local function withLock(session: Session, action: () -> Remotes.Result): Remotes
 	return result
 end
 
-local function enterDungeon(player: Player, startFloor: number?): Remotes.Result
+local function enterDungeon(player: Player, requestedFloor: number?): Remotes.Result
 	if not RemoteGuard.Allow(player, "EnterDungeon", 0.5) then
 		return fail("RateLimited")
 	end
@@ -199,7 +277,7 @@ local function enterDungeon(player: Player, startFloor: number?): Remotes.Result
 			return fail("ReentryCooldown")
 		end
 		-- Client tidak boleh memilih lantai: lantai tinggi hanya bisa dicapai dengan menyelesaikan lantai sebelumnya.
-		if startFloor ~= nil and startFloor ~= START_FLOOR then
+		if requestedFloor ~= nil and requestedFloor ~= START_FLOOR then
 			return fail("InvalidFloor")
 		end
 		local floor = START_FLOOR
@@ -212,7 +290,7 @@ local function enterDungeon(player: Player, startFloor: number?): Remotes.Result
 		assert(ProfileStore.SetInDungeon(player, true, floor), "Gagal masuk dungeon")
 		session.RunId = HttpService:GenerateGUID(false)
 		session.Fighters = fighters
-		startFloorTimer(session, floor)
+		startFloor(player, session, floor)
 		return {
 			Ok = true,
 			Data = {
@@ -257,7 +335,13 @@ local function clearFloor(player: Player): Remotes.Result
 		if reward.Completed then
 			endRun(session)
 		else
-			startFloorTimer(session, reward.CurrentFloor)
+			-- Hanya pet yang masih hidup yang pulih.
+			for _, fighter in session.Fighters do
+				if fighter.HP > 0 then
+					fighter.HP = fighter.Stats.HP
+				end
+			end
+			startFloor(player, session, reward.CurrentFloor)
 		end
 		return {
 			Ok = true,
@@ -332,6 +416,9 @@ local function petAttackTick(player: Player, petId: string): Remotes.Result
 	if not fighter then
 		return fail("PetNotInRun")
 	end
+	if fighter.HP <= 0 then
+		return fail("PetDefeated")
+	end
 	local now = os.clock()
 	if now < fighter.NextAttackAt - ATTACK_TOLERANCE_SEC then
 		return fail("AttackTooFast")
@@ -385,9 +472,9 @@ local function onPlayerRemoving(player: Player)
 end
 
 local guardedEnterDungeon = RemoteGuard.Wrap({ Args = { isOptionalNumber } }, enterDungeon)
-Remotes.Functions.EnterDungeon.OnServerInvoke = function(player: Player, startFloor: any): Remotes.Result
-	-- Selalu meneruskan satu argumen, supaya InvokeServer() tanpa startFloor tetap lolos hitungan argumen.
-	return guardedEnterDungeon(player, startFloor)
+Remotes.Functions.EnterDungeon.OnServerInvoke = function(player: Player, requestedFloor: any): Remotes.Result
+	-- Selalu meneruskan satu argumen, supaya InvokeServer() tanpa requestedFloor tetap lolos hitungan argumen.
+	return guardedEnterDungeon(player, requestedFloor)
 end
 Remotes.Functions.ClearFloor.OnServerInvoke = RemoteGuard.Wrap({ Args = {} }, clearFloor)
 Remotes.Functions.LeaveDungeon.OnServerInvoke = RemoteGuard.Wrap({ Args = {} }, leaveDungeon)
