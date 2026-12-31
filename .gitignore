@@ -1,0 +1,34 @@
+# Hasil build Rojo di root proyek
+/*.rbxl
+/*.rbxlx
+/*.rbxm
+/*.rbxmx
+
+# File kunci Roblox Studio
+*.rbxl.lock
+*.rbxlx.lock
+
+# Dibuat otomatis oleh Rojo / Luau LSP
+sourcemap.json
+
+# Paket Wally
+/Packages/
+/ServerPackages/
+/DevPackages/
+
+# Cadangan otomatis Blender
+*.blend[0-9]*
+
+# Rahasia
+.env
+.env.*
+!.env.example
+
+# Pengaturan lokal
+.claude/settings.local.json
+
+# File sistem
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
