@@ -1,5 +1,5 @@
 --!strict
--- Hud: saldo di atas layar dan tombol menu di sisi kiri.
+-- Hud: saldo di atas layar dan tombol menu dua kolom di sisi kiri.
 
 local Catalog = require(script.Parent.Catalog)
 local Kit = require(script.Parent.Kit)
@@ -47,7 +47,8 @@ local function createBalance(parent: Instance, name: string, dotColor: Color3, l
 	return value
 end
 
-function Hud.Create(parent: Instance, menu: { MenuItem })
+-- Mengembalikan tombol menu, dengan urutan yang sama seperti menu.
+function Hud.Create(parent: Instance, menu: { MenuItem }): { Kit.Button }
 	local balances = Kit.Create("Frame", {
 		Name = "Balances",
 		AnchorPoint = Vector2.new(0.5, 0),
@@ -69,14 +70,18 @@ function Hud.Create(parent: Instance, menu: { MenuItem })
 		BackgroundTransparency = 1,
 		Parent = parent,
 		Position = UDim2.new(0, 10, 0.42, 0),
-		Size = UDim2.fromOffset(88, #menu * 54 - 8),
-	}, { Kit.List(8) })
+		Size = UDim2.fromOffset(180, math.ceil(#menu / 2) * 54 - 8),
+	}, {
+		Kit.Create("UIGridLayout", {
+			CellPadding = UDim2.fromOffset(8, 8),
+			CellSize = UDim2.fromOffset(86, 46),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	local menuButtons: { Kit.Button } = {}
 	for index, item in menu do
-		Kit.Button(item.Text, item.Color, {
-			LayoutOrder = index,
-			Parent = buttons,
-			Size = UDim2.new(1, 0, 0, 46),
-		}, item.OnClick)
+		menuButtons[index] =
+			Kit.Button(item.Text, item.Color, { LayoutOrder = index, Parent = buttons }, item.OnClick)
 	end
 
 	State.OnChanged(function(profile)
@@ -84,6 +89,7 @@ function Hud.Create(parent: Instance, menu: { MenuItem })
 		essence.Text = Catalog.Number(profile.Essence)
 		shards.Text = Catalog.Number(profile.Shards)
 	end)
+	return menuButtons
 end
 
 return table.freeze(Hud)

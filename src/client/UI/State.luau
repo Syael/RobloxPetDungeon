@@ -20,6 +20,11 @@ export type Profile = {
 	GachaPity: number,
 	UnlockedPlots: number,
 	Plots: { Plot },
+	WeeklyEssenceEarned: number,
+	WeeklyResetAt: number,
+	ClaimedMilestoneFloors: { number },
+	CurrentFloor: number,
+	InDungeon: boolean,
 }
 
 local profile: Profile? = nil

@@ -73,3 +73,51 @@ Setiap Model punya 4 socket berupa `Attachment`, dengan nama persis:
 - [ ] Ada `AuraOrigin`, `HeadSocket`, `BackSocket`, `WeaponSocket`
 - [ ] `HitFrame`: `CanCollide = false`, `Massless = true`, tersambung ke `RootAnchor`
 - [ ] File sumber ada di `assets/`, bukan `src/`
+
+# ATURAN KERJA & EFISIENSI TOKEN
+- Jangan memindai ulang, membaca, atau mengaudit seluruh proyek kecuali diminta secara eksplisit.
+- Modul yang sudah selesai/terverifikasi (jangan disentuh atau di-review ulang tanpa izin):
+  - PlayerDataService, ProfileStore, RemotesBootstrap, RemoteGuard
+  - PlotService, GachaService, FuseService, DungeonService (25 lantai), DungeonTelemetry
+  - TradeService (RequestTrade, RespondTrade, SetTradeOffer sudah OK)
+- Fokus HANYA pada file dan fungsi yang disebut di prompt.
+- Lakukan edit parsial saja (jangan tulis ulang seluruh file jika tidak perlu).
+- Jangan lakukan refactor di luar cakupan tugas.
+- Jika menjalankan build/test (rojo build / runtime check), cukup laporkan ringkasan lolos atau baris error-nya saja; jangan tempel seluruh log panjang.
+- Jawab singkat, langsung ke poin, tanpa penjelasan bertele-tele.
+
+## Status Proyek
+
+- UI Panel 1 & 2 (HUD, notifikasi, Gacha, Inventory, Garden) selesai dan lolos typecheck, rojo build, serta 28 simulasi klik.
+- UI Panel 3 & 4 (TradePanel, DungeonPanel, ShopPanel, PetGrid) selesai dan lolos typecheck, rojo build, serta 66 simulasi klik.
+- Tombol Clear Floor khusus Studio (`RunService:IsStudio()`) selesai, ada di DungeonPanel.
+
+## Catatan Teknis
+
+- DungeonService masih menerima masuk langsung ke lantai mana pun. Validasinya perlu dikunci di sisi server sebelum rilis.
+
+## Template Prompt
+
+Teks di bawah ini hanya contoh prompt, bukan aturan kerja. Status terbaru ada di "Status Proyek".
+
+Fokus hanya pada: [nama file / fungsi, misal: src/server/TopupService.server.luau].
+Tugas:
+1. [aksi spesifik 1]
+2. [aksi spesifik 2]
+
+Batasan:
+- Jangan baca, cek ulang, atau refactor file/modul lain yang sudah selesai.
+- Edit hanya bagian yang diperlukan.
+- Saat cek syntax/build, laporkan hanya status lolos atau pesan error.
+- Jawab ringkas dalam bentuk poin.
+
+Perbarui CLAUDE.md tanpa mengubah aturan efisiensi yang sudah ada. Tambahkan poin berikut ke daftar status proyek:
+
+- UI Panel 1 & 2 (Gacha + Inventory, Plot, HUD, notifikasi) selesai dan lolos typecheck, rojo build, serta 28 simulasi klik: src/client/Main.client.luau dan src/client/UI/ (Theme, Kit, Catalog, State, Api, Toast, Dialog, Window, Hud, GachaPanel, InventoryPanel, GardenPanel). Jangan di-refactor ulang.
+- Gaya UI: Cozy Warm / Soft Fantasy, bahasa utama Inggris.
+- Catatan teknis: nilai refund konversi masih tercatat di dua tempat (FuseService dan teks di InventoryPanel). Saat tahap polishing nanti, pindahkan ke satu sumber di src/shared/Constants.luau.
+- Belum dikerjakan: UI Panel 3 (Trade), UI Panel 4 (Dungeon + Topup), dan tombol Clear Floor khusus Studio (RunService:IsStudio()).
+
+Batasan:
+- Jangan ubah file kode apa pun, hanya perbarui CLAUDE.md.
+- Laporkan hanya daftar baris yang ditambahkan.

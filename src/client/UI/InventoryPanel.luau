@@ -9,6 +9,7 @@ local Api = require(script.Parent.Api)
 local Catalog = require(script.Parent.Catalog)
 local Dialog = require(script.Parent.Dialog)
 local Kit = require(script.Parent.Kit)
+local PetGrid = require(script.Parent.PetGrid)
 local State = require(script.Parent.State)
 local Theme = require(script.Parent.Theme)
 local Toast = require(script.Parent.Toast)
@@ -25,67 +26,6 @@ type Tab = {
 	Button: Kit.Button,
 	Refresh: (profile: State.Profile) -> (),
 }
-
-type PetGrid = {
-	Scroll: ScrollingFrame,
-	Refresh: (profile: State.Profile, accepts: (pet: State.Pet) -> boolean, selected: { [string]: boolean }) -> number,
-}
-
--- Kartu dipakai ulang antar pembaruan, supaya inventory besar tidak dibangun ulang setiap kali profil berubah.
-local function createPetGrid(parent: Instance, emptyText: string, props: { [string]: any }, onClick: (petId: string) -> ()): PetGrid
-	local cards: { [string]: Kit.PetCard } = {}
-	local scroll = Kit.Scroll(props, { Kit.Grid(Kit.PetCardSize), Kit.Padding(4, 4) })
-	scroll.Parent = parent
-	local empty = Kit.Label({
-		Parent = parent,
-		Position = props.Position,
-		Size = props.Size,
-		Text = emptyText,
-		TextColor3 = Theme.TextMuted,
-		TextXAlignment = Enum.TextXAlignment.Center,
-	})
-	return {
-		Scroll = scroll,
-		Refresh = function(profile, accepts, selected)
-			for petId, card in cards do
-				local pet = profile.Pets[petId]
-				if not pet or not accepts(pet) then
-					card.Instance:Destroy()
-					cards[petId] = nil
-				end
-			end
-			local pets: { State.Pet } = {}
-			for _, pet in profile.Pets do
-				if accepts(pet) then
-					table.insert(pets, pet)
-				end
-			end
-			table.sort(pets, function(a: State.Pet, b: State.Pet): boolean
-				local orderA, orderB = Catalog.Tiers[a.TierId].Order, Catalog.Tiers[b.TierId].Order
-				if orderA ~= orderB then
-					return orderA > orderB
-				elseif a.SpeciesId ~= b.SpeciesId then
-					return a.SpeciesId < b.SpeciesId
-				end
-				return a.Id < b.Id
-			end)
-			for index, pet in pets do
-				local card = cards[pet.Id]
-				if not card then
-					card = Kit.PetCard(Catalog.SpeciesName(pet.SpeciesId), pet.TierId, nil, function()
-						onClick(pet.Id)
-					end)
-					cards[pet.Id] = card
-					card.Instance.Parent = scroll
-				end
-				card.Instance.LayoutOrder = index
-				card.SetSelected(selected[pet.Id] == true)
-			end
-			empty.Visible = #pets == 0
-			return #pets
-		end,
-	}
-end
 
 local function createPage(parent: Instance, name: string): Frame
 	return Kit.Create("Frame", {
@@ -120,7 +60,7 @@ end
 local function createPetsPage(page: Frame, requestRefresh: () -> ()): (profile: State.Profile) -> ()
 	local selectedId: string? = nil
 	local info = createFooterText(page)
-	local grid = createPetGrid(page, "No pets yet. Try the Gacha or harvest your Garden!", {
+	local grid = PetGrid.Create(page, "No pets yet. Try the Gacha or harvest your Garden!", {
 		Size = UDim2.new(1, 0, 1, -FOOTER_HEIGHT),
 	}, function(petId)
 		selectedId = if selectedId == petId then nil else petId
@@ -208,7 +148,7 @@ local function createFusePage(page: Frame, requestRefresh: () -> ()): (profile: 
 		TextSize = 13,
 	})
 	local info = createFooterText(page)
-	local grid = createPetGrid(page, "You have no pets of this tier.", {
+	local grid = PetGrid.Create(page, "You have no pets of this tier.", {
 		Position = UDim2.fromOffset(0, 62),
 		Size = UDim2.new(1, 0, 1, -62 - FOOTER_HEIGHT),
 	}, function(petId)

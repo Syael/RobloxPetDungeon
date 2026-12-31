@@ -133,7 +133,7 @@ function GardenPanel.Create(parent: Instance): Window.Window
 			end
 			local plot = profile.Plots[index]
 			if not plot then
-				Toast.Error("This plot is locked.")
+				Toast.Error("This plot is locked. Get more plots in the Shop.")
 			elseif plot.SeedId == nil then
 				plotIndex = index
 				view = "Seeds"

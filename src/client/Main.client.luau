@@ -8,14 +8,17 @@ local Remotes = require(ReplicatedStorage:WaitForChild("RemotesBootstrap"))
 local UI = script.Parent:WaitForChild("UI")
 local Api = require(UI.Api)
 local Dialog = require(UI.Dialog)
+local DungeonPanel = require(UI.DungeonPanel)
 local GachaPanel = require(UI.GachaPanel)
 local GardenPanel = require(UI.GardenPanel)
 local Hud = require(UI.Hud)
 local InventoryPanel = require(UI.InventoryPanel)
 local Kit = require(UI.Kit)
+local ShopPanel = require(UI.ShopPanel)
 local State = require(UI.State)
 local Theme = require(UI.Theme)
 local Toast = require(UI.Toast)
+local TradePanel = require(UI.TradePanel)
 
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 
@@ -37,11 +40,24 @@ Toast.Mount(createScreen("Toasts", 4))
 local garden = GardenPanel.Create(panelScreen)
 local gacha = GachaPanel.Create(panelScreen)
 local inventory = InventoryPanel.Create(panelScreen)
-Hud.Create(hudScreen, {
+local dungeon = DungeonPanel.Create(panelScreen)
+local shop = ShopPanel.Create(panelScreen)
+local tradeButton: Kit.Button? = nil
+local trade = TradePanel.Create(panelScreen, function(requestCount)
+	if tradeButton then
+		tradeButton.SetText(if requestCount > 0 then `Trade ({requestCount})` else "Trade")
+		tradeButton.SetColor(if requestCount > 0 then Theme.Gold else Theme.Panel)
+	end
+end)
+local menuButtons = Hud.Create(hudScreen, {
 	{ Text = "Garden", Color = Theme.Sage, OnClick = garden.Toggle },
 	{ Text = "Gacha", Color = Theme.Gold, OnClick = gacha.Toggle },
 	{ Text = "Pets", Color = Theme.Panel, OnClick = inventory.Toggle },
+	{ Text = "Trade", Color = Theme.Panel, OnClick = trade.Toggle },
+	{ Text = "Dungeon", Color = Theme.Panel, OnClick = dungeon.Toggle },
+	{ Text = "Shop", Color = Theme.Gold, OnClick = shop.Toggle },
 })
+tradeButton = menuButtons[4]
 
 Remotes.Events.ProfileUpdated.OnClientEvent:Connect(State.Set)
 

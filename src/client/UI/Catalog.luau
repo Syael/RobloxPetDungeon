@@ -46,6 +46,15 @@ function Catalog.Duration(seconds: number): string
 	return `{rest}s`
 end
 
+-- Untuk waktu yang bisa berhari-hari: "3d 4h".
+function Catalog.LongDuration(seconds: number): string
+	local days = math.floor(math.max(0, seconds) / 86400)
+	if days == 0 then
+		return Catalog.Duration(seconds)
+	end
+	return `{days}d {math.floor(seconds % 86400 / 3600)}h`
+end
+
 -- Bobot per tier menjadi "Common 70% · Rare 30%", urut dari tier terendah.
 function Catalog.Odds(weights: { [string]: number }): string
 	local total = 0

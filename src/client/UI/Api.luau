@@ -19,21 +19,52 @@ local MESSAGES: { [string]: string } = {
 	NotReady = "Not ready to harvest yet.",
 	AlreadyReady = "This plant is already ready.",
 	ChronoLimitReached = "No Chrono Dew uses left on this plant.",
+	-- Trade
+	InvalidTarget = "That player is not here anymore.",
+	InTrade = "Finish your current trade first.",
+	PartnerUnavailable = "That player can't trade right now.",
+	RequestPending = "You already sent a trade request.",
+	RequestNotFound = "That trade request has expired.",
+	NotInTrade = "That trade is already over.",
+	OfferChanged = "The offer changed. Check it and confirm again.",
+	TradeExecuting = "The trade is being completed.",
+	EmptyOffer = "Add at least one pet to the trade.",
+	TierNotTradable = "That tier can't be traded.",
+	-- Dungeon
+	NotInDungeon = "You're not in a dungeon.",
+	InvalidRun = "This run has ended. Leave and enter again.",
+	ReentryCooldown = "Wait a moment before entering again.",
+	TooFast = "This floor can't be cleared yet.",
+	Busy = "Still working on your last request.",
+	-- Topup
+	ProductUnavailable = "This item isn't for sale yet.",
+	PurchaseInProgress = "Finish your current purchase first.",
+	PlotTierLocked = "Buy the previous plot expansion first.",
+	PlotTierOwned = "You already have this expansion.",
+	WeeklyCoinLimit = "You reached this week's Coin purchase limit.",
+	AlreadyOwned = "You already own this.",
+	PromptFailed = "Couldn't open the purchase window. Try again.",
 	ConnectionFailed = "Couldn't reach the server. Try again.",
 }
 
+-- Gagal yang pesannya sudah ditampilkan lewat event TradeStateChanged.
+local SILENT: { [string]: boolean } = { SaveFailed = true, TradePending = true }
+
 local Api = {}
 
--- Yield. Mengembalikan Data jika berhasil. Jika gagal, menampilkan pesan dan mengembalikan nil.
+-- Yield. Mengembalikan Data jika berhasil, atau true jika server tidak mengirim Data. Jika gagal, menampilkan pesan dan mengembalikan nil.
 function Api.Call(remote: RemoteFunction, ...: any): any?
 	local ok, response = pcall(remote.InvokeServer, remote, ...)
 	local result: Remotes.Result = if ok and type(response) == "table"
 		then response :: any
 		else { Ok = false, Error = "ConnectionFailed" }
 	if result.Ok then
-		return result.Data
+		return if result.Data == nil then true else result.Data
 	end
-	Toast.Error(MESSAGES[result.Error or ""] or "Something went wrong. Try again.")
+	local reason = result.Error or ""
+	if not SILENT[reason] then
+		Toast.Error(MESSAGES[reason] or "Something went wrong. Try again.")
+	end
 	return nil
 end
 
