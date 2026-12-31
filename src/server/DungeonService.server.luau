@@ -13,6 +13,7 @@ local Constants = require(ReplicatedStorage.Constants)
 local PetCatalog = require(ReplicatedStorage.Modules.PetCatalog)
 local ProfileStore = require(ServerScriptService.Modules.ProfileStore)
 local RemoteGuard = require(ServerScriptService.Modules.RemoteGuard)
+local WeatherService = require(ServerScriptService.Modules.WeatherService)
 local Remotes = require(ReplicatedStorage.RemotesBootstrap)
 
 local START_FLOOR = 1 -- setiap run selalu mulai dari sini
@@ -317,7 +318,7 @@ local function getDungeonState(player: Player): Remotes.Result
 end
 
 -- Satu serangan satu pet. Batas frekuensinya per pet sesuai AttackCooldown, jadi tidak memakai RemoteGuard.Allow.
--- Kerusakan selalu dihitung server. Efek khusus di SkillDesc belum diterapkan, hanya SkillMultiplier.
+-- Kerusakan selalu dihitung server. Dari efek skill, baru SkillMultiplier dan bonus cuaca yang diterapkan.
 local function petAttackTick(player: Player, petId: string): Remotes.Result
 	local session = getSession(player)
 	local battle = session.Battle
@@ -340,7 +341,11 @@ local function petAttackTick(player: Player, petId: string): Remotes.Result
 	fighter.NextAttackAt = math.max(now, fighter.NextAttackAt) + stats.AttackCooldown
 	fighter.Hits += 1
 	local isSkill = fighter.Hits % Constants.SkillEveryHits == 0
-	local damage = if isSkill then math.round(stats.ATK * stats.SkillMultiplier) else stats.ATK
+	local damage = math.round(
+		stats.ATK
+			* (if isSkill then stats.SkillMultiplier else 1)
+			* WeatherService.GetWeatherDamageMultiplier(fighter.SpeciesId)
+	)
 	damageEnemy(battle, damage)
 	return {
 		Ok = true,
