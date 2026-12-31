@@ -82,7 +82,7 @@ function GardenPanel.Create(parent: Instance): Window.Window
 			return false
 		end
 		local tier = Catalog.Tiers[data.Pet.TierId]
-		local text = `Harvested {Catalog.SpeciesName(data.Pet.SpeciesId)} ({Catalog.TierName(data.Pet.TierId)})`
+		local text = `Harvested {Catalog.PetName(data.Pet)} ({Catalog.TierName(data.Pet.TierId)})`
 		Toast.Show(if data.IsNew then `{text} - new Codex entry!` else text, if tier then tier.Color else nil)
 		return true
 	end

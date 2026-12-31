@@ -38,7 +38,9 @@ local function rollGacha(player: Player): Remotes.Result
 	local speciesId = GachaTable.PickSpecies(random:NextNumber(), tierId)
 	local pity = GachaTable.NextPity(profile.GachaPity, tierId)
 	ProfileStore.SetGachaPity(player, pity)
-	local pet, isNew = ProfileStore.AddPet(player, speciesId)
+	local mutationId = GachaTable.PickMutation(random:NextNumber())
+	local sizeId = GachaTable.PickSize(random:NextNumber())
+	local pet, isNew = ProfileStore.AddPet(player, speciesId, mutationId, sizeId)
 	return { Ok = true, Data = { Pet = pet, IsNew = isNew, Pity = pity } }
 end
 

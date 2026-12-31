@@ -112,7 +112,7 @@ PetCatalog.CombatStats = {
 	},
 	ClayWorm = {
 		BaseHP = 170, BaseATK = 20, AttackSpeed = 0.85, SkillMultiplier = 1.9, Archetype = "Tank",
-		SkillName = "Sprout Peck", SkillDesc = "+8% DMG Fl. 1-3", -- Padanan SeedChick
+		SkillName = "Sprout Peck", SkillDesc = "+8% DMG on Floors 1-3", -- Padanan SeedChick
 	},
 	PebbleFrog = {
 		BaseHP = 165, BaseATK = 25, AttackSpeed = 1.05, SkillMultiplier = 1.9, Archetype = "Balanced",
@@ -126,19 +126,19 @@ PetCatalog.CombatStats = {
 	},
 	DewSnail = {
 		BaseHP = 290, BaseATK = 32, AttackSpeed = 0.85, SkillMultiplier = 2.0, Archetype = "Tank",
-		SkillName = "Dew Trail", SkillDesc = "+8% SPD party",
+		SkillName = "Dew Trail", SkillDesc = "+8% party SPD",
 	},
 	PollenBee = {
 		BaseHP = 210, BaseATK = 42, AttackSpeed = 1.40, SkillMultiplier = 2.1, Archetype = "Assassin",
-		SkillName = "Honey Rush", SkillDesc = "+12% SPD awal Floor", -- Padanan AmberBee
+		SkillName = "Honey Rush", SkillDesc = "+12% SPD at floor start", -- Padanan AmberBee
 	},
 	SunChick = {
 		BaseHP = 250, BaseATK = 41, AttackSpeed = 1.15, SkillMultiplier = 2.1, Archetype = "Balanced",
-		SkillName = "Calm Wing", SkillDesc = "-10% CD Burst", -- Padanan MistMoth
+		SkillName = "Calm Wing", SkillDesc = "-10% burst cooldown", -- Padanan MistMoth
 	},
 	LeafGecko = {
 		BaseHP = 275, BaseATK = 43, AttackSpeed = 1.10, SkillMultiplier = 2.1, Archetype = "Bruiser",
-		SkillName = "Shell Guard", SkillDesc = "-10% DMG masuk", -- Padanan BarkBeetle
+		SkillName = "Shell Guard", SkillDesc = "-10% damage taken", -- Padanan BarkBeetle
 	},
 
 	-- RARE (5)
@@ -148,73 +148,73 @@ PetCatalog.CombatStats = {
 	},
 	MistAxolotl = {
 		BaseHP = 510, BaseATK = 64, AttackSpeed = 1.05, SkillMultiplier = 2.4, Archetype = "Support/Tank",
-		SkillName = "Chill Bite", SkillDesc = "+12% DMG Mini-Boss", -- Padanan FrostPip
+		SkillName = "Chill Bite", SkillDesc = "+12% DMG vs mini-bosses", -- Padanan FrostPip
 	},
 	GlowShroom = {
 		BaseHP = 540, BaseATK = 66, AttackSpeed = 0.95, SkillMultiplier = 2.4, Archetype = "Tank",
-		SkillName = "Spore Rot", SkillDesc = "Racun 3s tiap 6s",
+		SkillName = "Spore Rot", SkillDesc = "3s poison every 6s",
 	},
 	AmberBeetle = {
 		BaseHP = 560, BaseATK = 72, AttackSpeed = 0.90, SkillMultiplier = 2.4, Archetype = "Bruiser",
-		SkillName = "Crusher Claw", SkillDesc = "+10% DMG masuk", -- Padanan CoralCrab
+		SkillName = "Crusher Claw", SkillDesc = "+10% damage taken", -- Padanan CoralCrab
 	},
 	CinderMantis = {
 		BaseHP = 440, BaseATK = 88, AttackSpeed = 1.35, SkillMultiplier = 2.5, Archetype = "Assassin",
-		SkillName = "Solar Glint", SkillDesc = "+15% Crit DMG Floor biasa", -- Padanan SunGecko
+		SkillName = "Solar Glint", SkillDesc = "+15% Crit DMG on normal floors", -- Padanan SunGecko
 	},
 
 	-- MYTHIC (5)
 	LotusKoi = {
 		BaseHP = 920, BaseATK = 125, AttackSpeed = 1.05, SkillMultiplier = 2.7, Archetype = "Support/Tank",
-		SkillName = "Tidal Surge", SkillDesc = "+20% DMG Rain",
+		SkillName = "Tidal Surge", SkillDesc = "+20% DMG in Rain",
 	},
 	BrambleWolf = {
 		BaseHP = 900, BaseATK = 145, AttackSpeed = 1.25, SkillMultiplier = 2.7, Archetype = "Bruiser",
-		SkillName = "Solar Fang", SkillDesc = "+20% DMG Sunburst", -- Padanan FlareHound
+		SkillName = "Solar Fang", SkillDesc = "+20% DMG in Sunburst", -- Padanan FlareHound
 	},
 	SporeMoth = {
 		BaseHP = 820, BaseATK = 150, AttackSpeed = 1.30, SkillMultiplier = 2.8, Archetype = "Striker",
-		SkillName = "Spore Crown", SkillDesc = "+22% DMG SporeNight", -- Padanan MycelStag
+		SkillName = "Spore Crown", SkillDesc = "+22% DMG in SporeNight", -- Padanan MycelStag
 	},
 	ThornGriffin = {
 		BaseHP = 980, BaseATK = 155, AttackSpeed = 1.15, SkillMultiplier = 2.8, Archetype = "Bruiser",
-		SkillName = "Gale Talon", SkillDesc = "2x serang tiap ke-5", -- Padanan StormOwl
+		SkillName = "Gale Talon", SkillDesc = "Every 5th attack hits twice", -- Padanan StormOwl
 	},
 	AuroraJelly = {
 		BaseHP = 950, BaseATK = 162, AttackSpeed = 1.20, SkillMultiplier = 2.9, Archetype = "Mage/AoE",
-		SkillName = "Prism Rend", SkillDesc = "Abaikan 20% armor", -- Padanan CrystalLynx
+		SkillName = "Prism Rend", SkillDesc = "Ignores 20% armor", -- Padanan CrystalLynx
 	},
 
 	-- ANCIENT (4)
 	JadeTurtle = {
 		BaseHP = 2050, BaseATK = 210, AttackSpeed = 0.85, SkillMultiplier = 3.0, Archetype = "Heavy Tank",
-		SkillName = "Bastion Roar", SkillDesc = "+25% Boss DMG, +2s buff",
+		SkillName = "Bastion Roar", SkillDesc = "+25% Boss DMG, buffs last +2s",
 	},
 	SolarStag = {
 		BaseHP = 1620, BaseATK = 265, AttackSpeed = 1.20, SkillMultiplier = 3.1, Archetype = "Striker",
-		SkillName = "Crown Strike", SkillDesc = "+30% Boss DMG, +10% Shards Boss", -- Padanan GildedGriffin
+		SkillName = "Crown Strike", SkillDesc = "+30% Boss DMG, +10% Boss Shards", -- Padanan GildedGriffin
 	},
 	MyceliumOwl = {
 		BaseHP = 1580, BaseATK = 280, AttackSpeed = 1.25, SkillMultiplier = 3.2, Archetype = "Mage/AoE",
-		SkillName = "Rift Howl", SkillDesc = "+25% Crit DMG party 4s", -- Padanan AetherWolf
+		SkillName = "Rift Howl", SkillDesc = "+25% party Crit DMG for 4s", -- Padanan AetherWolf
 	},
 	ObsidianBoar = {
 		BaseHP = 2150, BaseATK = 275, AttackSpeed = 0.95, SkillMultiplier = 3.1, Archetype = "Bruiser",
-		SkillName = "Titanic Charge", SkillDesc = "+4% DMG/Floor, maks +20%",
+		SkillName = "Titanic Charge", SkillDesc = "+4% DMG per floor, up to +20%",
 	},
 
 	-- DEMIGOD (3)
 	SolsticeFox = {
 		BaseHP = 3150, BaseATK = 530, AttackSpeed = 1.45, SkillMultiplier = 3.4, Archetype = "Burst/Assassin",
-		SkillName = "Solar Flare", SkillDesc = "260% DPS + Burn 4s (Apex Strike tiap 10s)",
+		SkillName = "Solar Flare", SkillDesc = "260% DPS and 4s burn (Apex Strike every 10s)",
 	},
 	VerdantDragon = {
 		BaseHP = 3850, BaseATK = 520, AttackSpeed = 1.15, SkillMultiplier = 3.5, Archetype = "Apex Bruiser",
-		SkillName = "Verdant Roar", SkillDesc = "240% DPS + +10% SPD & regen 5s (Apex Strike tiap 10s)",
+		SkillName = "Verdant Roar", SkillDesc = "240% DPS, +10% SPD and regen for 5s (Apex Strike every 10s)",
 	},
 	EclipsePhoenix = {
 		BaseHP = 3400, BaseATK = 580, AttackSpeed = 1.30, SkillMultiplier = 3.5, Archetype = "Apex Nuker",
-		SkillName = "Eclipse Execute", SkillDesc = "280% DPS, +40% DMG HP Boss <=30% (Apex Strike tiap 10s)",
+		SkillName = "Eclipse Execute", SkillDesc = "280% DPS, +40% DMG to bosses at 30% HP or less (Apex Strike every 10s)",
 	},
 } :: { [string]: CombatStat }
 

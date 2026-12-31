@@ -87,7 +87,7 @@ local function createOfferColumn(layoutOrder: number): OfferColumn
 						LayoutOrder = index,
 						Parent = rows,
 						Size = UDim2.new(1, 0, 0, 36),
-						Text = `{Catalog.SpeciesName(pet.SpeciesId)}\n{Catalog.TierName(pet.TierId)}`,
+						Text = `{Catalog.PetName(pet)}\n{Catalog.TierName(pet.TierId)}`,
 						TextWrapped = true,
 					})
 				)

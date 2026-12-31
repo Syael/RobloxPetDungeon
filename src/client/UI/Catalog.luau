@@ -4,6 +4,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Constants = require(ReplicatedStorage:WaitForChild("Constants"))
+local PetCatalog = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("PetCatalog"))
+local State = require(script.Parent.State)
 
 local Catalog = {}
 
@@ -17,9 +19,9 @@ for _, species in Constants.PetSpecies do
 	Catalog.Species[species.Id] = species
 end
 
-function Catalog.SpeciesName(speciesId: string): string
-	local species = Catalog.Species[speciesId]
-	return if species then species.DisplayName else speciesId
+-- Nama spesies beserta ukuran dan mutasinya, misalnya "Giant Golden Moss Pup".
+function Catalog.PetName(pet: State.Pet): string
+	return PetCatalog.GetDisplayName(pet.SpeciesId, pet.MutationId, pet.SizeId)
 end
 
 function Catalog.TierName(tierId: string): string
@@ -66,6 +68,21 @@ function Catalog.Odds(weights: { [string]: number }): string
 		local weight = weights[tier.Id]
 		if weight and weight > 0 then
 			table.insert(parts, string.format("%s %.4g%%", tier.DisplayName, weight / total * 100))
+		end
+	end
+	return table.concat(parts, " · ")
+end
+
+-- "Golden 2% · Crystal 1%", tanpa entri yang namanya dilewati.
+function Catalog.WeightedOdds(entries: { Constants.WeightedId }, skipId: string): string
+	local total = 0
+	for _, entry in entries do
+		total += entry.Weight
+	end
+	local parts: { string } = {}
+	for _, entry in entries do
+		if entry.Id ~= skipId and entry.Weight > 0 then
+			table.insert(parts, string.format("%s %.4g%%", entry.Id, entry.Weight / total * 100))
 		end
 	end
 	return table.concat(parts, " · ")

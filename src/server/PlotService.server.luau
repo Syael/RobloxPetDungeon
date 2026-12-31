@@ -200,7 +200,9 @@ local function harvestCrop(player: Player, plotIndex: number): Remotes.Result
 	assert(ProfileStore.SetPlot(player, plotIndex, nil), "Plot gagal dikosongkan")
 	local tierId = SeedCatalog.RollTier(seedId)
 	local speciesId = GachaTable.PickSpecies(random:NextNumber(), tierId)
-	local pet, isNew = ProfileStore.AddPet(player, speciesId)
+	local mutationId = GachaTable.PickMutation(random:NextNumber())
+	local sizeId = GachaTable.PickSize(random:NextNumber())
+	local pet, isNew = ProfileStore.AddPet(player, speciesId, mutationId, sizeId)
 	return { Ok = true, Data = { PlotIndex = plotIndex, SeedId = seedId, Pet = pet, IsNew = isNew } }
 end
 

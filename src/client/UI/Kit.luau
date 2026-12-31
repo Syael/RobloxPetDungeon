@@ -95,7 +95,7 @@ function Kit.TextOn(background: Color3): Color3
 	return if onLight >= onDark then Theme.Text else Color3.new(1, 1, 1)
 end
 
-function Kit.Label(props: Props): TextLabel
+function Kit.Label(props: Props, children: { Instance }?): TextLabel
 	local merged: Props = {
 		BackgroundTransparency = 1,
 		FontFace = Theme.Body,
@@ -107,7 +107,7 @@ function Kit.Label(props: Props): TextLabel
 	for key, value in props do
 		merged[key] = value
 	end
-	return Kit.Create("TextLabel", merged)
+	return Kit.Create("TextLabel", merged, children)
 end
 
 -- Klik berikutnya diabaikan selama onClick masih berjalan, jadi satu aksi tidak terkirim dua kali.
@@ -279,9 +279,9 @@ function Kit.PetCard(name: string, tierId: string?, note: string?, onClick: (() 
 			Position = UDim2.fromOffset(4, 62),
 			Size = UDim2.new(1, -8, 0, 34),
 			Text = name,
-			TextSize = 14,
+			TextScaled = true, -- nama dengan ukuran dan mutasi bisa panjang
 			TextXAlignment = Enum.TextXAlignment.Center,
-		}),
+		}, { Kit.Create("UITextSizeConstraint", { MaxTextSize = 14, MinTextSize = 9 }) }),
 	})
 	if tierId then
 		Kit.TierChip(tierId, {

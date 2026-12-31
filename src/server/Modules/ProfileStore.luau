@@ -24,6 +24,8 @@ export type Pet = {
 	Id: string,
 	SpeciesId: string,
 	TierId: string,
+	MutationId: string?, -- kunci di PetCatalog.MutationMultipliers; nil = tanpa mutasi
+	SizeId: string?, -- kunci di PetCatalog.SizeMultipliers; nil = ukuran normal
 }
 
 export type Plot = {
@@ -525,15 +527,21 @@ function ProfileStore.SpendFuseMaterials(player: Player, essence: number, shards
 	return true
 end
 
--- Menambah pet dan mencatatnya di Codex.
+-- Menambah pet dan mencatatnya di Codex. Tanpa mutationId dan sizeId, pet memakai stat dasar.
 -- Mengembalikan salinan pet baru dan apakah spesiesnya baru di Codex, atau nil jika profil belum dimuat.
-function ProfileStore.AddPet(player: Player, speciesId: string): (Pet?, boolean)
+function ProfileStore.AddPet(player: Player, speciesId: string, mutationId: string?, sizeId: string?): (Pet?, boolean)
 	local tierId = assert(tierBySpecies[speciesId], `Spesies pet tidak dikenal: {speciesId}`)
 	local profile = profiles[player]
 	if not profile then
 		return nil, false
 	end
-	local pet: Pet = { Id = HttpService:GenerateGUID(false), SpeciesId = speciesId, TierId = tierId }
+	local pet: Pet = {
+		Id = HttpService:GenerateGUID(false),
+		SpeciesId = speciesId,
+		TierId = tierId,
+		MutationId = mutationId,
+		SizeId = sizeId,
+	}
 	profile.Pets[pet.Id] = pet
 	local obtained = profile.Codex[speciesId] or 0
 	profile.Codex[speciesId] = obtained + 1

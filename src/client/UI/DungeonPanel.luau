@@ -1,9 +1,8 @@
 --!strict
--- DungeonPanel: status run, Essence mingguan, milestone, serta masuk dan keluar dungeon.
--- Tombol Clear Floor hanya untuk pengujian di Studio, karena sistem pertarungan belum ada.
+-- DungeonPanel: status run, pertarungan, Essence mingguan, milestone, serta masuk dan keluar dungeon.
+-- Client hanya mengirim serangan tim sesuai jadwal; kerusakan dan HP musuh dihitung server.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 
 local Constants = require(ReplicatedStorage:WaitForChild("Constants"))
 local Remotes = require(ReplicatedStorage:WaitForChild("RemotesBootstrap"))
@@ -16,7 +15,21 @@ local Theme = require(script.Parent.Theme)
 local Toast = require(script.Parent.Toast)
 local Window = require(script.Parent.Window)
 
+local TICK = 0.25
 local FETCH_INTERVAL = 1 -- jeda minimal GetDungeonState saat panel dibuka-tutup dengan cepat
+
+type BattleState = {
+	Floor: number,
+	Wave: number,
+	WaveCount: number,
+	EnemyHP: number,
+	EnemyMaxHP: number,
+	IsBoss: boolean,
+	IsCleared: boolean,
+	ClearableAt: number, -- jam server
+}
+
+type BattleData = { State: BattleState, Team: { { PetId: string, AttackCooldown: number } } }
 
 local milestoneFloors: { number } = {}
 for floor in Constants.MilestoneEssenceBonus do
@@ -31,6 +44,63 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 	local refresh: () -> ()
 	local modifier: string? = nil -- hanya diketahui dari balasan server
 	local lastFetch = -math.huge
+	local battle: BattleState? = nil
+	local battleId = 0 -- naik setiap pertarungan baru, supaya loop serangan yang lama berhenti
+	local lastHit = ""
+
+	-- Balasan serangan bisa datang tidak berurutan; keadaan yang lebih lama diabaikan.
+	local function updateBattle(new: BattleState)
+		local current = battle
+		if
+			current
+			and current.Floor == new.Floor
+			and (new.Wave < current.Wave or (new.Wave == current.Wave and new.EnemyHP > current.EnemyHP))
+		then
+			return
+		end
+		battle = new
+	end
+
+	local function attackOnce(id: number, petId: string)
+		local data = Api.CallQuietly(Remotes.Functions.PetAttackTick, petId)
+		if not data or id ~= battleId then
+			return
+		end
+		updateBattle(data.State)
+		local profile = State.Get()
+		local pet = if profile then profile.Pets[petId] else nil
+		local name = if pet then Catalog.PetName(pet) else data.SpeciesId
+		lastHit = if data.IsSkill
+			then `{name} used {data.SkillName}: {Catalog.Number(data.Damage)} DMG!`
+			else `{name} hit for {Catalog.Number(data.Damage)} DMG`
+	end
+
+	local function isFighting(id: number): boolean
+		local current = battle
+		return id == battleId and current ~= nil and not current.IsCleared
+	end
+
+	-- data nil = tidak ada pertarungan.
+	local function startBattle(data: BattleData?)
+		battleId += 1
+		lastHit = ""
+		if not data then
+			battle = nil
+			return
+		end
+		battle = data.State
+		local id = battleId
+		for _, member in data.Team do
+			task.spawn(function()
+				local nextAttack = os.clock()
+				while isFighting(id) do
+					task.spawn(attackOnce, id, member.PetId)
+					nextAttack = math.max(nextAttack + member.AttackCooldown, os.clock())
+					task.wait(nextAttack - os.clock())
+				end
+			end)
+		end
+	end
 
 	window = Window.Create(parent, "Dungeon", function()
 		refresh()
@@ -40,6 +110,9 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 			local data = Api.Call(Remotes.Functions.GetDungeonState)
 			if data then
 				modifier = data.ActiveModifier
+				if not battle then
+					startBattle(data.Battle)
+				end
 				refresh()
 			end
 		end
@@ -58,6 +131,23 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		TextSize = 15,
 		TextYAlignment = Enum.TextYAlignment.Top,
 	})
+	local enemyText = Kit.Label({ FontFace = Theme.Bold, Size = UDim2.new(1, 0, 0, 22) })
+	local enemyBar = Kit.Bar(Theme.Clay, { Position = UDim2.fromOffset(0, 26), Size = UDim2.new(1, 0, 0, 16) })
+	local hitText = Kit.Label({
+		Position = UDim2.fromOffset(0, 46),
+		Size = UDim2.new(1, 0, 0, 20),
+		TextColor3 = Theme.TextMuted,
+		TextSize = 14,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		TextWrapped = false,
+	})
+	local battleFrame: Frame = Kit.Create("Frame", {
+		Name = "Battle",
+		BackgroundTransparency = 1,
+		LayoutOrder = 2,
+		Size = UDim2.new(1, -10, 0, 66),
+		Visible = false,
+	}, { enemyText, enemyBar.Instance, hitText })
 	local essenceText = Kit.Label({ Size = UDim2.new(1, 0, 0, 20), TextSize = 15 })
 	local essenceBar = Kit.Bar(Theme.Sage, { Position = UDim2.fromOffset(0, 24), Size = UDim2.new(1, 0, 0, 12) })
 
@@ -104,17 +194,18 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 			LayoutOrder = 1,
 			Size = UDim2.new(1, -10, 0, 84),
 		}, { Kit.Corner(12), Kit.Stroke(Theme.Wood, 1.5), title, status }),
+		battleFrame,
 		Kit.Create("Frame", {
 			Name = "Essence",
 			BackgroundTransparency = 1,
-			LayoutOrder = 2,
+			LayoutOrder = 3,
 			Size = UDim2.new(1, -10, 0, 38),
 		}, { essenceText, essenceBar.Instance }),
 		Kit.Create("Frame", {
 			Name = "Milestones",
 			AutomaticSize = Enum.AutomaticSize.Y,
 			BackgroundTransparency = 1,
-			LayoutOrder = 3,
+			LayoutOrder = 4,
 			Size = UDim2.new(1, -10, 0, 0),
 		}, milestoneChildren),
 	})
@@ -128,25 +219,24 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		Size = UDim2.new(1, 0, 0, 48),
 	}, { Kit.List(10, { FillDirection = Enum.FillDirection.Horizontal }) })
 
-	local clear: Kit.Button? = nil
-	if RunService:IsStudio() then
-		clear = Kit.Button("Clear Floor (Studio)", Theme.Gold, {
-			LayoutOrder = 2,
-			Parent = footer,
-			Size = UDim2.new(0.5, -5, 1, 0),
-		}, function()
-			local data = Api.Call(Remotes.Functions.ClearFloor)
-			if not data then
-				return
-			end
-			modifier = data.ActiveModifier
-			Toast.Show(
-				`Floor {data.Floor} cleared: +{data.Shards} Shards, +{data.Essence} Essence`
-					.. (if data.Completed then ". Dungeon complete!" else "")
-			)
-			refresh()
-		end)
-	end
+	local clear = Kit.Button("Next Floor", Theme.Gold, {
+		LayoutOrder = 2,
+		Parent = footer,
+		Size = UDim2.new(0.5, -5, 1, 0),
+		Visible = false,
+	}, function()
+		local data = Api.Call(Remotes.Functions.ClearFloor)
+		if not data then
+			return
+		end
+		modifier = data.ActiveModifier
+		Toast.Show(
+			`Floor {data.Floor} cleared: +{data.Shards} Shards, +{data.Essence} Essence`
+				.. (if data.Completed then ". Dungeon complete!" else "")
+		)
+		startBattle(data.Battle)
+		refresh()
+	end)
 	local main = Kit.Button("Enter Dungeon", Theme.Sage, {
 		LayoutOrder = 1,
 		Parent = footer,
@@ -161,6 +251,7 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 			local data = Api.Call(Remotes.Functions.EnterDungeon)
 			if data then
 				modifier = data.ActiveModifier
+				startBattle(data.Battle)
 				refresh()
 			end
 			return
@@ -174,6 +265,7 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		})
 		if confirmed and Api.Call(Remotes.Functions.LeaveDungeon) then
 			modifier = nil
+			startBattle(nil)
 			refresh()
 		end
 	end)
@@ -203,15 +295,38 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 
 		main.SetText(if profile.InDungeon then "Leave Dungeon" else "Enter Dungeon")
 		main.SetColor(if profile.InDungeon then Theme.Clay else Theme.Sage)
-		local showClear = clear ~= nil and profile.InDungeon
-		main.Instance.Size = if showClear then UDim2.new(0.5, -5, 1, 0) else UDim2.fromScale(1, 1)
-		if clear then
-			clear.Instance.Visible = showClear
+		main.Instance.Size = if profile.InDungeon then UDim2.new(0.5, -5, 1, 0) else UDim2.fromScale(1, 1)
+		clear.Instance.Visible = profile.InDungeon
+		battleFrame.Visible = profile.InDungeon and battle ~= nil
+		if battle then
+			local enemy = if battle.IsBoss then "Boss" else "Enemy"
+			enemyText.Text = if battle.IsCleared
+				then "All waves defeated!"
+				else `Wave {battle.Wave}/{battle.WaveCount} · {enemy} {Catalog.Number(battle.EnemyHP)}/{Catalog.Number(battle.EnemyMaxHP)} HP`
+			enemyBar.Set(battle.EnemyHP / battle.EnemyMaxHP)
+			hitText.Text = lastHit
+			local waitLeft = math.ceil(battle.ClearableAt - workspace:GetServerTimeNow())
+			clear.SetEnabled(battle.IsCleared and waitLeft <= 0)
+			clear.SetText(
+				if not battle.IsCleared
+					then "Fighting..."
+					elseif waitLeft > 0 then `Next Floor in {waitLeft}s`
+					elseif battle.Floor >= Constants.MaxFloors then "Finish Dungeon"
+					else "Next Floor"
+			)
 		end
 	end
 
 	State.OnChanged(function()
 		refresh()
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(TICK)
+			if battle then
+				refresh()
+			end
+		end
 	end)
 	return window
 end

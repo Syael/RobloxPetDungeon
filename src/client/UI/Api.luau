@@ -34,6 +34,8 @@ local MESSAGES: { [string]: string } = {
 	NotInDungeon = "You're not in a dungeon.",
 	InvalidRun = "This run has ended. Leave and enter again.",
 	ReentryCooldown = "Wait a moment before entering again.",
+	EnemiesRemaining = "Defeat every wave first.",
+	NoFighters = "You need at least one pet that can fight.",
 	TooFast = "This floor can't be cleared yet.",
 	Busy = "Still working on your last request.",
 	-- Topup
@@ -52,12 +54,20 @@ local SILENT: { [string]: boolean } = { SaveFailed = true, TradePending = true }
 
 local Api = {}
 
+local function request(remote: RemoteFunction, ...: any): Remotes.Result
+	local ok, response = pcall(remote.InvokeServer, remote, ...)
+	return if ok and type(response) == "table" then response :: any else { Ok = false, Error = "ConnectionFailed" }
+end
+
+-- Yield. Seperti Call, tetapi tanpa pesan gagal. Untuk aksi otomatis yang sering dikirim.
+function Api.CallQuietly(remote: RemoteFunction, ...: any): any?
+	local result = request(remote, ...)
+	return if result.Ok then result.Data else nil
+end
+
 -- Yield. Mengembalikan Data jika berhasil, atau true jika server tidak mengirim Data. Jika gagal, menampilkan pesan dan mengembalikan nil.
 function Api.Call(remote: RemoteFunction, ...: any): any?
-	local ok, response = pcall(remote.InvokeServer, remote, ...)
-	local result: Remotes.Result = if ok and type(response) == "table"
-		then response :: any
-		else { Ok = false, Error = "ConnectionFailed" }
+	local result = request(remote, ...)
 	if result.Ok then
 		return if result.Data == nil then true else result.Data
 	end

@@ -61,7 +61,7 @@ function PetGrid.Create(
 			for index, pet in pets do
 				local card = cards[pet.Id]
 				if not card then
-					card = Kit.PetCard(Catalog.SpeciesName(pet.SpeciesId), pet.TierId, nil, function()
+					card = Kit.PetCard(Catalog.PetName(pet), pet.TierId, nil, function()
 						onClick(pet.Id)
 					end)
 					cards[pet.Id] = card

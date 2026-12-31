@@ -88,7 +88,7 @@ local function createPetsPage(page: Frame, requestRefresh: () -> ()): (profile: 
 			return
 		end
 		local essence = CONVERT_ESSENCE[pet.TierId] or 0
-		local name = Catalog.SpeciesName(pet.SpeciesId)
+		local name = Catalog.PetName(pet)
 		local confirmed = Dialog.Ask({
 			Title = `Convert {name}?`,
 			Text = if essence > 0
@@ -121,12 +121,12 @@ local function createPetsPage(page: Frame, requestRefresh: () -> ()): (profile: 
 		elseif CONVERT_ESSENCE[pet.TierId] == nil then
 			info.Text = `{Catalog.TierName(pet.TierId)} pets can't be converted.`
 		else
-			info.Text = `{Catalog.SpeciesName(pet.SpeciesId)} selected. Converts into {CONVERT_ESSENCE[pet.TierId]} Essence.`
+			info.Text = `{Catalog.PetName(pet)} selected. Converts into {CONVERT_ESSENCE[pet.TierId]} Essence.`
 		end
-		local stats = if pet then PetCatalog.GetCombatStats(pet.SpeciesId, nil, nil) else nil
+		local stats = if pet then PetCatalog.GetCombatStats(pet.SpeciesId, pet.MutationId, pet.SizeId) else nil
 		skill.Visible = stats ~= nil
 		if stats then
-			skill.Text = `{stats.Archetype} · {stats.SkillName}\n{stats.SkillDesc}`
+			skill.Text = `{stats.Archetype} · HP {Catalog.Number(stats.HP)} · ATK {Catalog.Number(stats.ATK)}\n{stats.SkillName}: {stats.SkillDesc}`
 		end
 		grid.Scroll.Size = UDim2.new(1, 0, 1, -FOOTER_HEIGHT - (if stats then SKILL_HEIGHT else 0))
 		convert.SetEnabled(pet ~= nil and CONVERT_ESSENCE[pet.TierId] ~= nil)
@@ -216,7 +216,7 @@ local function createFusePage(page: Frame, requestRefresh: () -> ()): (profile: 
 		selected = {}
 		requestRefresh()
 		if data.Pet then
-			local name = Catalog.SpeciesName(data.Pet.SpeciesId)
+			local name = Catalog.PetName(data.Pet)
 			Dialog.Ask({
 				Title = if data.Success then "Fusion success!" else "The fusion failed",
 				Text = if data.Success then `{name} joined your pets.` else `{name} was returned to you.`,

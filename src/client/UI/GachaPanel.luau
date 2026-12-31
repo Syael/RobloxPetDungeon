@@ -66,7 +66,7 @@ function GachaPanel.Create(parent: Instance): Window.Window
 		local scale: UIScale = Kit.Create("UIScale", { Scale = if pet then 0.6 else 1 })
 		local children: { Instance } = { scale }
 		if pet then
-			local name = Catalog.SpeciesName(pet.SpeciesId)
+			local name = Catalog.PetName(pet)
 			table.insert(
 				children,
 				Kit.PetOrb(name, pet.TierId, {
@@ -165,7 +165,10 @@ function GachaPanel.Create(parent: Instance): Window.Window
 			AutomaticSize = Enum.AutomaticSize.Y,
 			LayoutOrder = 3,
 			Size = UDim2.new(1, -10, 0, 0),
-			Text = `Base odds. {Catalog.TierName(Constants.GachaPityTierId)} and better become more likely after {Constants.GachaSoftPityStart} misses in a row.`,
+			Text = `Base odds. {Catalog.TierName(Constants.GachaPityTierId)} and better become more likely after {Constants.GachaSoftPityStart} misses in a row.\nMutations: {Catalog.WeightedOdds(Constants.MutationWeights, "None")}\nSizes: {Catalog.WeightedOdds(
+				Constants.SizeWeights,
+				""
+			)}`,
 			TextColor3 = Theme.TextMuted,
 			TextSize = 14,
 		}),

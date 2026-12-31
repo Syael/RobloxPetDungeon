@@ -1,11 +1,12 @@
 --!strict
--- GachaTable: aturan peluang gacha, yaitu bobot tier, luck, soft/hard pity, dan pilihan spesies.
+-- GachaTable: aturan peluang gacha, yaitu bobot tier, luck, soft/hard pity, pilihan spesies, mutasi, dan ukuran.
 -- Tidak mengacak atau menyimpan data sendiri, supaya aturannya bisa dites dengan pasti.
 -- Parameter alpha adalah angka acak dari 0 sampai kurang dari 1, misalnya Random:NextNumber().
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Constants = require(ReplicatedStorage.Constants)
+local PetCatalog = require(ReplicatedStorage.Modules.PetCatalog)
 
 local orderByTier: { [string]: number } = {}
 local speciesByTier: { [string]: { string } } = {}
@@ -20,11 +21,38 @@ for tierId, speciesIds in speciesByTier do
 	assert(#speciesIds > 0, `Tier {tierId} belum punya spesies`)
 end
 
+for _, entry in Constants.MutationWeights do
+	assert(PetCatalog.MutationMultipliers[entry.Id], `Mutasi tidak dikenal: {entry.Id}`)
+end
+for _, entry in Constants.SizeWeights do
+	assert(PetCatalog.SizeMultipliers[entry.Id], `Ukuran tidak dikenal: {entry.Id}`)
+end
+
 local pityOrder = orderByTier[Constants.GachaPityTierId]
 local luckOrder = orderByTier[Constants.GachaLuckTierId]
 
 local function assertAlpha(alpha: number)
 	assert(alpha >= 0 and alpha < 1, "alpha harus dari 0 sampai kurang dari 1")
+end
+
+local function pickWeighted(alpha: number, entries: { Constants.WeightedId }): string
+	assertAlpha(alpha)
+	local total = 0
+	for _, entry in entries do
+		total += entry.Weight
+	end
+	local remaining = alpha * total
+	local picked = ""
+	for _, entry in entries do
+		if entry.Weight > 0 then
+			picked = entry.Id
+			if remaining < entry.Weight then
+				break
+			end
+			remaining -= entry.Weight
+		end
+	end
+	return picked
 end
 
 local GachaTable = {}
@@ -77,6 +105,14 @@ function GachaTable.PickSpecies(alpha: number, tierId: string): string
 	assertAlpha(alpha)
 	local speciesIds = speciesByTier[tierId]
 	return speciesIds[math.floor(alpha * #speciesIds) + 1]
+end
+
+function GachaTable.PickMutation(alpha: number): string
+	return pickWeighted(alpha, Constants.MutationWeights)
+end
+
+function GachaTable.PickSize(alpha: number): string
+	return pickWeighted(alpha, Constants.SizeWeights)
 end
 
 -- Nilai pity setelah mendapat tierId: kembali ke 0 jika dapat tier pity ke atas.

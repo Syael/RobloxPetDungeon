@@ -35,6 +35,8 @@ export type PlotExpansion = {
 	MaxRobux: number, -- harga referensi
 }
 
+export type WeightedId = { Id: string, Weight: number }
+
 -- Hadiah satu Developer Product. Isi tepat satu field hadiah.
 export type TopupReward = {
 	PlotTier: number?, -- indeks di PlotExpansions
@@ -128,6 +130,29 @@ table.freeze(ESSENCE_PER_FLOOR)
 table.freeze(SHARDS_PER_FLOOR)
 table.freeze(MILESTONE_ESSENCE_BONUS)
 
+-- Peluang mutasi dan ukuran pet dari gacha dan panen. Nilai sementara; Id-nya harus ada di PetCatalog.
+-- Total masing-masing 1000, jadi 1 poin = 0,1%.
+local MUTATION_WEIGHTS: { WeightedId } = {
+	{ Id = "None", Weight = 850 },
+	{ Id = "Dewlit", Weight = 40 },
+	{ Id = "Sunburst", Weight = 40 },
+	{ Id = "Spore", Weight = 40 },
+	{ Id = "Golden", Weight = 20 },
+	{ Id = "Crystal", Weight = 10 },
+}
+local SIZE_WEIGHTS: { WeightedId } = {
+	{ Id = "Tiny", Weight = 100 },
+	{ Id = "Normal", Weight = 750 },
+	{ Id = "Giant", Weight = 120 },
+	{ Id = "Colossal", Weight = 30 },
+}
+table.freeze(MUTATION_WEIGHTS)
+table.freeze(SIZE_WEIGHTS)
+
+-- Bagian HP lantai untuk setiap wave, berurutan. Satu wave berisi satu musuh.
+local WAVE_HP_SHARES: { number } = { 0.25, 0.3, 0.45 }
+table.freeze(WAVE_HP_SHARES)
+
 -- Modifier lantai dipilih berurutan dari daftar ini sesuai nomor lantai.
 local MODIFIER_POOL: { string } = { "Frenzy", "Fortified", "Haste", "Thorns", "Regeneration" }
 table.freeze(MODIFIER_POOL)
@@ -184,6 +209,14 @@ local Constants = {
 	MinFloorClearSeconds = 20, -- clear yang lebih cepat dari ini ditolak
 	ReentryCooldownSec = 30, -- jeda masuk lagi setelah keluar sebelum run selesai
 	ModifierPool = MODIFIER_POOL,
+	-- Pertarungan dungeon. Semua angka di bagian ini nilai sementara.
+	DungeonTeamSize = 3, -- pet terkuat dipilih otomatis saat run dimulai
+	SkillEveryHits = 5, -- serangan ke-5, ke-10, dan seterusnya memakai SkillMultiplier
+	EnemyBaseHP = 1000, -- total HP lantai 1
+	EnemyHPGrowth = 1.24, -- pengali HP per lantai
+	WaveHPShares = WAVE_HP_SHARES,
+	BossFloorInterval = 5, -- wave terakhir di setiap lantai kelipatan ini adalah boss
+	BossHPMultiplier = 1.5,
 	-- Trade
 	MAX_TRADE_PETS = 5, -- per pemain dalam satu trade
 	TradableTiers = TRADABLE_TIERS,
@@ -195,6 +228,8 @@ local Constants = {
 	WeeklyCoinPurchaseCap = 5000, -- nilai sementara; jendela beli ditolak jika total Coins dari Robux pada minggu ISO (UTC) ini akan melewatinya
 	StartingCoins = 500,
 	GachaCost = 100,
+	MutationWeights = MUTATION_WEIGHTS,
+	SizeWeights = SIZE_WEIGHTS,
 	-- Hard pity: gacha ke-GachaPityLimit pasti GachaPityTierId ke atas jika sebelumnya belum dapat.
 	GachaPityLimit = 10,
 	GachaPityTierId = "Rare",

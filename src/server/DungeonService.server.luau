@@ -1,7 +1,8 @@
 --!strict
 -- DungeonService: mengatur masuk dungeon, penyelesaian lantai F1 sampai F25, dan hadiahnya.
 -- Lantai, modifier, waktu, dan hadiah selalu ditentukan server. Selama InDungeon, gacha, fuse, konversi,
--- dan plot terkunci. Sesi aktif hanya ada di memori server; progres dan hadiah ada di ProfileStore.
+-- dan plot terkunci. Lantai baru bisa diselesaikan setelah semua wave dikalahkan lewat PetAttackTick.
+-- Sesi aktif hanya ada di memori server; progres dan hadiah ada di ProfileStore.
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -23,6 +24,19 @@ type Fighter = {
 	SpeciesId: string,
 	Stats: PetCatalog.ResolvedCombatStat,
 	NextAttackAt: number, -- os.clock()
+	Hits: number, -- untuk SkillEveryHits
+}
+
+-- Dikirim ke client apa adanya.
+export type Battle = {
+	Floor: number,
+	Wave: number,
+	WaveCount: number,
+	EnemyHP: number,
+	EnemyMaxHP: number,
+	IsBoss: boolean,
+	IsCleared: boolean, -- semua wave sudah kalah
+	ClearableAt: number, -- os.time() paling awal ClearFloor diterima
 }
 
 type Session = {
@@ -30,7 +44,8 @@ type Session = {
 	FloorStartedAt: number,
 	ActiveModifier: string?,
 	InFlightLock: boolean, -- true selama satu permintaan sedang diproses
-	Fighters: { [string]: Fighter }, -- kunci: PetId; stat pet dihitung sekali saat run dimulai
+	Fighters: { [string]: Fighter }, -- tim run ini; kunci: PetId, stat dihitung sekali saat run dimulai
+	Battle: Battle?, -- nil = tidak ada run aktif
 	LastExitAt: number?, -- untuk ReentryCooldownSec
 }
 
@@ -50,27 +65,94 @@ local function endRun(session: Session)
 	session.RunId = nil
 	session.FloorStartedAt = 0
 	session.Fighters = {}
+	session.Battle = nil
 	session.ActiveModifier = nil
 end
 
+-- Memilih DungeonTeamSize pet terkuat (rata-rata kerusakan per detik).
 -- Pet tidak bisa bertambah atau berkurang selama run, jadi stat cukup dihitung sekali.
 -- Pet yang spesiesnya tidak ada di PetCatalog tidak bisa menyerang.
 local function createFighters(profile: ProfileStore.Profile): { [string]: Fighter }
-	local fighters: { [string]: Fighter } = {}
+	type Candidate = { PetId: string, Fighter: Fighter, Power: number }
+	local candidates: { Candidate } = {}
 	for petId, pet in profile.Pets do
-		-- Profil belum menyimpan mutasi dan ukuran, jadi keduanya memakai nilai dasar.
-		local stats = PetCatalog.GetCombatStats(pet.SpeciesId, nil, nil)
+		local stats = PetCatalog.GetCombatStats(pet.SpeciesId, pet.MutationId, pet.SizeId)
 		if stats then
-			fighters[petId] = { SpeciesId = pet.SpeciesId, Stats = stats, NextAttackAt = 0 }
+			local averageHit = stats.ATK * (Constants.SkillEveryHits - 1 + stats.SkillMultiplier) / Constants.SkillEveryHits
+			table.insert(candidates, {
+				PetId = petId,
+				Fighter = { SpeciesId = pet.SpeciesId, Stats = stats, NextAttackAt = 0, Hits = 0 },
+				Power = averageHit * stats.AttackSpeed,
+			})
 		end
 	end
+	table.sort(candidates, function(a: Candidate, b: Candidate): boolean
+		if a.Power ~= b.Power then
+			return a.Power > b.Power
+		end
+		return a.PetId < b.PetId
+	end)
+	local fighters: { [string]: Fighter } = {}
+	for index = 1, math.min(#candidates, Constants.DungeonTeamSize) do
+		fighters[candidates[index].PetId] = candidates[index].Fighter
+	end
 	return fighters
+end
+
+local function startWave(battle: Battle, wave: number)
+	local isBoss = wave == battle.WaveCount and battle.Floor % Constants.BossFloorInterval == 0
+	local floorHP = Constants.EnemyBaseHP * Constants.EnemyHPGrowth ^ (battle.Floor - 1)
+	local multiplier = if isBoss then Constants.BossHPMultiplier else 1
+	battle.Wave = wave
+	battle.IsBoss = isBoss
+	battle.EnemyMaxHP = math.round(floorHP * Constants.WaveHPShares[wave] * multiplier)
+	battle.EnemyHP = battle.EnemyMaxHP
+end
+
+-- Kerusakan berlebih tidak terbawa ke wave berikutnya.
+local function damageEnemy(battle: Battle, damage: number)
+	battle.EnemyHP = math.max(0, battle.EnemyHP - damage)
+	if battle.EnemyHP > 0 then
+		return
+	end
+	if battle.Wave < battle.WaveCount then
+		startWave(battle, battle.Wave + 1)
+	else
+		battle.IsCleared = true
+	end
+end
+
+-- Pertarungan dan tim untuk client, atau nil di luar run.
+local function getBattleData(session: Session): any
+	if not session.Battle then
+		return nil
+	end
+	local team = {}
+	for petId, fighter in session.Fighters do
+		table.insert(team, {
+			PetId = petId,
+			AttackCooldown = fighter.Stats.AttackCooldown,
+		})
+	end
+	return { State = table.clone(session.Battle), Team = team }
 end
 
 local function startFloorTimer(session: Session, floor: number)
 	session.FloorStartedAt = os.time()
 	-- Deterministik: lantai yang sama selalu mendapat modifier yang sama.
 	session.ActiveModifier = Constants.ModifierPool[(floor - 1) % #Constants.ModifierPool + 1]
+	local battle: Battle = {
+		Floor = floor,
+		Wave = 1,
+		WaveCount = #Constants.WaveHPShares,
+		EnemyHP = 0,
+		EnemyMaxHP = 0,
+		IsBoss = false,
+		IsCleared = false,
+		ClearableAt = session.FloorStartedAt + Constants.MinFloorClearSeconds,
+	}
+	startWave(battle, 1)
+	session.Battle = battle
 end
 
 local function isOptionalNumber(value: any): boolean
@@ -120,15 +202,24 @@ local function enterDungeon(player: Player, startFloor: number?): Remotes.Result
 			return fail("InvalidFloor")
 		end
 		local floor = START_FLOOR
+		local fighters = createFighters(profile)
+		if next(fighters) == nil then
+			return fail("NoFighters")
+		end
 
 		-- Mulai dari sini jangan ada kode yang yield: transaksi harus selesai utuh.
 		assert(ProfileStore.SetInDungeon(player, true, floor), "Gagal masuk dungeon")
 		session.RunId = HttpService:GenerateGUID(false)
-		session.Fighters = createFighters(profile)
+		session.Fighters = fighters
 		startFloorTimer(session, floor)
 		return {
 			Ok = true,
-			Data = { InDungeon = true, CurrentFloor = floor, ActiveModifier = session.ActiveModifier },
+			Data = {
+				InDungeon = true,
+				CurrentFloor = floor,
+				ActiveModifier = session.ActiveModifier,
+				Battle = getBattleData(session),
+			},
 		}
 	end)
 end
@@ -153,6 +244,9 @@ local function clearFloor(player: Player): Remotes.Result
 		if not isValidFloor(profile.CurrentFloor) then
 			return fail("InvalidFloor")
 		end
+		if not session.Battle or not session.Battle.IsCleared then
+			return fail("EnemiesRemaining")
+		end
 		if os.time() - session.FloorStartedAt < Constants.MinFloorClearSeconds then
 			return fail("TooFast")
 		end
@@ -174,6 +268,7 @@ local function clearFloor(player: Player): Remotes.Result
 				Completed = reward.Completed,
 				CurrentFloor = reward.CurrentFloor,
 				ActiveModifier = session.ActiveModifier,
+				Battle = getBattleData(session),
 			},
 		}
 	end)
@@ -212,6 +307,7 @@ local function getDungeonState(player: Player): Remotes.Result
 			InDungeon = profile.InDungeon,
 			CurrentFloor = profile.CurrentFloor,
 			ActiveModifier = getSession(player).ActiveModifier,
+			Battle = getBattleData(getSession(player)),
 			WeeklyEssenceEarned = profile.WeeklyEssenceEarned,
 			WeeklyEssenceCap = Constants.WeeklyEssenceCap,
 			WeeklyResetAt = profile.WeeklyResetAt,
@@ -221,11 +317,15 @@ local function getDungeonState(player: Player): Remotes.Result
 end
 
 -- Satu serangan satu pet. Batas frekuensinya per pet sesuai AttackCooldown, jadi tidak memakai RemoteGuard.Allow.
--- Belum ada musuh: Damage hanya dilaporkan, belum menentukan ClearFloor atau hadiah.
+-- Kerusakan selalu dihitung server. Efek khusus di SkillDesc belum diterapkan, hanya SkillMultiplier.
 local function petAttackTick(player: Player, petId: string): Remotes.Result
 	local session = getSession(player)
-	if not session.RunId then
+	local battle = session.Battle
+	if not session.RunId or not battle then
 		return fail("NotInDungeon")
+	end
+	if battle.IsCleared then
+		return fail("FloorCleared")
 	end
 	local fighter = session.Fighters[petId]
 	if not fighter then
@@ -238,13 +338,18 @@ local function petAttackTick(player: Player, petId: string): Remotes.Result
 	local stats = fighter.Stats
 	-- Dihitung dari jadwal, bukan dari waktu tiba, supaya tick yang datang sedikit lebih awal tidak menambah jatah.
 	fighter.NextAttackAt = math.max(now, fighter.NextAttackAt) + stats.AttackCooldown
+	fighter.Hits += 1
+	local isSkill = fighter.Hits % Constants.SkillEveryHits == 0
+	local damage = if isSkill then math.round(stats.ATK * stats.SkillMultiplier) else stats.ATK
+	damageEnemy(battle, damage)
 	return {
 		Ok = true,
 		Data = {
 			PetId = petId,
 			SpeciesId = fighter.SpeciesId,
-			Damage = stats.ATK,
-			AttackCooldown = stats.AttackCooldown,
+			Damage = damage,
+			IsSkill = isSkill,
+			State = table.clone(battle),
 			SkillName = stats.SkillName,
 			SkillDesc = stats.SkillDesc,
 		},
