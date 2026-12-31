@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Constants = require(ReplicatedStorage:WaitForChild("Constants"))
+local PetCatalog = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("PetCatalog"))
 local Remotes = require(ReplicatedStorage:WaitForChild("RemotesBootstrap"))
 local Api = require(script.Parent.Api)
 local Catalog = require(script.Parent.Catalog)
@@ -16,10 +17,11 @@ local Toast = require(script.Parent.Toast)
 local Window = require(script.Parent.Window)
 
 -- Hanya untuk teks. Harus sama dengan CONVERT_ESSENCE di FuseService, yang menentukan refund sebenarnya.
-local CONVERT_ESSENCE: { [string]: number } = { Common = 0, Uncommon = 0, Rare = 0, Epic = 0, Mythic = 1 }
+local CONVERT_ESSENCE: { [string]: number } = { Common = 0, Uncommon = 0, Rare = 0, Mythic = 1 }
 
 local TAB_HEIGHT = 38
 local FOOTER_HEIGHT = 56
+local SKILL_HEIGHT = 56 -- hanya dipakai saat pet yang dipilih punya stat pertarungan
 
 type Tab = {
 	Page: Frame,
@@ -60,6 +62,18 @@ end
 local function createPetsPage(page: Frame, requestRefresh: () -> ()): (profile: State.Profile) -> ()
 	local selectedId: string? = nil
 	local info = createFooterText(page)
+	local skill = Kit.Label({
+		AnchorPoint = Vector2.new(0, 1),
+		BackgroundColor3 = Theme.Card,
+		BackgroundTransparency = 0,
+		Parent = page,
+		Position = UDim2.new(0, 0, 1, -FOOTER_HEIGHT),
+		Size = UDim2.new(1, 0, 0, SKILL_HEIGHT - 4),
+		TextSize = 13,
+		Visible = false,
+	})
+	Kit.Corner(8).Parent = skill
+	Kit.Padding(2, 10).Parent = skill
 	local grid = PetGrid.Create(page, "No pets yet. Try the Gacha or harvest your Garden!", {
 		Size = UDim2.new(1, 0, 1, -FOOTER_HEIGHT),
 	}, function(petId)
@@ -109,6 +123,12 @@ local function createPetsPage(page: Frame, requestRefresh: () -> ()): (profile: 
 		else
 			info.Text = `{Catalog.SpeciesName(pet.SpeciesId)} selected. Converts into {CONVERT_ESSENCE[pet.TierId]} Essence.`
 		end
+		local stats = if pet then PetCatalog.GetCombatStats(pet.SpeciesId, nil, nil) else nil
+		skill.Visible = stats ~= nil
+		if stats then
+			skill.Text = `{stats.Archetype} · {stats.SkillName}\n{stats.SkillDesc}`
+		end
+		grid.Scroll.Size = UDim2.new(1, 0, 1, -FOOTER_HEIGHT - (if stats then SKILL_HEIGHT else 0))
 		convert.SetEnabled(pet ~= nil and CONVERT_ESSENCE[pet.TierId] ~= nil)
 	end
 end

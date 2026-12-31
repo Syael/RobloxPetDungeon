@@ -64,6 +64,7 @@ local Remotes = {
 		ClearFloor = getFunction("ClearFloor"),
 		LeaveDungeon = getFunction("LeaveDungeon"),
 		GetDungeonState = getFunction("GetDungeonState"),
+		PetAttackTick = getFunction("PetAttackTick"),
 		RequestTrade = getFunction("RequestTrade"),
 		RespondTrade = getFunction("RespondTrade"),
 		SetTradeOffer = getFunction("SetTradeOffer"),

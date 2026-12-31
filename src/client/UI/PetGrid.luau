@@ -48,7 +48,9 @@ function PetGrid.Create(
 				end
 			end
 			table.sort(pets, function(a: State.Pet, b: State.Pet): boolean
-				local orderA, orderB = Catalog.Tiers[a.TierId].Order, Catalog.Tiers[b.TierId].Order
+				-- Pet dari data lama bisa punya tier yang sudah dihapus; tampilkan paling akhir.
+				local tierA, tierB = Catalog.Tiers[a.TierId], Catalog.Tiers[b.TierId]
+				local orderA, orderB = if tierA then tierA.Order else 0, if tierB then tierB.Order else 0
 				if orderA ~= orderB then
 					return orderA > orderB
 				elseif a.SpeciesId ~= b.SpeciesId then

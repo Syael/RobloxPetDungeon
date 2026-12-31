@@ -9,17 +9,28 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Constants = require(ReplicatedStorage.Constants)
+local PetCatalog = require(ReplicatedStorage.Modules.PetCatalog)
 local ProfileStore = require(ServerScriptService.Modules.ProfileStore)
 local RemoteGuard = require(ServerScriptService.Modules.RemoteGuard)
 local Remotes = require(ReplicatedStorage.RemotesBootstrap)
 
 local START_FLOOR = 1 -- setiap run selalu mulai dari sini
 
+-- Kelonggaran untuk jeda jaringan yang naik turun. Rata-rata serangan tetap tidak bisa melebihi AttackCooldown.
+local ATTACK_TOLERANCE_SEC = 0.15
+
+type Fighter = {
+	SpeciesId: string,
+	Stats: PetCatalog.ResolvedCombatStat,
+	NextAttackAt: number, -- os.clock()
+}
+
 type Session = {
 	RunId: string?, -- nil = tidak ada run aktif
 	FloorStartedAt: number,
 	ActiveModifier: string?,
 	InFlightLock: boolean, -- true selama satu permintaan sedang diproses
+	Fighters: { [string]: Fighter }, -- kunci: PetId; stat pet dihitung sekali saat run dimulai
 	LastExitAt: number?, -- untuk ReentryCooldownSec
 }
 
@@ -30,7 +41,7 @@ local function getSession(player: Player): Session
 	if existing then
 		return existing
 	end
-	local session: Session = { FloorStartedAt = 0, InFlightLock = false }
+	local session: Session = { FloorStartedAt = 0, InFlightLock = false, Fighters = {} }
 	sessions[player.UserId] = session
 	return session
 end
@@ -38,7 +49,22 @@ end
 local function endRun(session: Session)
 	session.RunId = nil
 	session.FloorStartedAt = 0
+	session.Fighters = {}
 	session.ActiveModifier = nil
+end
+
+-- Pet tidak bisa bertambah atau berkurang selama run, jadi stat cukup dihitung sekali.
+-- Pet yang spesiesnya tidak ada di PetCatalog tidak bisa menyerang.
+local function createFighters(profile: ProfileStore.Profile): { [string]: Fighter }
+	local fighters: { [string]: Fighter } = {}
+	for petId, pet in profile.Pets do
+		-- Profil belum menyimpan mutasi dan ukuran, jadi keduanya memakai nilai dasar.
+		local stats = PetCatalog.GetCombatStats(pet.SpeciesId, nil, nil)
+		if stats then
+			fighters[petId] = { SpeciesId = pet.SpeciesId, Stats = stats, NextAttackAt = 0 }
+		end
+	end
+	return fighters
 end
 
 local function startFloorTimer(session: Session, floor: number)
@@ -98,6 +124,7 @@ local function enterDungeon(player: Player, startFloor: number?): Remotes.Result
 		-- Mulai dari sini jangan ada kode yang yield: transaksi harus selesai utuh.
 		assert(ProfileStore.SetInDungeon(player, true, floor), "Gagal masuk dungeon")
 		session.RunId = HttpService:GenerateGUID(false)
+		session.Fighters = createFighters(profile)
 		startFloorTimer(session, floor)
 		return {
 			Ok = true,
@@ -193,6 +220,41 @@ local function getDungeonState(player: Player): Remotes.Result
 	}
 end
 
+-- Satu serangan satu pet. Batas frekuensinya per pet sesuai AttackCooldown, jadi tidak memakai RemoteGuard.Allow.
+-- Belum ada musuh: Damage hanya dilaporkan, belum menentukan ClearFloor atau hadiah.
+local function petAttackTick(player: Player, petId: string): Remotes.Result
+	local session = getSession(player)
+	if not session.RunId then
+		return fail("NotInDungeon")
+	end
+	local fighter = session.Fighters[petId]
+	if not fighter then
+		return fail("PetNotInRun")
+	end
+	local now = os.clock()
+	if now < fighter.NextAttackAt - ATTACK_TOLERANCE_SEC then
+		return fail("AttackTooFast")
+	end
+	local stats = fighter.Stats
+	-- Dihitung dari jadwal, bukan dari waktu tiba, supaya tick yang datang sedikit lebih awal tidak menambah jatah.
+	fighter.NextAttackAt = math.max(now, fighter.NextAttackAt) + stats.AttackCooldown
+	return {
+		Ok = true,
+		Data = {
+			PetId = petId,
+			SpeciesId = fighter.SpeciesId,
+			Damage = stats.ATK,
+			AttackCooldown = stats.AttackCooldown,
+			SkillName = stats.SkillName,
+			SkillDesc = stats.SkillDesc,
+		},
+	}
+end
+
+local function isString(value: any): boolean
+	return type(value) == "string"
+end
+
 -- InDungeon dan CurrentFloor di profil dibersihkan oleh ProfileStore.Release.
 local function onPlayerRemoving(player: Player)
 	local userId = player.UserId
@@ -220,5 +282,6 @@ end
 Remotes.Functions.ClearFloor.OnServerInvoke = RemoteGuard.Wrap({ Args = {} }, clearFloor)
 Remotes.Functions.LeaveDungeon.OnServerInvoke = RemoteGuard.Wrap({ Args = {} }, leaveDungeon)
 Remotes.Functions.GetDungeonState.OnServerInvoke = RemoteGuard.Wrap({ Args = {} }, getDungeonState)
+Remotes.Functions.PetAttackTick.OnServerInvoke = RemoteGuard.Wrap({ Args = { isString } }, petAttackTick)
 
 Players.PlayerRemoving:Connect(onPlayerRemoving)

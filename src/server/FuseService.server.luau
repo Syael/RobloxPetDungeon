@@ -17,7 +17,6 @@ local CONVERT_ESSENCE: { [string]: number } = {
 	Common = 0,
 	Uncommon = 0,
 	Rare = 0,
-	Epic = 0,
 	Mythic = 1,
 }
 table.freeze(CONVERT_ESSENCE)
