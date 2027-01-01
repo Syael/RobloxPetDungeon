@@ -15,8 +15,10 @@ CARA PAKAI (terminal Windows, dari folder proyek)
 ARGUMEN (ditulis setelah `--`)
   --input          File atau folder sumber. File sumber tidak pernah diubah.
   --output         Folder tujuan. File .fbx dengan nama yang sama akan ditimpa.
-  --preset         npc (5.000 tris), pet / monster (3.000), prop (2.000). Batas ini untuk seluruh model.
+  --preset         npc (5.000 tris), pet / monster (3.000), prop (2.000), building (8.000). Batas ini untuk seluruh model.
   --target-height  Opsional. Tinggi akhir dalam stud, misalnya 5.6.
+  --texture-size   Opsional. Ukuran tekstur hasil dalam piksel (1024 atau 2048). Bawaannya sama dengan tekstur sumber.
+                   Pakai 2048 untuk bangunan: bagiannya banyak, jadi 1024 terlihat buram.
   --rotate-z       Opsional. Putar model pada sumbu tegak (derajat), misalnya 180 jika menghadap ke belakang.
 
 HASIL
@@ -44,7 +46,7 @@ import bpy
 import numpy
 from mathutils import Matrix, Vector
 
-MAX_TRIS = {"npc": 5000, "pet": 3000, "monster": 3000, "prop": 2000}
+MAX_TRIS = {"npc": 5000, "pet": 3000, "monster": 3000, "prop": 2000, "building": 8000}
 EXTENSIONS = {".glb", ".gltf", ".fbx"}
 WELD_RATIO = 1e-5  # jarak penyatuan vertex, relatif terhadap ukuran model
 MAX_DECIMATE_PASSES = 8
@@ -67,6 +69,7 @@ def parse_args():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--preset", required=True, choices=sorted(MAX_TRIS))
     parser.add_argument("--target-height", type=float)
+    parser.add_argument("--texture-size", type=int, choices=(1024, 2048))
     parser.add_argument("--rotate-z", type=float, default=0.0)
     args = parser.parse_args(argv)
     if args.target_height is not None and not (math.isfinite(args.target_height) and args.target_height > 0):
@@ -348,14 +351,14 @@ def unwrap(mesh, margin):
             break
 
 
-def bake_textures(source, obj, images, folder, name):
+def bake_textures(source, obj, images, folder, name, texture_size=None):
     """Buat UV baru untuk mesh hasil, lalu pindahkan tekstur model asli ke sana.
 
     UV lama tidak bisa dipakai setelah Decimate: segitiga yang melewati sambungan UV mengambil bagian tekstur yang salah
     dan tampak sebagai bercak. Semua material sekaligus menyatu menjadi satu, jadi hasilnya satu MeshPart.
     """
     scene = bpy.context.scene
-    size = min(max(max(image.size) for image in images), MAX_TEXTURE_SIZE)
+    size = texture_size or min(max(max(image.size) for image in images), MAX_TEXTURE_SIZE)
     mesh = obj.data
     unwrap(mesh, UV_GAP / size)
 
@@ -451,7 +454,7 @@ def process(source, target, args):
     decimate(obj, MAX_TRIS[args.preset])
     smooth_shading(obj)
     texture_dir = target.with_name(f"{target.stem}_textures")
-    texture_count = bake_textures(original, obj, images, texture_dir, name) if images else 0
+    texture_count = bake_textures(original, obj, images, texture_dir, name, args.texture_size) if images else 0
     bpy.data.objects.remove(original, do_unlink=True)
     place_on_ground(obj, args.target_height, args.rotate_z)
     parts = split_by_material(obj, name)
