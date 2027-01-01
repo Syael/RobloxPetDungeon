@@ -249,7 +249,8 @@ local Constants = {
 	PetSpecies = PET_SPECIES,
 	FuseRecipes = FUSE_RECIPES,
 	DemiGodFuseChance = 0.13, -- 13% tanpa pity, soft-fail 1 Ancient
-	MaxPlots = 15,
+	-- Pemain per server; harus sama dengan Max Players di Creator Dashboard. Jumlah petak tanam ada di MaxUnlockedPlots.
+	MaxPlots = 1,
 	-- Atribut Player yang diisi PolicyGuard di server. Kosong = tidak dibatasi, kecuali CurrencyAllowed:
 	-- Coins dan Shards hanya boleh dibeli jika nilainya true.
 	PolicyAttributes = table.freeze({
