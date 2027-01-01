@@ -58,21 +58,22 @@ local PATHS = {
 }
 
 local COLOR = {
-	Grass = Color3.fromRGB(141, 190, 84),
+	Grass = Color3.fromRGB(194, 160, 86),
 	Rock = Color3.fromRGB(150, 110, 78),
 	Water = Color3.fromRGB(92, 176, 216),
 	Path = Color3.fromRGB(226, 200, 148),
-	Plaza = Color3.fromRGB(222, 211, 188),
+	Plaza = Color3.fromRGB(204, 189, 158),
 	PlazaDark = Color3.fromRGB(190, 178, 156),
 	Stone = Color3.fromRGB(112, 110, 112),
 	StoneDark = Color3.fromRGB(82, 80, 86),
 	Gold = Color3.fromRGB(222, 170, 80),
 	Wood = Color3.fromRGB(140, 92, 56),
 	Soil = Color3.fromRGB(112, 72, 46),
-	Leaf = Color3.fromRGB(88, 148, 66),
+	Leaf = Color3.fromRGB(140, 66, 34),
+	Bush = Color3.fromRGB(158, 79, 40),
 	GreenCloth = Color3.fromRGB(112, 160, 74),
 	PinkCloth = Color3.fromRGB(226, 122, 116),
-	PurpleCloth = Color3.fromRGB(92, 78, 152),
+	PurpleCloth = Color3.fromRGB(107, 95, 148),
 	RoofClay = Color3.fromRGB(196, 112, 72),
 	PaperYellow = Color3.fromRGB(250, 222, 130),
 	PaperWhite = Color3.fromRGB(250, 246, 236),
@@ -84,6 +85,8 @@ local COLOR = {
 	PotionViolet = Color3.fromRGB(184, 140, 255),
 	PotionTeal = Color3.fromRGB(90, 225, 210),
 }
+
+local LEAF_MATERIAL = Enum.Material.Fabric -- matte tanpa kilap, supaya daun terlihat seperti clay
 
 -- ===== FUNGSI BANTU =====
 local old = workspace:FindFirstChild(MAP_NAME)
@@ -136,6 +139,12 @@ local function ball(parent, name, pos, diameter, color)
 	p.Size = Vector3.new(diameter, diameter, diameter)
 	p.CFrame = CFrame.new(pos)
 	return finish(p, parent, name, color)
+end
+
+local function foliage(parent, name, pos, diameter, color)
+	local p = ball(parent, name, pos, diameter, color)
+	p.Material = LEAF_MATERIAL
+	return p
 end
 
 -- Balok memanjang antara dua titik di bidang XZ; baseY = tinggi alas
@@ -414,10 +423,10 @@ disc(garden, "GardenCenter", POS.Expansion.X, POS.Expansion.Z, 5, 0.2, 0.6, COLO
 for _, t in { { -12.5, 12.5 }, { 12.5, 12.5 }, { -12.5, -12 } } do
 	local p = gardenSpot(t[1], t[2]).Position
 	disc(garden, "SmallTreeTrunk", p.X, p.Z, 0.7, 5, 5, COLOR.Wood)
-	ball(garden, "SmallTreeCrown", p + Vector3.new(0, 7.5, 0), 7.5, COLOR.Leaf)
+	foliage(garden, "SmallTreeCrown", p + Vector3.new(0, 7.5, 0), 7.5, COLOR.Leaf)
 end
 for _, b in { { -6, 15 }, { 6, 15 }, { 14.5, -14 }, { -15, 5 } } do
-	ball(garden, "SmallBush", gardenSpot(b[1], b[2]).Position + Vector3.new(0, 0.8, 0), 3.6, COLOR.Leaf)
+	foliage(garden, "SmallBush", gardenSpot(b[1], b[2]).Position + Vector3.new(0, 0.8, 0), 3.6, COLOR.Bush)
 end
 for i, f in { { 0, 14.5 }, { 11, -9 }, { -14, -4 } } do
 	local p = gardenSpot(f[1], f[2]).Position
@@ -490,14 +499,16 @@ end
 label(farm, "Kebun", F + Vector3.new(0, 18, 0))
 
 -- ===== RUMAH PEMAIN =====
--- Kavling 28 x 28, pintu menghadap utara (-Z) ke jalan dan kebun
+-- Kavling 42 x 32 untuk Workspace.Hub.BLD_SeedkeepersHouse (38 x 27,5), pintu menghadap utara (-Z) ke jalan dan kebun.
+-- Modelnya hanya ada di Studio, di (HOUSE_X, 0.4, H.Z). Pusatnya digeser ke barat supaya tangganya segaris jalan di H.X.
 local home = group("PlayerHome")
 local H = POS.Home
-box(home, "HomeLot", Vector3.new(28, 0.8, 28), CFrame.new(H.X, -0.4, H.Z), COLOR.Plaza)
-box(home, "HomeDoorMark", Vector3.new(8, 0.2, 3), CFrame.new(H.X, 0.4, H.Z - 12.5), COLOR.Gold)
+local HOUSE_X = H.X - 2.7
+box(home, "HomeLot", Vector3.new(42, 0.8, 32), CFrame.new(HOUSE_X, -0.4, H.Z), COLOR.Plaza)
+box(home, "HomeDoorMark", Vector3.new(8, 0.2, 1.4), CFrame.new(H.X, 0.4, H.Z - 14.9), COLOR.Gold)
 for _, sx in { -1, 1 } do
 	for _, sz in { -1, 1 } do
-		box(home, "HomeStake", Vector3.new(1, 3.2, 1), CFrame.new(H.X + sx * 13.5, 0, H.Z + sz * 13.5), COLOR.Wood)
+		box(home, "HomeStake", Vector3.new(1, 3.2, 1), CFrame.new(HOUSE_X + sx * 20.3, 0, H.Z + sz * 15.3), COLOR.Wood)
 	end
 end
 label(home, "Rumah", H + Vector3.new(0, 12, 0))
@@ -522,6 +533,8 @@ local T = POS.AlchemyShop
 local tcf = CFrame.lookAt(T, POS.MagicCircle) -- pintu ke lingkaran sihir
 box(alchemy, "ShopFloor", Vector3.new(36, 1, 36), tcf, COLOR.Plaza)
 box(alchemy, "ShopBack", Vector3.new(30, 14, 1.5), tcf * CFrame.new(0, 1, 14), COLOR.PurpleCloth)
+-- Panel krem di dinding belakang, supaya jubah ungu Vespera menonjol dari arah pintu
+box(alchemy, "ShopPanel", Vector3.new(14, 11, 0.4), tcf * CFrame.new(0, 1, 13.05), COLOR.Plaza)
 for _, side in { -1, 1 } do
 	box(alchemy, "ShopSide", Vector3.new(1.5, 14, 30), tcf * CFrame.new(side * 15, 1, 0), COLOR.PurpleCloth)
 	box(alchemy, "ShopFront", Vector3.new(9, 14, 1.5), tcf * CFrame.new(side * 11, 1, -14), COLOR.PurpleCloth)
@@ -616,13 +629,13 @@ for _, t in {
 	{ 183, -8 }, { 90, 16 }, { -62, 150 }, { 62, 150 },
 } do
 	disc(nature, "TreeTrunk", t[1], t[2], 1.8, 9, 9, COLOR.Wood)
-	ball(nature, "TreeCrown", Vector3.new(t[1], 15, t[2]), 16, COLOR.Leaf)
+	foliage(nature, "TreeCrown", Vector3.new(t[1], 15, t[2]), 16, COLOR.Leaf)
 end
 for _, b in {
 	{ -26, -68 }, { 26, -68 }, { -26, 76 }, { 26, 76 }, { -70, 32 },
 	{ -78, -108 }, { -28, 152 }, { 28, 152 }, { 87, 108 }, { 87, 124 }, { 118, 92 },
 } do
-	ball(nature, "Bush", Vector3.new(b[1], 1.5, b[2]), 8, COLOR.Leaf)
+	foliage(nature, "Bush", Vector3.new(b[1], 1.5, b[2]), 8, COLOR.Bush)
 end
 
 -- ===== SELESAI =====
