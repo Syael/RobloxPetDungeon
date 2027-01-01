@@ -113,7 +113,8 @@ local function createWeather(parent: Instance): TextLabel
 	return label
 end
 
--- Sebaris di bawah cuaca. Di layar pendek (ponsel mendatar) menjadi kolom di samping menu, supaya tidak menutupi thumbstick.
+-- Sebaris di bawah cuaca. Di layar pendek (ponsel mendatar) pindah ke atas menu, supaya tidak menutupi thumbstick dan
+-- prompt NPC.
 -- Di layar sempit menjadi baris kedua di kanan, karena sisi kirinya dipakai tombol Dungeon selama run.
 local function createQuickMenu(parent: ScreenGui, menuHeight: number, items: { MenuItem })
 	local frame: Frame = Kit.Create("Frame", {
@@ -136,9 +137,9 @@ local function createQuickMenu(parent: ScreenGui, menuHeight: number, items: { M
 		end
 		local isShort = parent.AbsoluteSize.Y < SHORT_SCREEN_HEIGHT
 		frame.Position = if isShort
-			then UDim2.new(0, 198, 0.42, -menuHeight / 2)
+			then UDim2.new(0, 10, 0.42, -menuHeight / 2 - 40)
 			else UDim2.new(0, 10, 0.42, menuHeight / 2 + 46)
-		frame.Size = if isShort then UDim2.fromOffset(56, #items * 40) else UDim2.fromOffset(180, 34)
+		frame.Size = UDim2.fromOffset(180, 34)
 	end
 	parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 	layout()
