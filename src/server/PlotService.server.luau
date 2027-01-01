@@ -15,7 +15,9 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Constants = require(ReplicatedStorage.Constants)
 local GachaTable = require(ServerScriptService.Modules.GachaTable)
 local PassOwnership = require(ServerScriptService.Modules.PassOwnership)
+local PotionCatalog = require(ReplicatedStorage.Modules.PotionCatalog)
 local ProfileStore = require(ServerScriptService.Modules.ProfileStore)
+local Proximity = require(ServerScriptService.Modules.Proximity)
 local RemoteGuard = require(ServerScriptService.Modules.RemoteGuard)
 local WeatherService = require(ServerScriptService.Modules.WeatherService)
 local Remotes = require(ReplicatedStorage.RemotesBootstrap)
@@ -24,6 +26,7 @@ local SeedCatalog = require(ReplicatedStorage.SeedCatalog)
 local speedupItems: { [string]: { CostShards: number } } = SeedCatalog.SpeedupItems :: any
 local random = Random.new()
 
+local GARDEN_TAG = "GardenPlot" -- petak kebun di map, dipasang BuildLayout.luau
 local PROFILE_WAIT = 90 -- detik; lebih lama dari batas tunggu session lock di ProfileStore
 
 local plotOwners: { [number]: Player } = {}
@@ -68,6 +71,10 @@ local function isUnlockedPlot(profile: ProfileStore.Profile, plotIndex: number):
 	return plotIndex % 1 == 0 and plotIndex >= 1 and plotIndex <= profile.UnlockedPlots
 end
 
+local function isNearGarden(player: Player): boolean
+	return Proximity.IsNearTagged(player, GARDEN_TAG, Constants.GardenRange)
+end
+
 local function plantCrop(player: Player, plotIndex: number, seedId: string): Remotes.Result
 	local profile = ProfileStore.Get(player)
 	if not profile then
@@ -75,6 +82,9 @@ local function plantCrop(player: Player, plotIndex: number, seedId: string): Rem
 	end
 	if profile.InDungeon == true then
 		return fail("InDungeon")
+	end
+	if not isNearGarden(player) then
+		return fail("TooFarFromGarden")
 	end
 	if not isUnlockedPlot(profile, plotIndex) then
 		return fail("InvalidPlot")
@@ -94,7 +104,11 @@ local function plantCrop(player: Player, plotIndex: number, seedId: string): Rem
 	end
 
 	-- Mulai dari sini jangan ada kode yang yield: transaksi harus selesai utuh.
-	if seed.CurrencyType == "Coins" then
+	-- Bibit gratis dari quest dipakai lebih dulu.
+	local usedOwnedSeed = ProfileStore.SpendSeed(player, seedId)
+	if usedOwnedSeed then
+		-- Tidak ada biaya.
+	elseif seed.CurrencyType == "Coins" then
 		if not ProfileStore.SpendCoins(player, seed.Price) then
 			return fail("InsufficientCoins")
 		end
@@ -110,11 +124,10 @@ local function plantCrop(player: Player, plotIndex: number, seedId: string): Rem
 		return fail("UnsupportedCurrency")
 	end
 	-- Waktu tumbuh dikunci dari cuaca saat menanam; pergantian cuaca sesudahnya tidak mengubah ReadyAt.
-	-- Tonic belum punya sumber data di server, jadi belum berpengaruh.
 	local currentWeather = WeatherService.GetCurrentWeather()
 	local hasSwiftGrowPass = PassOwnership.Has(player, "SwiftGrowPass")
-	local usedTonic = false
 	local now = os.time()
+	local usedTonic = PotionCatalog.GetRemaining(profile.Buffs, "GrowthTonic", now) > 0
 	local plot: ProfileStore.Plot = {
 		SeedId = seedId,
 		PlantedAt = now,
@@ -124,7 +137,8 @@ local function plantCrop(player: Player, plotIndex: number, seedId: string): Rem
 		ChronoUses = 0,
 	}
 	assert(ProfileStore.SetPlot(player, plotIndex, plot), "Plot gagal ditanami")
-	return { Ok = true, Data = { PlotIndex = plotIndex, Plot = plot } }
+	ProfileStore.ReportQuestEvent(player, "Plant")
+	return { Ok = true, Data = { PlotIndex = plotIndex, Plot = plot, UsedOwnedSeed = usedOwnedSeed } }
 end
 
 local function useSpeedup(player: Player, plotIndex: number, itemId: string): Remotes.Result
@@ -134,6 +148,9 @@ local function useSpeedup(player: Player, plotIndex: number, itemId: string): Re
 	end
 	if profile.InDungeon == true then
 		return fail("InDungeon")
+	end
+	if not isNearGarden(player) then
+		return fail("TooFarFromGarden")
 	end
 	if not isUnlockedPlot(profile, plotIndex) then
 		return fail("InvalidPlot")
@@ -187,6 +204,9 @@ local function harvestCrop(player: Player, plotIndex: number): Remotes.Result
 	if profile.InDungeon == true then
 		return fail("InDungeon")
 	end
+	if not isNearGarden(player) then
+		return fail("TooFarFromGarden")
+	end
 	if not isUnlockedPlot(profile, plotIndex) then
 		return fail("InvalidPlot")
 	end
@@ -217,6 +237,7 @@ local function harvestCrop(player: Player, plotIndex: number): Remotes.Result
 	local mutationId = WeatherService.RollWeatherMutation() or GachaTable.PickMutation(random:NextNumber())
 	local sizeId = GachaTable.PickSize(random:NextNumber())
 	local pet, isNew = ProfileStore.AddPet(player, speciesId, mutationId, sizeId, seed.IsUntradable)
+	ProfileStore.ReportQuestEvent(player, "Harvest")
 	-- Lewat plantCrop, jadi harga, cuaca, dan syarat bibit sama dengan menanam sendiri.
 	local replant: Remotes.Result? = nil
 	if profile.AutoReplant and not seed.IsRitual and PassOwnership.Has(player, "RoyalKeeperPass") then
@@ -230,6 +251,7 @@ local function harvestCrop(player: Player, plotIndex: number): Remotes.Result
 			Pet = pet,
 			IsNew = isNew,
 			Replanted = replant ~= nil and replant.Ok,
+			ReplantUsedOwnedSeed = replant ~= nil and replant.Ok and (replant.Data :: any).UsedOwnedSeed,
 			ReplantError = if replant then replant.Error else nil,
 		},
 	}

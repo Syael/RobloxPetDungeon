@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Constants = require(ReplicatedStorage:WaitForChild("Constants"))
+local PotionCatalog = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("PotionCatalog"))
 local Remotes = require(ReplicatedStorage:WaitForChild("RemotesBootstrap"))
 local SeedCatalog = require(ReplicatedStorage:WaitForChild("SeedCatalog"))
 local Api = require(script.Parent.Api)
@@ -82,7 +83,9 @@ local function getSeedName(seedId: string): string
 end
 
 local function canAfford(profile: State.Profile, seed: SeedCatalog.SeedDef): boolean
-	if seed.CurrencyType == "Coins" then
+	if profile.Seeds[seed.Id] then
+		return true
+	elseif seed.CurrencyType == "Coins" then
 		return profile.Coins >= seed.Price
 	elseif seed.CurrencyType == "Shards" then
 		return profile.Shards >= seed.Price
@@ -120,7 +123,7 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 		Toast.Show(if data.IsNew then `{text} - new Codex entry!` else text, if tier then tier.Color else nil)
 		local seed = SeedCatalog.GetSeed(data.SeedId)
 		if data.Replanted and seed then
-			local cost = if seed.Price > 0 then ` (-{Catalog.Number(seed.Price)} {seed.CurrencyType})` else ""
+			local cost = if seed.Price > 0 and not data.ReplantUsedOwnedSeed then ` (-{Catalog.Number(seed.Price)} {seed.CurrencyType})` else ""
 			Toast.Show(`{seed.DisplayName} replanted{cost}`)
 		elseif data.ReplantError and seed then
 			local isPoor = string.find(data.ReplantError, "Insufficient", 1, true) ~= nil
@@ -228,7 +231,7 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 	})
 
 	-- Pilih bibit
-	local plantButtons: { { Seed: SeedCatalog.SeedDef, Button: Kit.Button } } = {}
+	local plantButtons: { { Seed: SeedCatalog.SeedDef, Button: Kit.Button, RefreshGrowTime: () -> () } } = {}
 	local seedsPage = Kit.Scroll({
 		Parent = subPage,
 		Position = UDim2.fromOffset(0, 42),
@@ -247,7 +250,6 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 				end
 			end
 		)
-		table.insert(plantButtons, { Seed = seed, Button = plant })
 		local growTime = Kit.Label({
 			Position = UDim2.fromOffset(12, 48),
 			Size = UDim2.new(1, -118, 0, 18),
@@ -260,10 +262,15 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 				return
 			end
 			local weather: any = ReplicatedStorage:GetAttribute("ActiveWeather")
-			local duration = SeedCatalog.GetEffectiveDuration(seed.Id, weather, false, false)
+			local profile = State.Get()
+			local hasTonic = profile ~= nil
+				and PotionCatalog.GetRemaining(profile.Buffs, "GrowthTonic", workspace:GetServerTimeNow()) > 0
+			local duration = SeedCatalog.GetEffectiveDuration(seed.Id, weather, false, hasTonic)
 			local hasBonus = duration < SeedCatalog.GetEffectiveDuration(seed.Id, nil, false, false)
-			growTime.Text = `{if hasBonus then "Weather boost:" else "Base time"} {Catalog.Duration(duration)}`
+			local label = if hasTonic then "Tonic boost:" elseif hasBonus then "Weather boost:" else "Base time"
+			growTime.Text = `{label} {Catalog.Duration(duration)}`
 		end
+		table.insert(plantButtons, { Seed = seed, Button = plant, RefreshGrowTime = refreshGrowTime })
 		ReplicatedStorage:GetAttributeChangedSignal("ActiveWeather"):Connect(refreshGrowTime)
 		refreshGrowTime()
 		local tier = Catalog.Tiers[seed.TierTag]
@@ -495,7 +502,11 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 					SeedCatalog.IsCodexLocked(entry.Seed, profile.Codex, profile.Pets, profile.Plots :: any)
 				local isBlocked = isLocked
 					or (entry.Seed.IsRitual and SeedCatalog.IsRitualLimitReached(profile.Plots :: any))
-				entry.Button.SetText(if isLocked then "Locked" else getPriceText(entry.Seed))
+				local owned = profile.Seeds[entry.Seed.Id]
+				entry.Button.SetText(
+					if isLocked then "Locked" elseif owned then `Owned\nx{owned}` else getPriceText(entry.Seed)
+				)
+				entry.RefreshGrowTime()
 				entry.Button.SetEnabled(canAfford(profile, entry.Seed) and not isBlocked)
 			end
 		elseif plot and seedId then
