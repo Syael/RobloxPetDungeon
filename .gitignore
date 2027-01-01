@@ -26,6 +26,7 @@ sourcemap.json
 
 # Pengaturan lokal
 .claude/settings.local.json
+.claude/worktrees/
 
 # File sistem
 .DS_Store
