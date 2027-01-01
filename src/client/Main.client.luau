@@ -113,6 +113,14 @@ local npcActions: { [string]: () -> () } = {
 			ConfirmText = "Got it",
 		})
 	end,
+	-- Sementara, sampai Arena 1v1 dibuat setelah rilis.
+	Kael = function()
+		Dialog.Ask({
+			Title = "Kael",
+			Text = "So you seek glory, Keeper? Arena duels and rankings are coming in a future update. Train your pets until then!",
+			ConfirmText = "Got it",
+		})
+	end,
 }
 
 local npcBusy = false -- dialog NPC masih terbuka; prompt lain diabaikan
