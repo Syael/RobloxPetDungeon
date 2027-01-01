@@ -5,10 +5,13 @@ local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local AreaCatalog = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("AreaCatalog"))
 local Remotes = require(ReplicatedStorage:WaitForChild("RemotesBootstrap"))
+local AreaTransition = require(script.Parent:WaitForChild("AreaTransition"))
 local DungeonPortal = require(script.Parent:WaitForChild("DungeonPortal"))
 local GardenPlots = require(script.Parent:WaitForChild("GardenPlots"))
 local UI = script.Parent:WaitForChild("UI")
+local AlchemyPanel = require(UI.AlchemyPanel)
 local Api = require(UI.Api)
 local Dialog = require(UI.Dialog)
 local DungeonPanel = require(UI.DungeonPanel)
@@ -17,6 +20,7 @@ local GardenPanel = require(UI.GardenPanel)
 local Hud = require(UI.Hud)
 local InventoryPanel = require(UI.InventoryPanel)
 local Kit = require(UI.Kit)
+local QuestPanel = require(UI.QuestPanel)
 local ShopPanel = require(UI.ShopPanel)
 local State = require(UI.State)
 local Theme = require(UI.Theme)
@@ -44,7 +48,8 @@ local hudScreen = createScreen("Hud", 1)
 local topbarScreen = createScreen("Balances", 1, Enum.ScreenInsets.TopbarSafeInsets)
 local panelScreen = createScreen("Panels", 2)
 Dialog.Mount(createScreen("Dialogs", 3))
-Toast.Mount(createScreen("Toasts", 4))
+Toast.Mount(createScreen("Toasts", 5))
+AreaTransition.Start(hudScreen, createScreen("AreaCover", 4, Enum.ScreenInsets.None))
 
 local garden, openSeeds = GardenPanel.Create(panelScreen)
 local gacha = GachaPanel.Create(panelScreen)
@@ -54,6 +59,8 @@ local function openFuse()
 end
 local dungeon = DungeonPanel.Create(panelScreen)
 local shop = ShopPanel.Create(panelScreen)
+local quests = QuestPanel.Create(panelScreen)
+local alchemy = AlchemyPanel.Create(panelScreen, openFuse)
 local menu: { Hud.MenuItem } = {
 	{ Text = "Garden", Color = Theme.Sage, OnClick = garden.Toggle },
 	{ Text = "Gacha", Color = Theme.Gold, OnClick = gacha.Toggle },
@@ -90,7 +97,8 @@ end)
 -- Prompt NPC. Kunci = nama Model di Workspace.NPCs.
 local npcActions: { [string]: () -> () } = {
 	Marrow = openSeeds,
-	Vespera = openFuse,
+	Vespera = alchemy.Open,
+	NPC_QuestMaster_Toma = quests.Open,
 	Pipo = function()
 		local wantsGacha = Dialog.Ask({
 			Title = "Pipo",
@@ -113,21 +121,18 @@ local npcActions: { [string]: () -> () } = {
 			ConfirmText = "Got it",
 		})
 	end,
-	-- Sementara, sampai Daily/Weekly Quest dan Event dibuat.
-	NPC_QuestMaster_Toma = function()
-		Dialog.Ask({
-			Title = "Toma",
-			Text = "Welcome to the Adventurer Board, Keeper! Daily and weekly quests are coming soon.",
-			ConfirmText = "Got it",
-		})
-	end,
-	-- Sementara, sampai Arena 1v1 dibuat setelah rilis.
+	-- Duelnya sendiri belum ada; untuk sekarang pemain hanya bisa berkunjung.
 	Kael = function()
-		Dialog.Ask({
+		local wantsToEnter = Dialog.Ask({
 			Title = "Kael",
-			Text = "So you seek glory, Keeper? Arena duels and rankings are coming in a future update. Train your pets until then!",
-			ConfirmText = "Got it",
+			Text = `So you seek glory, Keeper? Bring at least {AreaCatalog.Areas.Arena.MinPets} pets and I'll take you to the Arena. Duels are coming in a future update!`,
+			ConfirmText = "Enter Arena",
+			ConfirmColor = Theme.Gold,
+			CancelText = "Not yet",
 		})
+		if wantsToEnter then
+			AreaTransition.Travel("Arena")
+		end
 	end,
 }
 
@@ -149,7 +154,10 @@ end)
 
 GardenPlots.Start()
 DungeonPortal.Start(function()
-	if not npcBusy and not dungeon.IsOpen() then
+	-- Gerbang pindah place setelah place Dungeon ada; sampai itu, run dimainkan di panel.
+	if AreaCatalog.Areas.Dungeon.PlaceId ~= 0 then
+		AreaTransition.Travel("Dungeon")
+	elseif not npcBusy and not dungeon.IsOpen() then
 		dungeon.Open()
 	end
 end)
