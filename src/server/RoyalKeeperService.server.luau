@@ -1,5 +1,5 @@
 --!strict
--- RoyalKeeperService: kecepatan jalan pemilik Royal Keeper Pass. Dungeon hanya berupa panel, jadi karakter
+-- RoyalKeeperService: kecepatan jalan dari Royal Keeper Pass dan ramuan Swift Brew (atribut dari AlchemyService). Dungeon hanya berupa panel, jadi karakter
 -- selalu berada di hub. Auto-Replant ada di PlotService, dan Quick Menu di Hud client.
 
 local Players = game:GetService("Players")
@@ -9,22 +9,28 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local Constants = require(ReplicatedStorage.Constants)
 local PassOwnership = require(ServerScriptService.Modules.PassOwnership)
+local PotionCatalog = require(ReplicatedStorage.Modules.PotionCatalog)
 
 local HUMANOID_TIMEOUT = 10
 
 local function applySpeed(player: Player, character: Model)
-	if not PassOwnership.Has(player, "RoyalKeeperPass") then
-		return
-	end
 	local humanoid = character:WaitForChild("Humanoid", HUMANOID_TIMEOUT)
 	if humanoid and humanoid:IsA("Humanoid") then
-		humanoid.WalkSpeed = StarterPlayer.CharacterWalkSpeed * (1 + Constants.RoyalKeeperSpeedBonus)
+		-- Dibaca setelah WaitForChild, supaya selalu nilai terbaru.
+		local passBonus = if PassOwnership.Has(player, "RoyalKeeperPass") then Constants.RoyalKeeperSpeedBonus else 0
+		local potionBonus = (player:GetAttribute(PotionCatalog.SpeedAttribute) :: number?) or 0
+		humanoid.WalkSpeed = StarterPlayer.CharacterWalkSpeed * (1 + passBonus + potionBonus)
 	end
 end
 
 local function onPlayerAdded(player: Player)
 	player.CharacterAdded:Connect(function(character)
 		applySpeed(player, character)
+	end)
+	player:GetAttributeChangedSignal(PotionCatalog.SpeedAttribute):Connect(function()
+		if player.Character then
+			applySpeed(player, player.Character)
+		end
 	end)
 	if player.Character then
 		applySpeed(player, player.Character)
