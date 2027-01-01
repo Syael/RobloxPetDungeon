@@ -25,6 +25,7 @@ local POS = {
 	Portal = Vector3.new(-115, 0, -110),
 	FarmStall = Vector3.new(-125, 0, -43),
 	Farm = Vector3.new(-130, 0, 20),
+	Home = Vector3.new(-92, 0, 116),
 	EggShop = Vector3.new(115, 0, -50),
 	Tent = Vector3.new(120, 0, 50),
 	MagicCircle = Vector3.new(84, 0, 84),
@@ -53,6 +54,7 @@ local PATHS = {
 	{ 56, -22, 108, -32, 16 }, -- plaza ke toko telur
 	{ 46, 38, 72, 70, 12 }, -- plaza ke lingkaran sihir
 	{ -118, 54, -103, 81, 14 }, -- pintu selatan kebun ke jalan jerami
+	{ -92, 102, -92, 80, 8 }, -- rumah pemain ke jalan jerami
 }
 
 local COLOR = {
@@ -139,12 +141,12 @@ local function strip(parent, name, x1, z1, x2, z2, width, baseY, height, color)
 end
 
 local function fence(parent, x1, z1, x2, z2)
-	strip(parent, "FenceRail", x1, z1, x2, z2, 0.6, 2.6, 0.7, COLOR.Wood)
-	strip(parent, "FenceRail", x1, z1, x2, z2, 0.6, 1.2, 0.7, COLOR.Wood)
+	strip(parent, "FenceRail", x1, z1, x2, z2, 0.6, 2.1, 0.7, COLOR.Wood)
+	strip(parent, "FenceRail", x1, z1, x2, z2, 0.6, 0.9, 0.7, COLOR.Wood)
 	local a, b = Vector3.new(x1, 0, z1), Vector3.new(x2, 0, z2)
 	local count = math.max(1, math.round((b - a).Magnitude / 8))
 	for i = 0, count do
-		box(parent, "FencePost", Vector3.new(1.2, 4, 1.2), CFrame.new(a:Lerp(b, i / count)), COLOR.Wood)
+		box(parent, "FencePost", Vector3.new(1.2, 3.2, 1.2), CFrame.new(a:Lerp(b, i / count)), COLOR.Wood)
 	end
 end
 
@@ -248,15 +250,16 @@ for _, side in { -1, 1 } do
 end
 
 -- ===== PORTAL (menghadap plaza) =====
+-- Acuan aset gerbang: 34 x 28 x 12 dengan bukaan 14 x 18. PortalRuin nanti menjadi aset terpisah
 local portal = group("Portal")
 local pcf = CFrame.lookAt(POS.Portal, POS.Plaza)
-box(portal, "PortalStep", Vector3.new(34, 1, 14), pcf, COLOR.Stone)
+box(portal, "PortalStep", Vector3.new(34, 1, 12), pcf, COLOR.Stone)
 for _, side in { -1, 1 } do
-	box(portal, "PortalPillar", Vector3.new(6, 24, 7), pcf * CFrame.new(side * 12, 0, 0), COLOR.Stone)
+	box(portal, "PortalPillar", Vector3.new(8, 19, 7), pcf * CFrame.new(side * 11, 0, 0), COLOR.Stone)
 	box(portal, "PortalRuin", Vector3.new(8, 11, 6), pcf * CFrame.new(side * 19, 0, 0), COLOR.StoneDark)
 end
-box(portal, "PortalTop", Vector3.new(30, 6, 7), pcf * CFrame.new(0, 24, 0), COLOR.Stone)
-local glow = box(portal, "PortalGlow", Vector3.new(18, 23, 1), pcf * CFrame.new(0, 1, 0), COLOR.Magic, true)
+box(portal, "PortalTop", Vector3.new(34, 9, 7), pcf * CFrame.new(0, 19, 0), COLOR.Stone)
+local glow = box(portal, "PortalGlow", Vector3.new(14, 18, 1), pcf * CFrame.new(0, 1, 0), COLOR.Magic, true)
 glow.Transparency = 0.25
 glow.CanCollide = false
 label(portal, "Portal", POS.Portal + Vector3.new(0, 38, 0))
@@ -269,7 +272,7 @@ local function stall(parent, cf, width, depth, clothColor)
 			box(parent, "StallPost", Vector3.new(1.2, 12, 1.2), post, COLOR.Wood)
 		end
 	end
-	box(parent, "StallCounter", Vector3.new(width - 4, 4, 4), cf * CFrame.new(0, 0, depth / 2 - 3), COLOR.Wood)
+	box(parent, "StallCounter", Vector3.new(width - 4, 3.2, 4), cf * CFrame.new(0, 0, depth / 2 - 3), COLOR.Wood)
 	box(parent, "StallRoof", Vector3.new(width + 3, 1, depth + 3), cf * CFrame.new(0, 12, 0), clothColor)
 end
 
@@ -299,6 +302,19 @@ for _, h in { { -140, 84 }, { -130, 92 }, { -131, 78 } } do
 	box(farm, "HayBale", Vector3.new(8, 5, 5), CFrame.new(h[1], 0, h[2]) * CFrame.Angles(0, math.rad(30), 0), COLOR.Hay)
 end
 label(farm, "Kebun", F + Vector3.new(0, 18, 0))
+
+-- ===== RUMAH PEMAIN =====
+-- Kavling 28 x 28, pintu menghadap utara (-Z) ke jalan dan kebun
+local home = group("PlayerHome")
+local H = POS.Home
+box(home, "HomeLot", Vector3.new(28, 0.8, 28), CFrame.new(H.X, -0.4, H.Z), COLOR.Plaza)
+box(home, "HomeDoorMark", Vector3.new(8, 0.2, 3), CFrame.new(H.X, 0.4, H.Z - 12.5), COLOR.Gold)
+for _, sx in { -1, 1 } do
+	for _, sz in { -1, 1 } do
+		box(home, "HomeStake", Vector3.new(1, 3.2, 1), CFrame.new(H.X + sx * 13.5, 0, H.Z + sz * 13.5), COLOR.Wood)
+	end
+end
+label(home, "Rumah", H + Vector3.new(0, 12, 0))
 
 -- ===== TOKO TELUR =====
 local shop = group("EggShop")

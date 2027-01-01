@@ -48,6 +48,15 @@ local LOCATIONS: { Location } = {
 		Color = Theme.Sage,
 	},
 	{
+		Name = "Home",
+		X = -92,
+		Z = 116,
+		Landing = Vector2.new(-92, 96),
+		Size = Vector2.new(40, 40),
+		Round = false,
+		Color = Theme.Card,
+	},
+	{
 		Name = "Pipo [Pets]",
 		X = 118,
 		Z = -54,
