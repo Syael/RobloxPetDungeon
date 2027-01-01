@@ -6,6 +6,7 @@ local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Remotes = require(ReplicatedStorage:WaitForChild("RemotesBootstrap"))
+local GardenPlots = require(script.Parent:WaitForChild("GardenPlots"))
 local UI = script.Parent:WaitForChild("UI")
 local Api = require(UI.Api)
 local Dialog = require(UI.Dialog)
@@ -122,6 +123,7 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt)
 	npcBusy = false
 end)
 
+GardenPlots.Start()
 Remotes.Events.ProfileUpdated.OnClientEvent:Connect(State.Set)
 
 local profile = Api.Call(Remotes.Functions.GetProfile)

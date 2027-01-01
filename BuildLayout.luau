@@ -283,7 +283,7 @@ for row = -1, 1 do
 		local cf = CFrame.new(F.X + col * 18, -0.2, F.Z + row * 20)
 		local plot = box(farm, "Plot_" .. index, Vector3.new(16, 1, 16), cf, COLOR.Soil)
 		plot:SetAttribute("PlotIndex", index)
-		box(farm, "Sprout", Vector3.new(1, 2, 1), cf * CFrame.new(0, 1, 0), COLOR.Leaf)
+		plot:AddTag("GardenPlot") -- isi petak ditampilkan src/client/GardenPlots.luau
 	end
 end
 local w, e, n, s = F.X - 48, F.X + 48, F.Z - 36, F.Z + 36
