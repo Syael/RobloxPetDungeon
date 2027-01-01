@@ -84,7 +84,13 @@ Berlaku untuk semua aset 3D, ikon UI, dan prompt generator.
 
 | NPC | Peran | Wujud | Status |
 |---|---|---|---|
-| Lumi | Daily Quests dan Login 7 Hari | Roh Tunas Bercahaya hijau zamrud, membawa lentera kecil dari kayu dan emas serta tas selempang berisi gulungan misi | Belum dibuat (model dan fiturnya) |
+| Lumi | Daily Quests dan Login 7 Hari | Roh Tunas Bercahaya hijau zamrud, membawa lentera kecil dari kayu dan emas serta tas selempang berisi gulungan misi | Model terpasang; fitur belum dibuat (prompt masih dialog sementara) |
+| Marrow | Bibit, di kios kebun | Petani bertopi jerami dengan celemek hijau | Terpasang; prompt membuka pemilih bibit di panel Garden |
+| Pipo | Pet, di Toko Telur | Bertopi badut merah muda dengan rompi biru | Terpasang; prompt menawarkan Gacha atau tab Pets. Tekstur wajah rusak (area mata pecah), perlu diekspor ulang dari Tripo AI |
+| Vespera | Fuse, di lingkaran sihir | Berjubah ungu tua dengan tudung | Terpasang; prompt membuka tab Fuse |
+
+- Keempat NPC ada di `Workspace.NPCs` (tinggi 5,6 stud) dengan `RootAnchor`, 4 socket, dan `HitFrame`. Nama Model dipakai `npcActions` di `src/client/Main.client.luau`, jadi jangan diganti.
+- [Belum] Skala Model NPC masih diatur di Studio, dan file sumbernya belum ada di `assets/`. Perbaiki lewat ekspor ulang.
 
 ### Daftar monster dungeon (resmi)
 
@@ -148,7 +154,9 @@ Berlaku untuk semua aset 3D, ikon UI, dan prompt generator.
 - Ekonomi bibit (harga Essence, nama botani, waktu tumbuh 12/24 jam, dan peluang 35%/65%) sudah diuji di Roblox Studio, di desktop dan ponsel.
 - Ekonomi Coins (harga, hadiah lantai, jual pet, batas harian, dan migrasi data versi 2 ke 3) sudah diuji di Roblox Studio, termasuk Play -> Stop -> Play.
 - Trade 2 pemain (tukar, batal, konfirmasi bersamaan, keluar di tengah trade) dan pembatasan PolicyService sudah diuji di Roblox Studio dengan 2 client lokal. Trade dengan DataStore asli belum diuji. Client lokal Studio selalu berumur akun 0 hari, jadi untuk menguji trade turunkan `TradeMinAccountAge` sementara.
-- Max Players place 15, sama dengan `Constants.MaxPlots`. Studio selalu melaporkan 60, jadi pengecekannya di PlotService hanya berjalan di server asli.
+- **Keputusan arsitektur kebun:** pulau pribadi solo, 1 server = 1 pemain (Max Players = 1). Tidak ada 15 area kebun terpisah atau kebun bersama yang dirender di client. Area kebun di pulau diperluas dari 9 menjadi 15 petak, dan ke depannya pemain bisa menjelajah, membangun, dan mendekorasi kebunnya sendiri.
+- [Belum] Penerapan keputusan itu: Max Players di Creator Dashboard (sebelumnya 15), `Constants.MaxPlots` (jumlah pemain per server, masih 15), dan petak kebun di `BuildLayout.luau` (masih 9).
+- **Trade ditunda ke pasca-rilis**, karena butuh 2 pemain di server yang sama. Tombol dan panelnya dimatikan lewat `TRADE_ENABLED` di `src/client/Main.client.luau`; kode UI dan TradeService tetap ada. Nanti memakai place terpisah berkapasitas 2 pemain.
 
 ## Catatan Teknis
 
@@ -182,6 +190,7 @@ Berlaku untuk semua aset 3D, ikon UI, dan prompt generator.
 ## Backlog Pasca-Rilis
 
 - Update 1.1: Pet Equip. Belum dirancang; jangan dikerjakan sebelum rilis kecuali diminta.
+- Trade: buka kembali di place terpisah berkapasitas 2 pemain (Reserved Server), lalu ubah `TRADE_ENABLED`. Session lock profil harus dilepas server asal sebelum place itu memuat profil.
 - Mining sudah dikeluarkan dari scope. Jangan dirancang atau dikerjakan kecuali diminta lagi.
 
 ## Roadmap Update Pasca-Rilis (Fase 5+)
@@ -195,6 +204,7 @@ Baru rencana. Jangan dirancang atau dikerjakan sebelum rilis kecuali diminta.
 
 ### Fase 5.2: Arena 1v1 (tag-team 3 pet, gaya Genshin/WuWa)
 
+- Ditunda ke pasca-rilis, dalam dua tahap: (1) lawan bayangan, yaitu salinan tim pemain lain yang dimainkan AI di server pemain sendiri; (2) duel langsung di place terpisah berkapasitas 2 pemain. Kontrol manual di bawah berlaku untuk tahap 2.
 - Pemain membawa 3 pet: 1 aktif di arena, 2 siap ditukar (quick-swap dengan cooldown sekitar 3 detik).
 - Kontrol manual ringan yang ramah ponsel (tombol Swap 1/2/3, Skill, dan Dash/Dodge), server-authoritative.
 - Hadiah fokus ke prestise (poin rank, Title Arena, kosmetik), tanpa mengganggu Essence atau Astral Crown.

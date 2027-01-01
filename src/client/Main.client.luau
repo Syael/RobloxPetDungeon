@@ -2,6 +2,7 @@
 -- Main: titik masuk client. Memasang UI, mengambil profil awal, dan meneruskan pembaruan dari server.
 
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Remotes = require(ReplicatedStorage:WaitForChild("RemotesBootstrap"))
@@ -19,6 +20,9 @@ local State = require(UI.State)
 local Theme = require(UI.Theme)
 local Toast = require(UI.Toast)
 local TradePanel = require(UI.TradePanel)
+
+-- Trade ditunda ke pasca-rilis, karena butuh 2 pemain di server yang sama. true = tombol dan panelnya aktif lagi.
+local TRADE_ENABLED: boolean = false
 
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 
@@ -42,29 +46,81 @@ Toast.Mount(createScreen("Toasts", 4))
 
 local garden, openSeeds = GardenPanel.Create(panelScreen)
 local gacha = GachaPanel.Create(panelScreen)
-local inventory, openFuse = InventoryPanel.Create(panelScreen)
+local inventory, openPetTab = InventoryPanel.Create(panelScreen)
+local function openFuse()
+	openPetTab("Fuse")
+end
 local dungeon = DungeonPanel.Create(panelScreen)
 local shop = ShopPanel.Create(panelScreen)
-local tradeButton: Kit.Button? = nil
-local trade = TradePanel.Create(panelScreen, function(requestCount)
-	if tradeButton then
-		tradeButton.SetText(if requestCount > 0 then `Trade ({requestCount})` else "Trade")
-		tradeButton.SetColor(if requestCount > 0 then Theme.Gold else Theme.Panel)
-	end
-end)
-local menuButtons = Hud.Create(hudScreen, topbarScreen, {
+local menu: { Hud.MenuItem } = {
 	{ Text = "Garden", Color = Theme.Sage, OnClick = garden.Toggle },
 	{ Text = "Gacha", Color = Theme.Gold, OnClick = gacha.Toggle },
 	{ Text = "Pets", Color = Theme.Panel, OnClick = inventory.Toggle },
-	{ Text = "Trade", Color = Theme.Panel, OnClick = trade.Toggle },
 	{ Text = "Dungeon", Color = Theme.Panel, OnClick = dungeon.Toggle },
 	{ Text = "Shop", Color = Theme.Gold, OnClick = shop.Toggle },
-}, {
+}
+local tradeButton: Kit.Button? = nil
+if TRADE_ENABLED then
+	local trade = TradePanel.Create(panelScreen, function(requestCount)
+		if tradeButton then
+			tradeButton.SetText(if requestCount > 0 then `Trade ({requestCount})` else "Trade")
+			tradeButton.SetColor(if requestCount > 0 then Theme.Gold else Theme.Panel)
+		end
+	end)
+	table.insert(menu, { Text = "Trade", Color = Theme.Panel, OnClick = trade.Toggle })
+end
+local menuButtons = Hud.Create(hudScreen, topbarScreen, menu, {
 	{ Text = "Seeds", Color = Theme.Sage, OnClick = openSeeds },
 	{ Text = "Fuse", Color = Theme.Panel, OnClick = openFuse },
 	{ Text = "Gacha", Color = Theme.Gold, OnClick = gacha.Open },
 })
-tradeButton = menuButtons[4]
+if TRADE_ENABLED then
+	tradeButton = menuButtons[#menu]
+end
+
+-- Prompt NPC. Kunci = nama Model di Workspace.NPCs.
+local npcActions: { [string]: () -> () } = {
+	Marrow = openSeeds,
+	Vespera = openFuse,
+	Pipo = function()
+		local wantsGacha = Dialog.Ask({
+			Title = "Pipo",
+			Text = "Want to hatch a new pet, or visit the ones you have?",
+			ConfirmText = "Gacha",
+			ConfirmColor = Theme.Gold,
+			CancelText = "My Pets",
+		})
+		if wantsGacha then
+			gacha.Open()
+		else
+			openPetTab("Pets")
+		end
+	end,
+	-- Sementara, sampai Daily Quests dan Login 7 Hari dibuat.
+	Lumi = function()
+		Dialog.Ask({
+			Title = "Lumi",
+			Text = "Welcome, Keeper! Daily Quests and 7-Day Login rewards are coming soon.",
+			ConfirmText = "Got it",
+		})
+	end,
+}
+
+local npcBusy = false -- dialog NPC masih terbuka; prompt lain diabaikan
+ProximityPromptService.PromptTriggered:Connect(function(prompt)
+	local npcs = workspace:FindFirstChild("NPCs")
+	local model = prompt:FindFirstAncestorOfClass("Model")
+	while model and model.Parent ~= npcs do
+		model = model:FindFirstAncestorOfClass("Model")
+	end
+	local action = if model then npcActions[model.Name] else nil
+	if not action or npcBusy then
+		return
+	end
+	npcBusy = true
+	action()
+	npcBusy = false
+end)
 
 Remotes.Events.ProfileUpdated.OnClientEvent:Connect(State.Set)
 

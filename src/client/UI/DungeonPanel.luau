@@ -377,7 +377,7 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 			status.Text = `{if modifier then `{modifier}: {Catalog.ModifierText(modifier)}` else "..."}\nReward: {coinReward} Coins, {shardReward} Shards, up to {Constants.EssencePerFloor[floor] or 0} Essence`
 		else
 			title.Text = "Ready to explore?"
-			status.Text = "Runs start at Floor 1. Gacha, Garden, Fuse and Trade are locked while you're inside."
+			status.Text = "Runs start at Floor 1. Gacha, Garden and Fuse are locked while you're inside."
 		end
 		local resetIn = profile.WeeklyResetAt - workspace:GetServerTimeNow()
 		essenceText.Text =

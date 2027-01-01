@@ -487,8 +487,8 @@ end
 
 local InventoryPanel = {}
 
--- Fungsi kedua membuka panel langsung di tab Fuse.
-function InventoryPanel.Create(parent: Instance): (Window.Window, () -> ())
+-- Fungsi kedua membuka panel langsung di tab yang disebut ("Pets", "Team", "Fuse", atau "Codex").
+function InventoryPanel.Create(parent: Instance): (Window.Window, (tabName: string) -> ())
 	local window: Window.Window
 	local tabs: { [string]: Tab } = {}
 	local activeTab = "Pets"
@@ -543,8 +543,8 @@ function InventoryPanel.Create(parent: Instance): (Window.Window, () -> ())
 
 	State.OnChanged(refresh)
 	Players.LocalPlayer:GetAttributeChangedSignal(Constants.TitleAttribute):Connect(refresh)
-	return window, function()
-		activeTab = "Fuse"
+	return window, function(tabName: string)
+		activeTab = tabName
 		window.Open()
 	end
 end
