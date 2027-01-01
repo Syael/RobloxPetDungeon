@@ -1,0 +1,375 @@
+--[[
+	BuildLayout.luau
+	Membangun blockout (layout Part polos) map pulau melayang.
+
+	Cara pakai:
+	  - Lewat Claude Code: minta Claude menjalankan isi file ini dengan execute_luau (mode Edit).
+	  - Manual: salin semua isi file ke Command Bar Roblox Studio, lalu Enter.
+
+	Aman dijalankan berulang: model "MapBlockout" yang lama dihapus dulu,
+	jadi jangan simpan karya final di dalam model itu.
+	Koordinat: +X = timur, -Z = utara, Y = 0 adalah permukaan rumput.
+]]
+
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
+
+-- ===== PENGATURAN =====
+local MAP_NAME = "MapBlockout"
+local SCALE = 1 -- 0.8 = seluruh map lebih kecil, 1.2 = lebih besar
+local SHOW_LABELS = true
+
+local POS = {
+	Plaza = Vector3.new(0, 0, 0),
+	Arena = Vector3.new(0, 0, -190),
+	Bridge = Vector3.new(0, 0, -105),
+	Portal = Vector3.new(-115, 0, -110),
+	FarmStall = Vector3.new(-125, 0, -43),
+	Farm = Vector3.new(-118, 0, 20),
+	EggShop = Vector3.new(115, 0, -50),
+	Tent = Vector3.new(120, 0, 50),
+	MagicCircle = Vector3.new(84, 0, 84),
+	Gazebo = Vector3.new(0, 0, 120),
+}
+
+-- Pulau = gabungan lingkaran: {x, z, radius}
+local ISLAND = {
+	{ 0, 0, 95 },
+	{ -115, -85, 60 },
+	{ 115, -85, 60 },
+	{ -125, 20, 75 },
+	{ 125, 20, 75 },
+	{ -85, 95, 65 },
+	{ 85, 95, 65 },
+	{ 0, 130, 65 },
+}
+
+-- Jalan: {x1, z1, x2, z2, lebar}
+local PATHS = {
+	{ 0, -58, 0, -90, 18 }, -- plaza ke jembatan arena
+	{ 0, 58, 0, 185, 18 }, -- plaza ke gazebo lalu ujung selatan
+	{ -42, -40, -110, -105, 16 }, -- plaza ke portal
+	{ -58, 9, -84, 10, 16 }, -- plaza ke kebun
+	{ -40, 44, -108, 88, 16 }, -- plaza ke tumpukan jerami
+	{ 56, -22, 108, -32, 16 }, -- plaza ke toko telur
+	{ 46, 38, 72, 70, 12 }, -- plaza ke lingkaran sihir
+	{ -118, 54, -103, 81, 14 }, -- pintu selatan kebun ke jalan jerami
+}
+
+local COLOR = {
+	Grass = Color3.fromRGB(141, 190, 84),
+	Rock = Color3.fromRGB(150, 110, 78),
+	Water = Color3.fromRGB(92, 176, 216),
+	Path = Color3.fromRGB(226, 200, 148),
+	Plaza = Color3.fromRGB(222, 211, 188),
+	PlazaDark = Color3.fromRGB(190, 178, 156),
+	Stone = Color3.fromRGB(112, 110, 112),
+	StoneDark = Color3.fromRGB(82, 80, 86),
+	Gold = Color3.fromRGB(222, 170, 80),
+	Wood = Color3.fromRGB(140, 92, 56),
+	Soil = Color3.fromRGB(112, 72, 46),
+	Leaf = Color3.fromRGB(88, 148, 66),
+	GreenCloth = Color3.fromRGB(112, 160, 74),
+	PinkCloth = Color3.fromRGB(226, 122, 116),
+	PurpleCloth = Color3.fromRGB(92, 78, 152),
+	BlueRoof = Color3.fromRGB(72, 116, 168),
+	Hay = Color3.fromRGB(230, 190, 96),
+	Egg = Color3.fromRGB(246, 232, 206),
+	Magic = Color3.fromRGB(96, 214, 240),
+	Fire = Color3.fromRGB(255, 150, 50),
+}
+
+-- ===== FUNGSI BANTU =====
+local old = workspace:FindFirstChild(MAP_NAME)
+local recording = ChangeHistoryService:TryBeginRecording("BuildLayout", "Bangun layout map")
+if old then
+	old:Destroy()
+end
+
+local map = Instance.new("Model")
+map.Name = MAP_NAME
+
+local function group(name)
+	local m = Instance.new("Model")
+	m.Name = name
+	m.Parent = map
+	return m
+end
+
+local function finish(p, parent, name, color, neon)
+	p.Name = name
+	p.Color = color
+	p.Material = if neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = parent
+	return p
+end
+
+-- cf = titik tengah ALAS balok
+local function box(parent, name, size, cf, color, neon)
+	local p = Instance.new("Part")
+	p.Size = size
+	p.CFrame = cf * CFrame.new(0, size.Y / 2, 0)
+	return finish(p, parent, name, color, neon)
+end
+
+-- Silinder tegak; topY = tinggi permukaan atas
+local function disc(parent, name, x, z, radius, topY, height, color, neon)
+	local p = Instance.new("Part")
+	p.Shape = Enum.PartType.Cylinder
+	p.Size = Vector3.new(height, radius * 2, radius * 2)
+	p.CFrame = CFrame.new(x, topY - height / 2, z) * CFrame.Angles(0, 0, math.rad(90))
+	return finish(p, parent, name, color, neon)
+end
+
+local function ball(parent, name, pos, diameter, color)
+	local p = Instance.new("Part")
+	p.Shape = Enum.PartType.Ball
+	p.Size = Vector3.new(diameter, diameter, diameter)
+	p.CFrame = CFrame.new(pos)
+	return finish(p, parent, name, color)
+end
+
+-- Balok memanjang antara dua titik di bidang XZ; baseY = tinggi alas
+local function strip(parent, name, x1, z1, x2, z2, width, baseY, height, color)
+	local a, b = Vector3.new(x1, baseY, z1), Vector3.new(x2, baseY, z2)
+	local size = Vector3.new(width, height, (b - a).Magnitude)
+	return box(parent, name, size, CFrame.lookAt((a + b) / 2, b), color)
+end
+
+local function fence(parent, x1, z1, x2, z2)
+	strip(parent, "FenceRail", x1, z1, x2, z2, 0.6, 2.6, 0.7, COLOR.Wood)
+	strip(parent, "FenceRail", x1, z1, x2, z2, 0.6, 1.2, 0.7, COLOR.Wood)
+	local a, b = Vector3.new(x1, 0, z1), Vector3.new(x2, 0, z2)
+	local count = math.max(1, math.round((b - a).Magnitude / 8))
+	for i = 0, count do
+		box(parent, "FencePost", Vector3.new(1.2, 4, 1.2), CFrame.new(a:Lerp(b, i / count)), COLOR.Wood)
+	end
+end
+
+local function label(parent, text, pos)
+	if not SHOW_LABELS then
+		return
+	end
+	local anchor = box(parent, "LabelAnchor", Vector3.new(1, 1, 1), CFrame.new(pos), COLOR.Plaza)
+	anchor.Transparency = 1
+	anchor.CanCollide = false
+	anchor.CanQuery = false
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "AreaLabel"
+	gui.Size = UDim2.fromOffset(150, 32)
+	gui.AlwaysOnTop = true
+	gui.MaxDistance = 600
+	gui.Parent = anchor
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.fromScale(1, 1)
+	t.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
+	t.BackgroundTransparency = 0.3
+	t.TextColor3 = Color3.new(1, 1, 1)
+	t.TextScaled = true
+	t.Text = text
+	t.Parent = gui
+end
+
+-- ===== PULAU DAN AIR =====
+local island = group("Island")
+for i, c in ISLAND do
+	-- selisih tinggi sangat kecil supaya permukaan yang bertumpuk tidak berkedip
+	local top = -(i - 1) * 0.02
+	disc(island, "Grass", c[1], c[2], c[3], top, 4, COLOR.Grass)
+	disc(island, "Cliff", c[1], c[2], c[3] - 3, top - 4, 24, COLOR.Rock)
+end
+disc(island, "Hill", 122, -118, 22, 9, 9, COLOR.Rock)
+disc(island, "HillGrass", 122, -118, 23, 11, 2, COLOR.Grass)
+
+local water = box(island, "Water", Vector3.new(900, 1, 900), CFrame.new(0, -14, 0), COLOR.Water)
+water.Transparency = 0.25
+water.CanCollide = false
+
+-- ===== JALAN =====
+local paths = group("Paths")
+for i, p in PATHS do
+	strip(paths, "Path", p[1], p[2], p[3], p[4], p[5], -0.5, 0.65 + i * 0.01, COLOR.Path)
+end
+
+-- ===== PLAZA =====
+local plaza = group("Plaza")
+disc(plaza, "PlazaOuter", 0, 0, 62.5, 0.4, 1, COLOR.Plaza)
+disc(plaza, "PlazaRing", 0, 0, 42, 0.5, 1, COLOR.PlazaDark)
+disc(plaza, "PlazaInner", 0, 0, 38, 0.6, 1, COLOR.Plaza)
+disc(plaza, "FountainBase", 0, 0, 11, 3, 3, COLOR.PlazaDark)
+disc(plaza, "FountainWater", 0, 0, 9, 3.1, 1, COLOR.Water)
+disc(plaza, "FountainPillar", 0, 0, 2, 8, 6, COLOR.Plaza)
+box(plaza, "FountainCrystal", Vector3.new(2, 5, 2), CFrame.new(0, 8, 0), COLOR.Magic, true)
+label(plaza, "Plaza", Vector3.new(0, 20, 0))
+
+local spawnPad = Instance.new("SpawnLocation")
+spawnPad.Size = Vector3.new(10, 0.4, 10)
+spawnPad.CFrame = CFrame.new(0, 0.8, 50)
+spawnPad.Neutral = true
+finish(spawnPad, plaza, "SpawnLocation", COLOR.Plaza)
+
+-- ===== ARENA =====
+local arena = group("Arena")
+local A = POS.Arena
+disc(arena, "ArenaRock", A.X, A.Z, 75, 0, 28, COLOR.StoneDark)
+disc(arena, "ArenaFloor", A.X, A.Z, 68, 0.4, 1, COLOR.Stone)
+disc(arena, "ArenaGoldRing", A.X, A.Z, 30, 0.5, 1, COLOR.Gold)
+disc(arena, "ArenaCenter", A.X, A.Z, 28, 0.6, 1, COLOR.Stone)
+for deg = 0, 345, 15 do
+	-- 0 derajat = selatan (pintu jembatan), 180 = utara (celah)
+	local isDoor = deg <= 15 or deg >= 345
+	if not isDoor and deg ~= 180 then
+		local isBack = deg >= 90 and deg <= 270
+		local cf = CFrame.new(A) * CFrame.Angles(0, math.rad(deg), 0) * CFrame.new(0, 0, 70)
+		box(arena, "ArenaWall", Vector3.new(19, if isBack then 18 else 7, 5), cf, COLOR.StoneDark)
+	end
+end
+for _, deg in { 35, 80, 145, 215, 280, 325 } do
+	local cf = CFrame.new(A) * CFrame.Angles(0, math.rad(deg), 0) * CFrame.new(0, 0, 58)
+	box(arena, "TorchBase", Vector3.new(5, 7, 5), cf, COLOR.StoneDark)
+	box(arena, "TorchFire", Vector3.new(3, 4, 3), cf * CFrame.new(0, 7, 0), COLOR.Fire, true)
+end
+label(arena, "Arena", A + Vector3.new(0, 30, 0))
+
+local bridge = group("Bridge")
+local B = POS.Bridge
+box(bridge, "BridgeDeck", Vector3.new(24, 3, 34), CFrame.new(B.X, -2.5, B.Z), COLOR.Stone)
+for _, side in { -1, 1 } do
+	box(bridge, "BridgeRail", Vector3.new(2, 4, 34), CFrame.new(B.X + side * 11, 0.5, B.Z), COLOR.StoneDark)
+end
+
+-- ===== PORTAL (menghadap plaza) =====
+local portal = group("Portal")
+local pcf = CFrame.lookAt(POS.Portal, POS.Plaza)
+box(portal, "PortalStep", Vector3.new(34, 1, 14), pcf, COLOR.Stone)
+for _, side in { -1, 1 } do
+	box(portal, "PortalPillar", Vector3.new(6, 24, 7), pcf * CFrame.new(side * 12, 0, 0), COLOR.Stone)
+	box(portal, "PortalRuin", Vector3.new(8, 11, 6), pcf * CFrame.new(side * 19, 0, 0), COLOR.StoneDark)
+end
+box(portal, "PortalTop", Vector3.new(30, 6, 7), pcf * CFrame.new(0, 24, 0), COLOR.Stone)
+local glow = box(portal, "PortalGlow", Vector3.new(18, 23, 1), pcf * CFrame.new(0, 1, 0), COLOR.Magic, true)
+glow.Transparency = 0.25
+glow.CanCollide = false
+label(portal, "Portal", POS.Portal + Vector3.new(0, 38, 0))
+
+-- ===== KIOS (dipakai kebun dan toko telur) =====
+local function stall(parent, cf, width, depth, clothColor)
+	for _, sx in { -1, 1 } do
+		for _, sz in { -1, 1 } do
+			local post = cf * CFrame.new(sx * (width / 2 - 1), 0, sz * (depth / 2 - 1))
+			box(parent, "StallPost", Vector3.new(1.2, 12, 1.2), post, COLOR.Wood)
+		end
+	end
+	box(parent, "StallCounter", Vector3.new(width - 4, 4, 4), cf * CFrame.new(0, 0, depth / 2 - 3), COLOR.Wood)
+	box(parent, "StallRoof", Vector3.new(width + 3, 1, depth + 3), cf * CFrame.new(0, 12, 0), clothColor)
+end
+
+-- ===== KEBUN =====
+local farm = group("Farm")
+local F = POS.Farm
+for row = -1, 1 do
+	for col = -1, 1 do
+		local cf = CFrame.new(F.X + col * 20, -0.2, F.Z + row * 20)
+		local plot = box(farm, "Plot_" .. (row + 1) * 3 + col + 2, Vector3.new(16, 1, 16), cf, COLOR.Soil)
+		plot:SetAttribute("PlotIndex", (row + 1) * 3 + col + 2)
+		box(farm, "Sprout", Vector3.new(1, 2, 1), cf * CFrame.new(0, 1, 0), COLOR.Leaf)
+	end
+end
+local w, e, n, s = F.X - 36, F.X + 36, F.Z - 36, F.Z + 36
+fence(farm, w, n, w, s) -- barat
+fence(farm, w, n, e, n) -- utara
+fence(farm, e, n, e, F.Z - 20) -- timur, celah untuk jalan
+fence(farm, e, F.Z + 2, e, s)
+fence(farm, w, s, F.X - 10, s) -- selatan, celah di tengah
+fence(farm, F.X + 10, s, e, s)
+stall(farm, CFrame.new(POS.FarmStall), 28, 14, COLOR.GreenCloth)
+for _, h in { { -140, 84 }, { -130, 92 }, { -131, 78 } } do
+	box(farm, "HayBale", Vector3.new(8, 5, 5), CFrame.new(h[1], 0, h[2]) * CFrame.Angles(0, math.rad(30), 0), COLOR.Hay)
+end
+label(farm, "Kebun", F + Vector3.new(0, 18, 0))
+
+-- ===== TOKO TELUR =====
+local shop = group("EggShop")
+local E = POS.EggShop
+stall(shop, CFrame.new(E), 30, 20, COLOR.PinkCloth)
+for i, o in { { -28, -18 }, { 8, 26 }, { 32, 16 } } do
+	disc(shop, "Nest", E.X + o[1], E.Z + o[2], 6, 1.5, 1.5, COLOR.Hay)
+	ball(shop, "Egg_" .. i, Vector3.new(E.X + o[1], 4.5, E.Z + o[2]), 7, COLOR.Egg)
+end
+fence(shop, E.X - 38, E.Z - 10, E.X - 32, E.Z - 30)
+fence(shop, E.X - 32, E.Z - 30, E.X - 10, E.Z - 34)
+fence(shop, E.X + 30, E.Z - 20, E.X + 44, E.Z)
+fence(shop, E.X + 44, E.Z, E.X + 42, E.Z + 26)
+label(shop, "Toko Telur", E + Vector3.new(0, 24, 0))
+
+-- ===== TENDA UNGU DAN LINGKARAN SIHIR =====
+local tent = group("MagicTent")
+local T = POS.Tent
+local tcf = CFrame.lookAt(T, POS.MagicCircle) -- pintu ke lingkaran sihir
+box(tent, "TentFloor", Vector3.new(36, 1, 36), tcf, COLOR.Plaza)
+box(tent, "TentBack", Vector3.new(30, 14, 1.5), tcf * CFrame.new(0, 1, 14), COLOR.PurpleCloth)
+for _, side in { -1, 1 } do
+	box(tent, "TentSide", Vector3.new(1.5, 14, 30), tcf * CFrame.new(side * 15, 1, 0), COLOR.PurpleCloth)
+	box(tent, "TentFront", Vector3.new(9, 14, 1.5), tcf * CFrame.new(side * 11, 1, -14), COLOR.PurpleCloth)
+end
+for i = 0, 3 do
+	local size = 38 - i * 10
+	box(tent, "TentRoof", Vector3.new(size, 4, size), tcf * CFrame.new(0, 15 + i * 4, 0), COLOR.PurpleCloth)
+end
+local M = POS.MagicCircle
+disc(tent, "MagicFloor", M.X, M.Z, 22, 0.4, 1, COLOR.PlazaDark)
+disc(tent, "MagicGlow", M.X, M.Z, 15, 0.5, 1, COLOR.Magic, true)
+disc(tent, "MagicInner", M.X, M.Z, 13.5, 0.6, 1, COLOR.PlazaDark)
+label(tent, "Tenda Sihir", T + Vector3.new(0, 40, 0))
+
+-- ===== GAZEBO =====
+local gazebo = group("Gazebo")
+local G = POS.Gazebo
+disc(gazebo, "GazeboFloor", G.X, G.Z, 18, 1, 2, COLOR.Plaza)
+for deg = 30, 330, 60 do
+	local cf = CFrame.new(G) * CFrame.Angles(0, math.rad(deg), 0) * CFrame.new(0, 1, 15.5)
+	box(gazebo, "GazeboPost", Vector3.new(1.5, 13, 1.5), cf, COLOR.Wood)
+end
+for i = 0, 3 do
+	disc(gazebo, "GazeboRoof", G.X, G.Z, 20 - i * 5, 17 + i * 3, 3, COLOR.BlueRoof)
+end
+label(gazebo, "Gazebo", G + Vector3.new(0, 34, 0))
+
+-- ===== POHON DAN SEMAK =====
+local nature = group("Nature")
+for _, t in {
+	{ -150, -98 }, { -182, -12 }, { 72, -96 }, { 160, -84 },
+	{ 183, -8 }, { 90, 16 }, { -34, 112 }, { 34, 112 },
+} do
+	disc(nature, "TreeTrunk", t[1], t[2], 1.8, 9, 9, COLOR.Wood)
+	ball(nature, "TreeCrown", Vector3.new(t[1], 15, t[2]), 16, COLOR.Leaf)
+end
+for _, b in {
+	{ -26, -68 }, { 26, -68 }, { -26, 68 }, { 26, 68 }, { -70, 32 },
+	{ -84, -104 }, { -26, 134 }, { 26, 134 }, { 148, 66 }, { 146, 78 }, { 118, 92 },
+} do
+	ball(nature, "Bush", Vector3.new(b[1], 1.5, b[2]), 8, COLOR.Leaf)
+end
+
+-- ===== SELESAI =====
+map.WorldPivot = CFrame.new(0, 0, 0)
+map.Parent = workspace
+if SCALE ~= 1 then
+	map:ScaleTo(SCALE)
+end
+if recording then
+	ChangeHistoryService:FinishRecording(recording, Enum.FinishRecordingOperation.Commit)
+end
+
+local count = 0
+for _, d in map:GetDescendants() do
+	if d:IsA("BasePart") then
+		count += 1
+	end
+end
+if workspace:FindFirstChild("Baseplate") then
+	warn("Hapus Baseplate bawaan supaya air dan tebing pulau terlihat.")
+end
+print(("[BuildLayout] Selesai: %d part, skala %s"):format(count, tostring(SCALE)))
