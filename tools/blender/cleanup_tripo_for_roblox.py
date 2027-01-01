@@ -49,7 +49,8 @@ EXTENSIONS = {".glb", ".gltf", ".fbx"}
 WELD_RATIO = 1e-5  # jarak penyatuan vertex, relatif terhadap ukuran model
 MAX_DECIMATE_PASSES = 8
 MAX_TEXTURE_SIZE = 2048
-BAKE_MARGIN = 8  # piksel tambahan di sekeliling pulau UV, supaya sambungannya tidak terlihat
+UV_GAP = 8  # jarak antar pulau UV, dalam piksel
+BAKE_MARGIN = 16  # warna tiap pulau UV diteruskan sejauh ini (piksel) ke luar tepinya
 UNWRAP_ANGLES = (66, 60, 55, 50, 45)  # sudut lebih kecil memecah UV lebih banyak, tetapi lebih aman dari tumpang tindih
 MAX_UV_OVERLAP = 0.002  # bagian area UV yang masih boleh tumpang tindih
 BAKE_CAGE = 0.003  # jarak pencarian permukaan asli saat bake (relatif ukuran model); terlalu besar akan mengenai lapisan lain
@@ -226,6 +227,20 @@ def decimate(obj, max_tris):
     bpy.data.meshes.remove(source)
 
 
+def smooth_shading(obj):
+    """Haluskan bayangan supaya segitiganya tidak terlihat sebagai kotak-kotak di wajah dan badan.
+
+    Normal dibobot menurut luas permukaan, karena hasilnya lebih dekat ke bentuk asli daripada Shade Smooth biasa.
+    Harus dijalankan sebelum bake, supaya normal map dihitung dari bayangan yang sama.
+    """
+    mesh = obj.data
+    mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
+    mesh.update()
+    obj.modifiers.new("WeightedNormal", "WEIGHTED_NORMAL")
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.modifier_apply(modifier="WeightedNormal")
+
+
 def place_on_ground(obj, target_height, rotate_z):
     """Titik tengah alas menjadi (0, 0, 0). Semuanya ditulis ke vertex, jadi transform objek tetap nol dan skalanya 1."""
     mesh = obj.data
@@ -342,7 +357,7 @@ def bake_textures(source, obj, images, folder, name):
     scene = bpy.context.scene
     size = min(max(max(image.size) for image in images), MAX_TEXTURE_SIZE)
     mesh = obj.data
-    unwrap(mesh, BAKE_MARGIN / size)
+    unwrap(mesh, UV_GAP / size)
 
     material = bpy.data.materials.new(name)
     material.use_nodes = True
@@ -380,6 +395,7 @@ def bake_textures(source, obj, images, folder, name):
             cage_extrusion=diagonal * BAKE_CAGE,
             max_ray_distance=diagonal * BAKE_CAGE * 2,
             margin=BAKE_MARGIN,
+            margin_type="EXTEND",
         )
         path = folder / f"{name}_{suffix}.png"
         image.file_format = "PNG"
@@ -433,6 +449,7 @@ def process(source, target, args):
     original = bpy.data.objects.new(f"{name}_asli", obj.data.copy())
     bpy.context.scene.collection.objects.link(original)
     decimate(obj, MAX_TRIS[args.preset])
+    smooth_shading(obj)
     texture_dir = target.with_name(f"{target.stem}_textures")
     texture_count = bake_textures(original, obj, images, texture_dir, name) if images else 0
     bpy.data.objects.remove(original, do_unlink=True)
