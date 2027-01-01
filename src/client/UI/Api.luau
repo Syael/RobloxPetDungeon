@@ -31,6 +31,19 @@ local MESSAGES: { [string]: string } = {
 	AlreadyReady = "This plant is already ready.",
 	ChronoLimitReached = "No Chrono Dew uses left on this plant.",
 	GachaRestricted = "Gacha is not available in your region.",
+	TooFarFromGarden = "You're too far from your garden. Use the Map to get there.",
+	TooFarAway = "Move closer first.",
+	-- Quest dan Alchemy
+	QuestNotAvailable = "You already have this quest.",
+	QuestNotComplete = "This quest isn't finished yet.",
+	BuffLimit = "You can't stack this potion any longer.",
+	-- Teleport antar area
+	TravelCooldown = "Wait a moment before traveling again.",
+	NeedMorePets = "You need more pets to enter.",
+	AreaUnavailable = "This area isn't open yet.",
+	AlreadyThere = "You're already there.",
+	NotInHub = "Return to the Hub first.",
+	TravelFailed = "Couldn't travel there. Try again.",
 	-- Trade
 	TradeRestricted = "Trading is not available in your region.",
 	InvalidTarget = "That player is not here anymore.",

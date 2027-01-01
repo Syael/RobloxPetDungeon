@@ -266,6 +266,10 @@ local Constants = {
 	BaseUnlockedPlots = 9,
 	MaxUnlockedPlots = 15,
 	PlotExpansions = PLOT_EXPANSIONS,
+	-- Jarak maksimal pemain saat meminta aksi, dalam stud, diperiksa server. GardenRange diukur dari petak terdekat
+	-- dan mencakup kios Marrow.
+	GardenRange = 50,
+	InteractRange = 20,
 	-- Dungeon. Essence dari dungeon dibatasi WeeklyEssenceCap per siklus mingguan.
 	MaxFloors = 25,
 	WeeklyEssenceCap = 24,

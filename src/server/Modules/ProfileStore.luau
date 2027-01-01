@@ -12,6 +12,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local Constants = require(ReplicatedStorage.Constants)
 local PetCatalog = require(ReplicatedStorage.Modules.PetCatalog)
+local QuestCatalog = require(ReplicatedStorage.Modules.QuestCatalog)
 local ProfileDataStore = require(ServerScriptService.Modules.ProfileDataStore)
 
 local STORE_NAME = "PlayerSave_v1" -- profil pemain dan hasil trade
@@ -21,7 +22,8 @@ local STORE_NAME = "PlayerSave_v1" -- profil pemain dan hasil trade
 -- Versi 5: DailyShardsEarned, WeeklyMythicsReceived, dan HighestFloor.
 -- Versi 6: ShowTitle dan AutoReplant.
 -- Versi 7: HeldPurchases.
-local SCHEMA_VERSION = 7
+-- Versi 8: Seeds, Quests, Buffs, dan HubReturn.
+local SCHEMA_VERSION = 8
 local LOCK_RENEW_INTERVAL = 110 -- detik; sedikit di bawah dua kali jeda autosave, jadi lock diperpanjang tiap 2 menit
 local LOCK_WAIT = 60 -- detik menunggu server lain melepas profil
 local LOCK_RETRY = 3
@@ -82,12 +84,19 @@ export type HeldPurchase = {
 	Shards: number?,
 }
 
+-- Posisi HumanoidRootPart di Hub sebelum pemain pergi ke area lain.
+export type HubReturn = { X: number, Y: number, Z: number, Yaw: number }
+
 export type Profile = {
 	SchemaVersion: number,
 	Coins: number,
 	Essence: number, -- bahan fuse
 	Shards: number, -- bahan fuse
 	Pets: { [string]: Pet }, -- kunci: Pet.Id
+	Seeds: { [string]: number }, -- bibit gratis dari quest per Id SeedCatalog; dipakai sebelum membayar
+	Quests: { [string]: QuestCatalog.QuestState }, -- quest yang pernah diambil; kunci: Id di QuestCatalog
+	Buffs: { [string]: number }, -- os.time() saat ramuan berakhir; kunci: Id di PotionCatalog
+	HubReturn: HubReturn?,
 	PartyIds: { string }, -- Pet.Id tim dungeon pilihan pemain, urut slot; kosong = dipilih otomatis
 	PendingTrades: { [string]: PendingTrade }, -- kunci: TradeId
 	Codex: { [string]: number }, -- jumlah pet yang pernah didapat per SpeciesId (trade hanya mencatat spesies baru), tidak berkurang saat pet dihapus
@@ -195,6 +204,10 @@ local function copyProfile(profile: Profile): Profile
 	for index, held in profile.HeldPurchases do
 		heldPurchases[index] = table.clone(held)
 	end
+	local quests: { [string]: QuestCatalog.QuestState } = {}
+	for questId, state in profile.Quests do
+		quests[questId] = table.clone(state)
+	end
 	local plotRituals: { [string]: PlotRitual } = {}
 	for slot, ritual in profile.PlotRituals do
 		plotRituals[slot] = copyPlotRitual(ritual)
@@ -205,6 +218,10 @@ local function copyProfile(profile: Profile): Profile
 		Essence = profile.Essence,
 		Shards = profile.Shards,
 		Pets = pets,
+		Seeds = table.clone(profile.Seeds),
+		Quests = quests,
+		Buffs = table.clone(profile.Buffs),
+		HubReturn = if profile.HubReturn then table.clone(profile.HubReturn) else nil,
 		PartyIds = table.clone(profile.PartyIds),
 		PendingTrades = pendingTrades,
 		Codex = table.clone(profile.Codex),
@@ -356,6 +373,47 @@ local function createPlotRituals(saved: any): { [string]: PlotRitual }
 	return rituals
 end
 
+-- Hanya jumlah yang berupa angka positif.
+local function createCounts(saved: any): { [string]: number }
+	local counts: { [string]: number } = {}
+	if type(saved) == "table" then
+		for id, count in saved do
+			if type(id) == "string" and type(count) == "number" and count > 0 then
+				counts[id] = count
+			end
+		end
+	end
+	return counts
+end
+
+local function createQuests(saved: any): { [string]: QuestCatalog.QuestState }
+	local quests: { [string]: QuestCatalog.QuestState } = {}
+	if type(saved) == "table" then
+		for questId, state in saved do
+			if type(questId) == "string" and type(state) == "table" and type(state.Progress) == "number" then
+				quests[questId] = {
+					Progress = state.Progress,
+					ClaimedDay = if type(state.ClaimedDay) == "number" then state.ClaimedDay else nil,
+				}
+			end
+		end
+	end
+	return quests
+end
+
+local function createHubReturn(saved: any): HubReturn?
+	if
+		type(saved) == "table"
+		and type(saved.X) == "number"
+		and type(saved.Y) == "number"
+		and type(saved.Z) == "number"
+		and type(saved.Yaw) == "number"
+	then
+		return { X = saved.X, Y = saved.Y, Z = saved.Z, Yaw = saved.Yaw }
+	end
+	return nil
+end
+
 -- Mengisi nilai default untuk field yang belum ada di data tersimpan.
 local function createProfile(saved: any): Profile
 	local source = if type(saved) == "table" then saved else {}
@@ -371,6 +429,10 @@ local function createProfile(saved: any): Profile
 		Essence = if type(source.Essence) == "number" then source.Essence else 0,
 		Shards = if type(source.Shards) == "number" then source.Shards else 0,
 		Pets = pets,
+		Seeds = createCounts(source.Seeds),
+		Quests = createQuests(source.Quests),
+		Buffs = createCounts(source.Buffs),
+		HubReturn = createHubReturn(source.HubReturn),
 		PartyIds = createPartyIds(source.PartyIds, pets),
 		PendingTrades = if type(source.PendingTrades) == "table" then source.PendingTrades else {},
 		Codex = if type(source.Codex) == "table" then source.Codex else {},
@@ -427,6 +489,19 @@ local function resetDailyIfDue(profile: Profile)
 		profile.DailyCoinsEarned = 0
 		profile.DailyShardsEarned = 0
 	end
+end
+
+-- Menambah progres quest aktif yang menunggu event ini. Tidak memberi tahu perubahan. true jika ada yang berubah.
+local function advanceQuests(profile: Profile, event: QuestCatalog.QuestEvent): boolean
+	local changed = false
+	for questId, state in profile.Quests do
+		local quest = QuestCatalog.Get(questId)
+		if quest and quest.Event == event and not state.ClaimedDay and state.Progress < quest.Goal then
+			state.Progress += 1
+			changed = true
+		end
+	end
+	return changed
 end
 
 -- Pet yang dimiliki, termasuk tempat untuk trade yang hasilnya belum diketahui.
@@ -860,6 +935,109 @@ function ProfileStore.SpendEssence(player: Player, amount: number): boolean
 	return true
 end
 
+-- Memakai satu bibit gratis. false jika profil belum dimuat atau bibitnya tidak ada.
+function ProfileStore.SpendSeed(player: Player, seedId: string): boolean
+	local profile = profiles[player]
+	local count = if profile then profile.Seeds[seedId] else nil
+	if not profile or not count then
+		return false
+	end
+	profile.Seeds[seedId] = if count > 1 then count - 1 else nil
+	notifyChanged(player, profile)
+	return true
+end
+
+-- Membayar Coins dan memperpanjang satu buff, sekaligus atau tidak sama sekali. Mengembalikan alasan gagal, atau
+-- nil dan os.time() saat buff berakhir.
+function ProfileStore.BuyBuff(
+	player: Player,
+	buffId: string,
+	costCoins: number,
+	duration: number,
+	maxStack: number
+): (string?, number?)
+	assertAmount(costCoins)
+	assertAmount(duration)
+	local profile = profiles[player]
+	if not profile then
+		return "ProfileNotLoaded", nil
+	elseif profile.InDungeon then
+		return "InDungeon", nil
+	end
+	local now = os.time()
+	local endsAt = math.max(profile.Buffs[buffId] or 0, now) + duration
+	if endsAt - now > maxStack then
+		return "BuffLimit", nil
+	elseif profile.Coins < costCoins then
+		return "InsufficientCoins", nil
+	end
+	profile.Coins -= costCoins
+	profile.Buffs[buffId] = endsAt
+	notifyChanged(player, profile)
+	return nil, endsAt
+end
+
+-- Mengambil quest. Mengembalikan alasan gagal, atau nil jika berhasil.
+function ProfileStore.AcceptQuest(player: Player, questId: string): string?
+	local profile = profiles[player]
+	local quest = QuestCatalog.Get(questId)
+	if not profile then
+		return "ProfileNotLoaded"
+	elseif not quest then
+		return "UnknownQuest"
+	elseif QuestCatalog.GetStatus(quest, profile.Quests[questId], os.time() // DAY_SECONDS) ~= "Available" then
+		return "QuestNotAvailable"
+	end
+	profile.Quests[questId] = { Progress = 0 }
+	notifyChanged(player, profile)
+	return nil
+end
+
+-- Dipanggil service setelah aksinya berhasil. FloorCleared sudah dicatat CompleteFloor.
+function ProfileStore.ReportQuestEvent(player: Player, event: QuestCatalog.QuestEvent)
+	local profile = profiles[player]
+	if profile and advanceQuests(profile, event) then
+		notifyChanged(player, profile)
+	end
+end
+
+-- Memberi hadiah dan menandai quest sudah diklaim dalam satu transaksi tanpa yield. Coins memakai batas harian yang
+-- sama dengan dungeon. Mengembalikan alasan gagal, atau nil dan Coins yang benar-benar diterima.
+function ProfileStore.ClaimQuest(player: Player, questId: string): (string?, number?)
+	local profile = profiles[player]
+	local quest = QuestCatalog.Get(questId)
+	if not profile then
+		return "ProfileNotLoaded", nil
+	elseif not quest then
+		return "UnknownQuest", nil
+	end
+	local today = os.time() // DAY_SECONDS
+	if QuestCatalog.GetStatus(quest, profile.Quests[questId], today) ~= "Complete" then
+		return "QuestNotComplete", nil
+	end
+	resetDailyIfDue(profile)
+	local coins = Constants.GetDungeonCoins(quest.Coins, profile.DailyCoinsEarned, 0)
+	profile.Coins += coins
+	profile.DailyCoinsEarned += coins
+	for seedId, count in quest.Seeds do
+		profile.Seeds[seedId] = (profile.Seeds[seedId] or 0) + count
+	end
+	profile.Quests[questId].ClaimedDay = today
+	notifyChanged(player, profile)
+	return nil, coins
+end
+
+-- false jika profil belum dimuat.
+function ProfileStore.SetHubReturn(player: Player, hubReturn: HubReturn): boolean
+	local profile = profiles[player]
+	if not profile then
+		return false
+	end
+	profile.HubReturn = table.clone(hubReturn)
+	notifyChanged(player, profile)
+	return true
+end
+
 -- Memotong Essence dan Shards sekaligus, atau tidak sama sekali.
 -- false jika profil belum dimuat atau salah satunya kurang.
 function ProfileStore.SpendFuseMaterials(player: Player, essence: number, shards: number): boolean
@@ -1134,6 +1312,7 @@ function ProfileStore.CompleteFloor(player: Player, coinBonus: number, shardBonu
 	profile.CurrentFloor = if completed then 0 else floor + 1
 	profile.HighestFloor = math.max(profile.HighestFloor, profile.CurrentFloor)
 	profile.InDungeon = not completed
+	advanceQuests(profile, "FloorCleared")
 	notifyChanged(player, profile)
 	return {
 		Floor = floor,

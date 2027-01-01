@@ -75,6 +75,10 @@ local Remotes = {
 		ConfirmTrade = getFunction("ConfirmTrade"),
 		CancelTrade = getFunction("CancelTrade"),
 		PromptPurchase = getFunction("PromptPurchase"),
+		AcceptQuest = getFunction("AcceptQuest"),
+		ClaimQuest = getFunction("ClaimQuest"),
+		BuyPotion = getFunction("BuyPotion"),
+		TravelToArea = getFunction("TravelToArea"),
 	},
 }
 
