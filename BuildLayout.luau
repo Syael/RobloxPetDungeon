@@ -254,10 +254,67 @@ end
 -- Jika POS.Portal dipindah, pindahkan juga Model itu. Di sini hanya cahaya di dalam lengkungannya.
 local portal = group("Portal")
 local pcf = CFrame.lookAt(POS.Portal, POS.Plaza)
+local WARP_COLOR = Color3.fromRGB(70, 190, 240) -- senada dengan rune di pilar
 -- Lebih lebar dari bukaan (10-13 x 21,4) supaya tepinya tertutup batu gerbang
 local glow = box(portal, "PortalGlow", Vector3.new(13.4, 21.6, 1), pcf, COLOR.Magic, true)
-glow.Transparency = 0.25
+glow.Color = WARP_COLOR
+glow.Transparency = 0.4
 glow.CanCollide = false
+glow.CastShadow = false
+glow:AddTag("DungeonPortal") -- dipakai src/client/DungeonPortal.luau
+
+local warpLight = Instance.new("PointLight")
+warpLight.Color = WARP_COLOR
+warpLight.Brightness = 0.8
+warpLight.Range = 20
+warpLight.Parent = glow
+
+-- Pusaran: sedikit partikel besar yang berputar pelan di tengah bukaan
+local warpCenter = Instance.new("Attachment")
+warpCenter.Name = "WarpCenter"
+warpCenter.Parent = glow
+local swirl = Instance.new("ParticleEmitter")
+swirl.Name = "Swirl"
+swirl.Texture = "rbxasset://textures/particles/smoke_main.dds"
+swirl.Color = ColorSequence.new(Color3.fromRGB(190, 245, 255), WARP_COLOR)
+swirl.LightEmission = 0.7
+swirl.Lifetime = NumberRange.new(3, 4)
+swirl.Rate = 3
+swirl.Rotation = NumberRange.new(0, 360)
+swirl.RotSpeed = NumberRange.new(50, 80)
+swirl.Size = NumberSequence.new(4, 9)
+swirl.Speed = NumberRange.new(0.2, 0.5)
+swirl.Transparency = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 1),
+	NumberSequenceKeypoint.new(0.3, 0.65),
+	NumberSequenceKeypoint.new(1, 1),
+})
+swirl.Parent = warpCenter
+
+-- Percikan energi yang melayang pelan dari bidang cahaya ke arah plaza
+local sparks = Instance.new("ParticleEmitter")
+sparks.Name = "Sparks"
+sparks.Color = ColorSequence.new(Color3.fromRGB(210, 250, 255), WARP_COLOR)
+sparks.EmissionDirection = Enum.NormalId.Front
+sparks.LightEmission = 0.8
+sparks.Lifetime = NumberRange.new(2, 3)
+sparks.Rate = 8
+sparks.Size = NumberSequence.new(0.5, 0)
+sparks.Speed = NumberRange.new(0.8, 1.6)
+sparks.SpreadAngle = Vector2.new(15, 15)
+sparks.Parent = glow
+
+-- Titik prompt 6 stud di depan cahaya, setinggi dada karakter
+local promptPoint = Instance.new("Attachment")
+promptPoint.Name = "PromptPoint"
+promptPoint.Position = Vector3.new(0, 3.5 - glow.Size.Y / 2, -6)
+promptPoint.Parent = glow
+local prompt = Instance.new("ProximityPrompt")
+prompt.ActionText = "Enter Dungeon"
+prompt.ObjectText = "Dungeon Portal"
+prompt.MaxActivationDistance = 10
+prompt.RequiresLineOfSight = false
+prompt.Parent = promptPoint
 label(portal, "Portal", POS.Portal + Vector3.new(0, 38, 0))
 
 -- ===== KIOS (dipakai kebun dan toko telur) =====

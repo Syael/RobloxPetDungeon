@@ -87,7 +87,7 @@ Berlaku untuk semua aset 3D, ikon UI, dan prompt generator.
 | Lumi | Daily Quests dan Login 7 Hari | Roh Tunas Bercahaya hijau zamrud, membawa lentera kecil dari kayu dan emas serta tas selempang berisi gulungan misi | Model terpasang; fitur belum dibuat (prompt masih dialog sementara) |
 | Marrow | Bibit, di kios kebun | Petani bertopi jerami dengan celemek hijau | Terpasang; prompt membuka pemilih bibit di panel Garden |
 | Pipo | Pet, di Toko Telur | Bertopi badut merah muda dengan rompi biru | Terpasang; prompt menawarkan Gacha atau tab Pets. Tekstur wajah rusak (area mata pecah), perlu diekspor ulang dari Tripo AI |
-| Vespera | Fuse, di lingkaran sihir | Berjubah ungu tua dengan tudung | Terpasang; prompt membuka tab Fuse |
+| Vespera | Fuse, di lingkaran sihir | Berjubah ungu tua dengan tudung | Terpasang sebagai "Vespera [Alchemist]" dengan prompt "Mix Potion"; sementara membuka tab Fuse, karena panel ramuan belum ada |
 
 - Keempat NPC ada di `Workspace.NPCs` (tinggi 5,6 stud) dengan `RootAnchor`, 4 socket, dan `HitFrame`. Nama Model dipakai `npcActions` di `src/client/Main.client.luau`, jadi jangan diganti.
 - [Belum] Skala Model NPC masih diatur di Studio, dan file sumbernya belum ada di `assets/`. Perbaiki lewat ekspor ulang.
@@ -157,6 +157,7 @@ Berlaku untuk semua aset 3D, ikon UI, dan prompt generator.
 - **Keputusan arsitektur kebun:** pulau pribadi solo, 1 server = 1 pemain (Max Players = 1). Tidak ada 15 area kebun terpisah atau kebun bersama yang dirender di client. Area kebun di pulau berisi 15 petak (5 x 3, atribut `PlotIndex` 1–15, sama dengan `Constants.MaxUnlockedPlots`), dan ke depannya pemain bisa menjelajah, membangun, dan mendekorasi kebunnya sendiri.
 - [Belum] Penerapan keputusan itu: Max Players di Creator Dashboard (sebelumnya 15) dan `Constants.MaxPlots` (jumlah pemain per server, masih 15).
 - Petak kebun di map menampilkan data plot pemain (`src/client/GardenPlots.luau`, tag `GardenPlot`): terkunci, kosong, 3 tahap tumbuh, dan siap panen. Bentuknya masih Part polos, dibuat di client.
+- Masuk dungeon hanya lewat gerbang (`src/client/DungeonPortal.luau`, tag `DungeonPortal`): prompt "Enter Dungeon" atau berjalan menembus cahayanya. Tombol Dungeon di menu hanya tampil selama run berjalan.
 - **Trade ditunda ke pasca-rilis**, karena butuh 2 pemain di server yang sama. Tombol dan panelnya dimatikan lewat `TRADE_ENABLED` di `src/client/Main.client.luau`; kode UI dan TradeService tetap ada. Nanti memakai place terpisah berkapasitas 2 pemain.
 
 ## Catatan Teknis

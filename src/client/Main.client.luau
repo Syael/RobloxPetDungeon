@@ -6,6 +6,7 @@ local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Remotes = require(ReplicatedStorage:WaitForChild("RemotesBootstrap"))
+local DungeonPortal = require(script.Parent:WaitForChild("DungeonPortal"))
 local GardenPlots = require(script.Parent:WaitForChild("GardenPlots"))
 local UI = script.Parent:WaitForChild("UI")
 local Api = require(UI.Api)
@@ -57,9 +58,11 @@ local menu: { Hud.MenuItem } = {
 	{ Text = "Garden", Color = Theme.Sage, OnClick = garden.Toggle },
 	{ Text = "Gacha", Color = Theme.Gold, OnClick = gacha.Toggle },
 	{ Text = "Pets", Color = Theme.Panel, OnClick = inventory.Toggle },
-	{ Text = "Dungeon", Color = Theme.Panel, OnClick = dungeon.Toggle },
 	{ Text = "Shop", Color = Theme.Gold, OnClick = shop.Toggle },
 }
+-- Masuk dungeon hanya lewat gerbang. Tombol ini tampil selama run berjalan, untuk membuka lagi panel yang tertutup.
+table.insert(menu, { Text = "Dungeon", Color = Theme.Panel, OnClick = dungeon.Toggle })
+local dungeonButtonIndex = #menu
 local tradeButton: Kit.Button? = nil
 if TRADE_ENABLED then
 	local trade = TradePanel.Create(panelScreen, function(requestCount)
@@ -78,6 +81,11 @@ local menuButtons = Hud.Create(hudScreen, topbarScreen, menu, {
 if TRADE_ENABLED then
 	tradeButton = menuButtons[#menu]
 end
+local dungeonButton = menuButtons[dungeonButtonIndex].Instance
+dungeonButton.Visible = false
+State.OnChanged(function(newProfile)
+	dungeonButton.Visible = newProfile.InDungeon
+end)
 
 -- Prompt NPC. Kunci = nama Model di Workspace.NPCs.
 local npcActions: { [string]: () -> () } = {
@@ -124,6 +132,11 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt)
 end)
 
 GardenPlots.Start()
+DungeonPortal.Start(function()
+	if not npcBusy and not dungeon.IsOpen() then
+		dungeon.Open()
+	end
+end)
 Remotes.Events.ProfileUpdated.OnClientEvent:Connect(State.Set)
 
 local profile = Api.Call(Remotes.Functions.GetProfile)

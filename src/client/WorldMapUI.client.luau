@@ -66,7 +66,7 @@ local LOCATIONS: { Location } = {
 		Color = Theme.Clay,
 	},
 	{
-		Name = "Vespera [Fusion]",
+		Name = "Vespera [Alchemist]",
 		X = 104,
 		Z = 65,
 		Landing = Vector2.new(90, 76),
