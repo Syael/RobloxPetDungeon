@@ -84,14 +84,15 @@ Berlaku untuk semua aset 3D, ikon UI, dan prompt generator.
 
 | NPC | Peran | Wujud | Status |
 |---|---|---|---|
-| Lumi | Daily Quests dan Login 7 Hari | Roh Tunas Bercahaya hijau zamrud, membawa lentera kecil dari kayu dan emas serta tas selempang berisi gulungan misi | Model terpasang; fitur belum dibuat (prompt masih dialog sementara) |
-| Marrow | Bibit, di kios kebun | Petani bertopi jerami dengan celemek hijau | Terpasang; prompt membuka pemilih bibit di panel Garden |
-| Pipo | Pet, di Toko Telur | Bertopi badut merah muda dengan rompi biru | Terpasang; prompt menawarkan Gacha atau tab Pets. Tekstur wajah rusak (area mata pecah), perlu diekspor ulang dari Tripo AI |
-| Vespera | Fuse, di tengah bagian dalam Alchemy Shop dekat jalan ke gerbang dungeon | Berjubah ungu tua dengan tudung | Terpasang sebagai "Vespera [Alchemist]" dengan prompt "Mix Potion", yang membuka AlchemyPanel (ramuan dan pintasan ke tab Fuse) |
-| Kael | Arena, di panggung tengah Arena, depan patung | Gladiator bertunik perunggu dengan jubah merah tua, membawa helm | Terpasang sebagai "Kael [Gladiator]" dengan prompt "Open Arena", yang menawarkan teleport ke Arena sementara; duel 1v1 ditunda ke pasca-rilis |
-| Toma (`NPC_QuestMaster_Toma`) | Quest Master, di depan `AdventurerBoard` | Petualang muda berkacamata pelindung di rambut, dengan ransel, papan catatan, dan gulungan misi | Terpasang sebagai "Toma [Quest Master]" dengan prompt "View Quests" dan label nama di atas kepala; membuka QuestPanel |
+| Lumi | Daily Quests dan Login 7 Hari | Roh Tunas Bercahaya hijau zamrud, membawa lentera kecil dari kayu dan emas serta tas selempang berisi gulungan misi | Model terpasang sebagai "Lumi [Game Guide]" dengan prompt "Talk"; fitur belum dibuat (prompt masih dialog sementara) |
+| Marrow | Bibit, di kios kebun | Petani bertopi jerami dengan celemek hijau | Terpasang sebagai "Marrow [Seed Store]" dengan prompt "Buy Seeds", yang membuka pemilih bibit di panel Garden |
+| Pipo | Pet, di Toko Telur | Bertopi badut merah muda dengan rompi biru | Terpasang sebagai "Pipo [Egg & Gacha Keeper]" dengan prompt "Open Pets", yang menawarkan Gacha atau tab Pets. Tekstur wajah rusak (area mata pecah), perlu diekspor ulang dari Tripo AI |
+| Vespera | Fuse, di tengah bagian dalam Alchemy Shop dekat jalan ke gerbang dungeon | Berjubah ungu tua dengan tudung | Terpasang sebagai "Vespera [Alchemy Shop]" dengan prompt "Mix Potion", yang membuka AlchemyPanel (ramuan dan pintasan ke tab Fuse) |
+| Kael | Arena, di panggung tengah Arena, depan patung | Gladiator bertunik perunggu dengan jubah merah tua, membawa helm | Terpasang sebagai "Kael [Arena Guide]" dengan prompt "Open Arena", yang menawarkan teleport ke Arena sementara; duel 1v1 ditunda ke pasca-rilis |
+| Toma (`NPC_QuestMaster_Toma`) | Quest Master, di depan `AdventurerBoard` | Petualang muda berkacamata pelindung di rambut, dengan ransel, papan catatan, dan gulungan misi | Terpasang sebagai "Toma [Quest Master]" dengan prompt "View Quests"; membuka QuestPanel |
 
 - Keenam NPC ada di `Workspace.NPCs` (tinggi 5,6 stud) dengan `RootAnchor`, 4 socket, dan `HitFrame`. Nama Model dipakai `npcActions` di `src/client/Main.client.luau`, jadi jangan diganti.
+- Nama dalam tanda kutip di tabel dipakai di dua tempat yang harus selalu sama: label di atas kepala (`NameTag` di `HeadSocket`, MaxDistance 40) dan `ObjectText` pada ProximityPrompt. Keduanya hanya ada di Studio.
 - [Belum] Skala Model NPC masih diatur di Studio, dan file sumbernya belum ada di `assets/`. Perbaiki lewat ekspor ulang.
 
 ### Daftar monster dungeon (resmi)
