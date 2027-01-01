@@ -16,7 +16,7 @@ local ChangeHistoryService = game:GetService("ChangeHistoryService")
 -- ===== PENGATURAN =====
 local MAP_NAME = "MapBlockout"
 local SCALE = 1 -- 0.8 = seluruh map lebih kecil, 1.2 = lebih besar
-local SHOW_LABELS = true
+local SHOW_LABELS = false -- nama area sudah ada di WorldMapUI
 
 local POS = {
 	Plaza = Vector3.new(0, 0, 0),
@@ -183,9 +183,16 @@ end
 disc(island, "Hill", 122, -118, 22, 9, 9, COLOR.Rock)
 disc(island, "HillGrass", 122, -118, 23, 11, 2, COLOR.Grass)
 
-local water = box(island, "Water", Vector3.new(900, 1, 900), CFrame.new(0, -14, 0), COLOR.Water)
-water.Transparency = 0.25
-water.CanCollide = false
+-- Ukuran Part maksimal 2048 stud, jadi air memakai 3x3 ubin. Sambungannya 1024 stud dari pusat, jauh dari pulau
+local WATER_TILE = 2048
+for col = -1, 1 do
+	for row = -1, 1 do
+		local cf = CFrame.new(col * WATER_TILE, -14, row * WATER_TILE)
+		local water = box(island, "Water", Vector3.new(WATER_TILE, 1, WATER_TILE), cf, COLOR.Water)
+		water.Transparency = 0.25
+		water.CanCollide = false
+	end
+end
 
 -- ===== JALAN =====
 local paths = group("Paths")
