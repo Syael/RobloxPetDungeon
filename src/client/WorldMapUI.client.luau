@@ -2,12 +2,15 @@
 -- WorldMapUI: peta dunia. Dibuka lewat tombol "Map [M]" atau tombol M; klik lokasi untuk teleport.
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local AreaCatalog = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("AreaCatalog"))
 local UI = script.Parent:WaitForChild("UI")
 local Kit = require(UI.Kit)
 local Theme = require(UI.Theme)
+local Toast = require(UI.Toast)
 local Window = require(UI.Window)
 
 type Location = {
@@ -253,6 +256,12 @@ local list: Frame = Kit.Create("Frame", {
 }, { Kit.List(6) })
 
 local function travel(location: Location)
+	-- Peta hanya berisi Hub. Dari area lain, pemain kembali lewat server (AreaTransition).
+	local areaId = player:GetAttribute(AreaCatalog.PlayerAttribute)
+	if areaId ~= nil and areaId ~= AreaCatalog.HubId then
+		Toast.Error("Return to the Hub first.")
+		return
+	end
 	if teleportTo(location) then
 		window.Close()
 	end
