@@ -24,6 +24,12 @@ function Catalog.PetName(pet: State.Pet): string
 	return PetCatalog.GetDisplayName(pet.SpeciesId, pet.MutationId, pet.SizeId)
 end
 
+-- Nama spesies saja, tanpa ukuran dan mutasi.
+function Catalog.SpeciesName(speciesId: string): string
+	local species = Catalog.Species[speciesId]
+	return if species then species.DisplayName else speciesId
+end
+
 function Catalog.TierName(tierId: string): string
 	local tier = Catalog.Tiers[tierId]
 	return if tier then tier.DisplayName else tierId

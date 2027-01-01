@@ -272,15 +272,15 @@ function Kit.TierChip(tierId: string, props: Props): TextLabel
 	return chip
 end
 
--- Lingkaran berwarna tier dengan huruf depan nama, pengganti gambar pet.
-function Kit.PetOrb(name: string, tierId: string?, props: Props): TextLabel
+-- Lingkaran berwarna tier dengan huruf depan nama spesies, pengganti gambar pet.
+function Kit.PetOrb(speciesName: string, tierId: string?, props: Props): TextLabel
 	local tier = if tierId then Catalog.Tiers[tierId] else nil
 	local color = if tier then tier.Color else Theme.Track
 	local merged: Props = {
 		BackgroundColor3 = color,
 		BackgroundTransparency = 0,
 		FontFace = Theme.Title,
-		Text = string.upper(string.sub(name, 1, 1)),
+		Text = string.upper(string.sub(speciesName, 1, 1)),
 		TextColor3 = Kit.TextOn(color),
 		TextSize = 24,
 		TextXAlignment = Enum.TextXAlignment.Center,
@@ -297,8 +297,14 @@ end
 
 Kit.PetCardSize = Vector2.new(102, 128)
 
--- note menggantikan label tier jika tierId nil.
-function Kit.PetCard(name: string, tierId: string?, note: string?, onClick: (() -> ())?): PetCard
+-- note menggantikan teks tier. speciesName wajib diisi jika name memuat ukuran atau mutasi.
+function Kit.PetCard(
+	name: string,
+	tierId: string?,
+	note: string?,
+	onClick: (() -> ())?,
+	speciesName: string?
+): PetCard
 	local stroke = Kit.Stroke(Theme.Wood, 1.5)
 	local instance: TextButton = Kit.Create("TextButton", {
 		Active = onClick ~= nil,
@@ -310,7 +316,7 @@ function Kit.PetCard(name: string, tierId: string?, note: string?, onClick: (() 
 	}, {
 		Kit.Corner(12),
 		stroke,
-		Kit.PetOrb(name, tierId, {
+		Kit.PetOrb(speciesName or name, tierId, {
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.new(0.5, 0, 0, 10),
 			Size = UDim2.fromOffset(48, 48),

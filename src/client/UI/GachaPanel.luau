@@ -74,7 +74,7 @@ function GachaPanel.Create(parent: Instance): Window.Window
 			local name = Catalog.PetName(pet)
 			table.insert(
 				children,
-				Kit.PetOrb(name, pet.TierId, {
+				Kit.PetOrb(Catalog.SpeciesName(pet.SpeciesId), pet.TierId, {
 					AnchorPoint = Vector2.new(0, 0.5),
 					Position = UDim2.new(0, 16, 0.5, 0),
 					Size = UDim2.fromOffset(76, 76),

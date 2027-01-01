@@ -63,7 +63,7 @@ function PetGrid.Create(
 				if not card then
 					card = Kit.PetCard(Catalog.PetName(pet), pet.TierId, nil, function()
 						onClick(pet.Id)
-					end)
+					end, Catalog.SpeciesName(pet.SpeciesId))
 					cards[pet.Id] = card
 					card.Instance.Parent = scroll
 				end

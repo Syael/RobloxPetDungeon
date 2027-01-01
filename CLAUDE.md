@@ -92,7 +92,7 @@ Berlaku untuk semua aset 3D, ikon UI, dan prompt generator.
 | Toma (`NPC_QuestMaster_Toma`) | Quest Master, di depan `AdventurerBoard` | Petualang muda berkacamata pelindung di rambut, dengan ransel, papan catatan, dan gulungan misi | Terpasang sebagai "Toma [Quest Master]" dengan prompt "View Quests"; membuka QuestPanel |
 
 - Keenam NPC ada di `Workspace.NPCs` (tinggi 5,6 stud) dengan `RootAnchor`, 4 socket, dan `HitFrame`. Nama Model memakai pola `NPC_<Peran>_<Nama>`, dengan mesh di `<Nama>Mesh.Body`. Nama itu dipakai `npcActions` di `src/client/Main.client.luau`, `NpcName` di `PotionCatalog` dan `QuestCatalog`, serta `EntryNpc` di `AreaCatalog`, jadi jangan diganti di satu tempat saja.
-- Nama dalam tanda kutip di tabel dipakai di dua tempat yang harus selalu sama: label di atas kepala (`NameTag` di `HeadSocket`, MaxDistance 40) dan `ObjectText` pada ProximityPrompt. Keduanya hanya ada di Studio.
+- Nama dalam tanda kutip di tabel dipakai di dua tempat yang harus selalu sama: label di atas kepala (`NameTag` di `HeadSocket`, MaxDistance 40) dan `ObjectText` pada ProximityPrompt. Di `NameTag`, nama dan peran dipisah baris baru (`Pipo` lalu `[Egg & Gacha Keeper]`) supaya tidak terpotong di ponsel tegak; `ObjectText` tetap satu baris. Keduanya hanya ada di Studio.
 - [Belum] Skala Model NPC masih diatur di Studio, dan file sumbernya belum ada di `assets/`. Perbaiki lewat ekspor ulang.
 
 ### Daftar monster dungeon (resmi)
