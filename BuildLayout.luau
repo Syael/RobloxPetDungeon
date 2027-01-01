@@ -531,33 +531,23 @@ label(shop, "Toko Telur", E + Vector3.new(0, 24, 0))
 local alchemy = group("AlchemyShop")
 local T = POS.AlchemyShop
 local tcf = CFrame.lookAt(T, POS.MagicCircle) -- pintu ke lingkaran sihir
-box(alchemy, "ShopFloor", Vector3.new(36, 1, 36), tcf, COLOR.Plaza)
-box(alchemy, "ShopBack", Vector3.new(30, 14, 1.5), tcf * CFrame.new(0, 1, 14), COLOR.PurpleCloth)
--- Panel krem di dinding belakang, supaya jubah ungu Vespera menonjol dari arah pintu
-box(alchemy, "ShopPanel", Vector3.new(14, 11, 0.4), tcf * CFrame.new(0, 1, 13.05), COLOR.Plaza)
+-- Kavling 56 x 48 untuk Workspace.Hub.BLD_AlchemyShop (menara 51 x 43, tinggi 84). Modelnya hanya ada di Studio, di
+-- (T.X, 0.4, T.Z), jadi pindahkan terpisah jika POS.AlchemyShop berubah. Lantai dalamnya 3,2 stud di atas kavling.
+box(alchemy, "ShopLot", Vector3.new(56, 0.8, 48), tcf * CFrame.new(0, -0.4, 0), COLOR.Plaza)
+-- Lampu dinding luar di kiri dan kanan pintu: botol ramuan ungu dan biru toska. SpotLight mengarah ke teras depan pintu
 for _, side in { -1, 1 } do
-	box(alchemy, "ShopSide", Vector3.new(1.5, 14, 30), tcf * CFrame.new(side * 15, 1, 0), COLOR.PurpleCloth)
-	box(alchemy, "ShopFront", Vector3.new(9, 14, 1.5), tcf * CFrame.new(side * 11, 1, -14), COLOR.PurpleCloth)
-end
-for i = 0, 3 do
-	local size = 38 - i * 10
-	box(alchemy, "ShopRoof", Vector3.new(size, 4, size), tcf * CFrame.new(0, 15 + i * 4, 0), COLOR.PurpleCloth)
-end
--- Lampu dinding: botol ramuan bercahaya, ungu di satu sisi dan biru toska di sisi lain. SpotLight mengarah ke Vespera
--- (ke dalam, menjauhi dinding dan pintu) dengan jangkauan lebih pendek dari lebar ruangan, jadi tidak bocor keluar
-for _, side in { -1, 1 } do
-	local sconce = tcf * CFrame.new(side * 14.25, 7, -8) -- di permukaan dalam dinding samping
+	local sconce = tcf * CFrame.new(side * 9.15, 12, -7.65) -- muka pilar dinding di kiri dan kanan pintu
 	local glowColor = if side == -1 then COLOR.PotionViolet else COLOR.PotionTeal
 	local fixture = {
-		box(alchemy, "SconcePlate", Vector3.new(0.4, 2.6, 1.6), sconce * CFrame.new(-side * 0.2, -1.3, 0), COLOR.Gold),
-		box(alchemy, "SconceArm", Vector3.new(1.4, 0.3, 0.4), sconce * CFrame.new(-side * 0.9, -0.6, 0), COLOR.Gold),
-		box(alchemy, "SconceCup", Vector3.new(1.3, 0.3, 1.3), sconce * CFrame.new(-side * 1.6, -0.3, 0), COLOR.Gold),
-		box(alchemy, "PotionNeck", Vector3.new(0.5, 0.7, 0.5), sconce * CFrame.new(-side * 1.6, 1.2, 0), glowColor, true),
-		box(alchemy, "PotionCork", Vector3.new(0.6, 0.3, 0.6), sconce * CFrame.new(-side * 1.6, 1.9, 0), COLOR.Wood),
+		box(alchemy, "SconcePlate", Vector3.new(1.5, 3.9, 0.9), sconce * CFrame.new(0, -1.95, -0.45), COLOR.Gold),
+		box(alchemy, "SconceArm", Vector3.new(0.6, 0.45, 2.4), sconce * CFrame.new(0, -0.9, -1.8), COLOR.Gold),
+		box(alchemy, "SconceCup", Vector3.new(1.95, 0.45, 1.95), sconce * CFrame.new(0, -0.45, -3), COLOR.Gold),
+		box(alchemy, "PotionNeck", Vector3.new(0.75, 1.05, 0.75), sconce * CFrame.new(0, 1.8, -3), glowColor, true),
+		box(alchemy, "PotionCork", Vector3.new(0.9, 0.45, 0.9), sconce * CFrame.new(0, 2.85, -3), COLOR.Wood),
 	}
-	local bottle = ball(alchemy, "PotionBottle", (sconce * CFrame.new(-side * 1.6, 0.65, 0)).Position, 1.5, glowColor)
+	local bottle = ball(alchemy, "PotionBottle", (sconce * CFrame.new(0, 0.975, -3)).Position, 2.25, glowColor)
 	bottle.Material = Enum.Material.Neon
-	bottle.CFrame = CFrame.lookAt(bottle.Position, T + Vector3.new(0, 4.5, 0))
+	bottle.CFrame = CFrame.lookAt(bottle.Position, (tcf * CFrame.new(0, 3.6, -12)).Position)
 	table.insert(fixture, bottle)
 	for _, p in fixture do
 		p.CanCollide = false
@@ -566,7 +556,7 @@ for _, side in { -1, 1 } do
 	local light = Instance.new("SpotLight")
 	light.Color = glowColor
 	light.Brightness = 3
-	light.Range = 22
+	light.Range = 32
 	light.Angle = 100
 	light.Face = Enum.NormalId.Front
 	light.Parent = bottle
@@ -575,7 +565,7 @@ local M = POS.MagicCircle
 disc(alchemy, "MagicFloor", M.X, M.Z, 16, 0.4, 1, COLOR.PlazaDark)
 disc(alchemy, "MagicGlow", M.X, M.Z, 11, 0.5, 1, COLOR.Magic, true)
 disc(alchemy, "MagicInner", M.X, M.Z, 9.5, 0.6, 1, COLOR.PlazaDark)
-label(alchemy, "Alchemy Shop", T + Vector3.new(0, 40, 0))
+label(alchemy, "Alchemy Shop", T + Vector3.new(0, 90, 0))
 
 -- ===== PAPAN PETUALANG =====
 -- Pos Daily/Weekly Quest dan Event. Sisi depannya (-Z lokal) menghadap lingkaran sihir
@@ -626,14 +616,14 @@ label(board, "Papan Petualang", B + Vector3.new(0, 16, 0))
 local nature = group("Nature")
 for _, t in {
 	{ -150, -98 }, { -188, -8 }, { 72, -96 }, { 160, -84 },
-	{ 183, -8 }, { 90, 16 }, { -62, 150 }, { 62, 150 },
+	{ 183, -8 }, { 90, 16 }, { -62, 150 }, { 108, 128 },
 } do
 	disc(nature, "TreeTrunk", t[1], t[2], 1.8, 9, 9, COLOR.Wood)
 	foliage(nature, "TreeCrown", Vector3.new(t[1], 15, t[2]), 16, COLOR.Leaf)
 end
 for _, b in {
 	{ -26, -68 }, { 26, -68 }, { -26, 76 }, { 26, 76 }, { -70, 32 },
-	{ -78, -108 }, { -28, 152 }, { 28, 152 }, { 87, 108 }, { 87, 124 }, { 118, 92 },
+	{ -78, -108 }, { -28, 152 }, { 28, 152 }, { 102, 106 }, { 104, 142 }, { 118, 92 },
 } do
 	foliage(nature, "Bush", Vector3.new(b[1], 1.5, b[2]), 8, COLOR.Bush)
 end
