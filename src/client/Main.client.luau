@@ -96,10 +96,10 @@ end)
 
 -- Prompt NPC. Kunci = nama Model di Workspace.NPCs.
 local npcActions: { [string]: () -> () } = {
-	Marrow = openSeeds,
-	Vespera = alchemy.Open,
+	NPC_Seeds_Marrow = openSeeds,
+	NPC_Alchemist_Vespera = alchemy.Open,
 	NPC_QuestMaster_Toma = quests.Open,
-	Pipo = function()
+	NPC_Pets_Pipo = function()
 		local wantsGacha = Dialog.Ask({
 			Title = "Pipo",
 			Text = "Want to hatch a new pet, or visit the ones you have?",
@@ -114,7 +114,7 @@ local npcActions: { [string]: () -> () } = {
 		end
 	end,
 	-- Sementara, sampai Daily Quests dan Login 7 Hari dibuat.
-	Lumi = function()
+	NPC_Guide_Lumi = function()
 		Dialog.Ask({
 			Title = "Lumi",
 			Text = "Welcome, Keeper! Daily Quests and 7-Day Login rewards are coming soon.",
@@ -122,7 +122,7 @@ local npcActions: { [string]: () -> () } = {
 		})
 	end,
 	-- Duelnya sendiri belum ada; untuk sekarang pemain hanya bisa berkunjung.
-	Kael = function()
+	NPC_Gladiator_Kael = function()
 		local wantsToEnter = Dialog.Ask({
 			Title = "Kael",
 			Text = `So you seek glory, Keeper? Bring at least {AreaCatalog.Areas.Arena.MinPets} pets and I'll take you to the Arena. Duels are coming in a future update!`,

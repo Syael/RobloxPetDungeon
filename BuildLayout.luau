@@ -225,7 +225,7 @@ disc(plaza, "FountainBase", 0, 0, 11, 3, 3, COLOR.PlazaDark)
 disc(plaza, "FountainWater", 0, 0, 9, 3.1, 1, COLOR.Water)
 disc(plaza, "FountainPillar", 0, 0, 2, 8, 6, COLOR.Plaza)
 box(plaza, "FountainCrystal", Vector3.new(2, 5, 2), CFrame.new(0, 8, 0), COLOR.Magic, true)
-label(plaza, "Plaza", Vector3.new(0, 20, 0))
+label(plaza, "Town Plaza", Vector3.new(0, 20, 0))
 
 local spawnPad = Instance.new("SpawnLocation")
 spawnPad.Size = Vector3.new(10, 0.4, 10)
@@ -389,7 +389,7 @@ prompt.ObjectText = "Dungeon Portal"
 prompt.MaxActivationDistance = 10
 prompt.RequiresLineOfSight = false
 prompt.Parent = promptPoint
-label(portal, "Portal", POS.Portal + Vector3.new(0, 38, 0))
+label(portal, "Dungeon Gate", POS.Portal + Vector3.new(0, 38, 0))
 
 -- ===== KAVLING CADANGAN =====
 -- Tanah kosong 36 x 36 untuk bangunan berikutnya: hanya garis tepi tipis dan patok, menghadap jalan ke plaza
@@ -404,7 +404,7 @@ for _, side in { -1, 1 } do
 		box(expansion, "LotStake", Vector3.new(1, 2, 1), lotCF * CFrame.new(edge, 0, sz * (LOT / 2 - 0.3)), COLOR.Wood)
 	end
 end
-label(expansion, "Kavling Cadangan", POS.Expansion + Vector3.new(0, 12, 0))
+label(expansion, "Expansion Plot", POS.Expansion + Vector3.new(0, 12, 0))
 
 -- ===== TAMAN SEMENTARA =====
 -- Mengisi kavling cadangan. Untuk membangun di sana, hapus seluruh bagian ini (semua objeknya ada di satu Model)
@@ -496,7 +496,7 @@ stall(farm, CFrame.new(POS.FarmStall), 28, 14, COLOR.GreenCloth)
 for _, h in { { -140, 84 }, { -130, 92 }, { -131, 78 } } do
 	box(farm, "HayBale", Vector3.new(8, 5, 5), CFrame.new(h[1], 0, h[2]) * CFrame.Angles(0, math.rad(30), 0), COLOR.Hay)
 end
-label(farm, "Kebun", F + Vector3.new(0, 18, 0))
+label(farm, "Garden", F + Vector3.new(0, 18, 0))
 
 -- ===== RUMAH PEMAIN =====
 -- Kavling 42 x 32 untuk Workspace.Hub.BLD_SeedkeepersHouse (38 x 27,5), pintu menghadap utara (-Z) ke jalan dan kebun.
@@ -511,7 +511,7 @@ for _, sx in { -1, 1 } do
 		box(home, "HomeStake", Vector3.new(1, 3.2, 1), CFrame.new(HOUSE_X + sx * 20.3, 0, H.Z + sz * 15.3), COLOR.Wood)
 	end
 end
-label(home, "Rumah", H + Vector3.new(0, 12, 0))
+label(home, "Seedkeeper's House", H + Vector3.new(0, 12, 0))
 
 -- ===== TOKO TELUR =====
 local shop = group("EggShop")
@@ -525,7 +525,7 @@ fence(shop, E.X - 38, E.Z - 10, E.X - 32, E.Z - 30)
 fence(shop, E.X - 32, E.Z - 30, E.X - 10, E.Z - 34)
 fence(shop, E.X + 30, E.Z - 20, E.X + 44, E.Z)
 fence(shop, E.X + 44, E.Z, E.X + 42, E.Z + 26)
-label(shop, "Toko Telur", E + Vector3.new(0, 24, 0))
+label(shop, "Egg Shop", E + Vector3.new(0, 24, 0))
 
 -- ===== ALCHEMY SHOP DAN LINGKARAN SIHIR =====
 local alchemy = group("AlchemyShop")
@@ -610,7 +610,7 @@ for _, n in {
 	paper.CanCollide = false
 	paper.CastShadow = false
 end
-label(board, "Papan Petualang", B + Vector3.new(0, 16, 0))
+label(board, "Adventurer Board", B + Vector3.new(0, 16, 0))
 
 -- ===== POHON DAN SEMAK =====
 local nature = group("Nature")

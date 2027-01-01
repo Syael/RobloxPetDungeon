@@ -34,7 +34,7 @@ local MIN_Z, MAX_Z = -315, 205
 -- Koordinat mengikuti BuildLayout.luau; sesuaikan jika area di sana dipindah.
 local LOCATIONS: { Location } = {
 	{
-		Name = "TownPlaza & HubSpawn",
+		Name = "Town Plaza",
 		X = 0,
 		Z = 0,
 		Landing = Vector2.new(0, 50),
@@ -43,7 +43,7 @@ local LOCATIONS: { Location } = {
 		Color = Theme.Gold,
 	},
 	{
-		Name = "Kebun & Marrow [Seeds]",
+		Name = "Garden & Marrow [Seed Store]",
 		X = -130,
 		Z = 2,
 		Landing = Vector2.new(-125, -26),
@@ -61,7 +61,7 @@ local LOCATIONS: { Location } = {
 		Color = Theme.Card,
 	},
 	{
-		Name = "Pipo [Pets]",
+		Name = "Pipo [Egg & Gacha Keeper]",
 		X = 118,
 		Z = -54,
 		Landing = Vector2.new(113, -30),
@@ -90,7 +90,7 @@ local LOCATIONS: { Location } = {
 		Color = Color3.fromRGB(226, 178, 128),
 	},
 	{
-		Name = "Gerbang Dungeon",
+		Name = "Dungeon Gate",
 		X = 0,
 		Z = 176,
 		Landing = Vector2.new(0, 164.6),
@@ -100,7 +100,7 @@ local LOCATIONS: { Location } = {
 		Color = Color3.fromRGB(140, 200, 226),
 	},
 	{
-		Name = "Arena Dungeon",
+		Name = "Arena",
 		X = 0,
 		Z = -230,
 		Landing = Vector2.new(0, -206), -- di depan panggung, bukan di atasnya

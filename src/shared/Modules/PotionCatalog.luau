@@ -44,7 +44,7 @@ end
 table.freeze(POTIONS)
 
 local PotionCatalog = {
-	NpcName = "Vespera", -- nama Model di Workspace.NPCs; pemain harus berada di dekatnya
+	NpcName = "NPC_Alchemist_Vespera", -- nama Model di Workspace.NPCs; pemain harus berada di dekatnya
 	Potions = POTIONS,
 	SwiftSpeedBonus = SWIFT_SPEED_BONUS,
 	SpeedAttribute = "PotionSpeedBonus", -- atribut Player yang diisi AlchemyService dan dibaca RoyalKeeperService

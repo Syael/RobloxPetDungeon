@@ -24,7 +24,7 @@ local AREAS: { [string]: Area } = {
 	Arena = {
 		DisplayName = "Arena",
 		PlaceId = 0,
-		EntryNpc = "Kael",
+		EntryNpc = "NPC_Gladiator_Kael",
 		MinPets = 3,
 		PlaceholderCenter = Vector3.new(0, 500, -1500),
 		Lighting = { Ambient = Color3.fromRGB(86, 80, 92) },
