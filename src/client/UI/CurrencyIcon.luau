@@ -6,12 +6,11 @@ local Theme = require(script.Parent.Theme)
 
 export type Currency = "Coins" | "Essence" | "Shards"
 
--- Isi dengan angka Asset ID (jenis Image) setelah assets/icons/UI_Currency_*.png diunggah.
--- Selama masih 0, lingkaran berwarna yang tampil.
-local IMAGE_IDS: { [Currency]: number } = {
-	Coins = 0,
-	Essence = 0,
-	Shards = 0,
+-- Jika gambarnya diunggah ulang, hitung lagi X, Y, dan Size. Tanpa entri, lingkaran berwarna yang tampil.
+local IMAGES: { [Currency]: Kit.IconImage } = {
+	Coins = { Id = 76745593585823, X = 109, Y = 110, Size = 805 },
+	Essence = { Id = 89800005076226, X = 64, Y = 72, Size = 894 },
+	Shards = { Id = 112016775585402, X = 76, Y = 76, Size = 873 },
 }
 
 local DOT_COLORS: { [Currency]: Color3 } = {
@@ -23,7 +22,7 @@ local DOT_COLORS: { [Currency]: Color3 } = {
 local CurrencyIcon = {}
 
 function CurrencyIcon.Create(currency: Currency, props: { [string]: any }): ImageLabel
-	local icon = Kit.Icon(IMAGE_IDS[currency], DOT_COLORS[currency], props)
+	local icon = Kit.Icon(IMAGES[currency], DOT_COLORS[currency], props)
 	icon.Name = `{currency}Icon`
 	return icon
 end

@@ -23,6 +23,10 @@ export type Bar = {
 	Set: (fraction: number) -> (),
 }
 
+-- Gambar unggahan berukuran 1024 x 1024 dengan margin kosong di sekelilingnya. X, Y, dan Size (piksel) adalah kotak
+-- yang ditampilkan, supaya semua ikon tampak sama besar.
+export type IconImage = { Id: number, X: number, Y: number, Size: number }
+
 local Kit = {}
 
 -- Parent dipasang terakhir, setelah semua properti dan anak siap.
@@ -110,16 +114,18 @@ function Kit.Label(props: Props, children: { Instance }?): TextLabel
 	return Kit.Create("TextLabel", merged, children)
 end
 
--- imageId 0 = gambar belum diunggah; lingkaran berwarna yang tampil.
-function Kit.SetIcon(icon: ImageLabel, imageId: number, dotColor: Color3)
-	icon.Image = if imageId > 0 then `rbxassetid://{imageId}` else ""
+-- image nil = gambar belum diunggah; lingkaran berwarna yang tampil.
+function Kit.SetIcon(icon: ImageLabel, image: IconImage?, dotColor: Color3)
+	icon.Image = if image then `rbxassetid://{image.Id}` else ""
+	icon.ImageRectOffset = if image then Vector2.new(image.X, image.Y) else Vector2.zero
+	icon.ImageRectSize = if image then Vector2.new(image.Size, image.Size) else Vector2.zero
 	local dot = icon:FindFirstChild("Dot") :: Frame
 	dot.BackgroundColor3 = dotColor
-	dot.Visible = imageId == 0
+	dot.Visible = image == nil
 end
 
 -- Ikon bergambar dengan rasio 1:1 dan warna asli.
-function Kit.Icon(imageId: number, dotColor: Color3, props: Props): ImageLabel
+function Kit.Icon(image: IconImage?, dotColor: Color3, props: Props): ImageLabel
 	local merged: Props = {
 		BackgroundTransparency = 1,
 		ImageColor3 = Color3.new(1, 1, 1), -- putih = warna asli gambar
@@ -141,7 +147,7 @@ function Kit.Icon(imageId: number, dotColor: Color3, props: Props): ImageLabel
 			Kit.Stroke(Theme.WoodDark, 1),
 		}),
 	})
-	Kit.SetIcon(icon, imageId, dotColor)
+	Kit.SetIcon(icon, image, dotColor)
 	return icon
 end
 

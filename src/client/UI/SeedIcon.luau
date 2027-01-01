@@ -8,16 +8,16 @@ local Catalog = require(script.Parent.Catalog)
 local Kit = require(script.Parent.Kit)
 local Theme = require(script.Parent.Theme)
 
--- Kunci = Id bibit di SeedCatalog. Isi dengan angka Asset ID (jenis Image) setelah assets/icons/UI_Seed_<Id>.png
--- diunggah. Selama masih 0, lingkaran berwarna tier yang tampil.
-local IMAGE_IDS: { [string]: number } = {
-	StarterSprout = 0,
-	CommonSeed = 0,
-	UncommonSeed = 0,
-	RareSeed = 0,
-	MythicSeed = 0,
-	AncientSeed = 0,
-	DemiGodRitualSeed = 0,
+-- Kunci = Id bibit di SeedCatalog. Jika gambarnya diunggah ulang, hitung lagi X, Y, dan Size. Tanpa entri, lingkaran
+-- berwarna tier yang tampil.
+local IMAGES: { [string]: Kit.IconImage } = {
+	StarterSprout = { Id = 104866889764456, X = 196, Y = 210, Size = 630 },
+	CommonSeed = { Id = 112437995308796, X = 80, Y = 90, Size = 859 },
+	UncommonSeed = { Id = 120501776075861, X = 136, Y = 130, Size = 769 },
+	RareSeed = { Id = 118934834414698, X = 144, Y = 167, Size = 735 },
+	MythicSeed = { Id = 98326557639596, X = 148, Y = 147, Size = 727 },
+	AncientSeed = { Id = 112686282056596, X = 68, Y = 60, Size = 888 },
+	DemiGodRitualSeed = { Id = 107996711215286, X = 98, Y = 87, Size = 826 },
 }
 
 local function getColor(seedId: string): Color3
@@ -29,7 +29,7 @@ end
 local SeedIcon = {}
 
 function SeedIcon.Create(seedId: string, props: { [string]: any }): ImageLabel
-	local icon = Kit.Icon(IMAGE_IDS[seedId] or 0, getColor(seedId), props)
+	local icon = Kit.Icon(IMAGES[seedId], getColor(seedId), props)
 	icon.Name = "SeedIcon"
 	icon:SetAttribute("SeedId", seedId)
 	return icon
@@ -39,7 +39,7 @@ end
 function SeedIcon.Set(icon: ImageLabel, seedId: string)
 	if icon:GetAttribute("SeedId") ~= seedId then
 		icon:SetAttribute("SeedId", seedId)
-		Kit.SetIcon(icon, IMAGE_IDS[seedId] or 0, getColor(seedId))
+		Kit.SetIcon(icon, IMAGES[seedId], getColor(seedId))
 	end
 end
 
