@@ -15,6 +15,7 @@ type Location = {
 	X: number, -- pusat zona di peta
 	Z: number,
 	Landing: Vector2, -- titik teleport (X, Z); harus bebas dari tembok dan benda
+	FaceZone: boolean?, -- true: setelah teleport menghadap ke pusat zona
 	Size: Vector2, -- studs, sumbu X dan Z
 	Round: boolean,
 	Color: Color3,
@@ -69,17 +70,18 @@ local LOCATIONS: { Location } = {
 		Name = "Vespera [Alchemist]",
 		X = 104,
 		Z = 65,
-		Landing = Vector2.new(90, 76),
+		Landing = Vector2.new(95.1, 69),
 		Size = Vector2.new(84, 82),
 		Round = false,
 		Color = Color3.fromRGB(184, 170, 226),
 	},
 	{
 		Name = "Gerbang Dungeon",
-		X = -48,
-		Z = 112,
-		Landing = Vector2.new(-43.5, 101.5),
-		Size = Vector2.new(40, 40),
+		X = 56,
+		Z = 140,
+		Landing = Vector2.new(51.8, 129.4),
+		FaceZone = true,
+		Size = Vector2.new(50, 40),
 		Round = false,
 		Color = Color3.fromRGB(140, 200, 226),
 	},
@@ -131,11 +133,20 @@ local function teleportTo(location: Location): boolean
 	local hit = workspace:Raycast(origin, Vector3.new(0, -GROUND_RAY_LENGTH, 0), params)
 	local groundY = if hit then hit.Position.Y else 0
 	local height = humanoid.HipHeight + root.Size.Y / 2 + 0.5
+	local position = Vector3.new(location.Landing.X, groundY + height, location.Landing.Y)
 	local _, yaw = root.CFrame:ToOrientation()
+	local target = CFrame.new(position) * CFrame.Angles(0, yaw, 0)
+	if location.FaceZone then
+		target = CFrame.lookAt(position, Vector3.new(location.X, position.Y, location.Z))
+	end
 
 	humanoid.Sit = false
 	root.AssemblyLinearVelocity = Vector3.zero
-	character:PivotTo(CFrame.new(location.Landing.X, groundY + height, location.Landing.Y) * CFrame.Angles(0, yaw, 0))
+	character:PivotTo(target)
+	local camera = workspace.CurrentCamera
+	if location.FaceZone and camera then
+		camera.CFrame = CFrame.lookAt((target * CFrame.new(0, 6, 14)).Position, position)
+	end
 	return true
 end
 

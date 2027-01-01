@@ -21,14 +21,14 @@ local SHOW_LABELS = false -- nama area sudah ada di WorldMapUI
 local POS = {
 	Plaza = Vector3.new(0, 0, 0),
 	Arena = Vector3.new(0, 0, -230),
-	Portal = Vector3.new(-48, 0, 112),
+	Portal = Vector3.new(56, 0, 140), -- menghadap lurus ke air mancur di Plaza
 	Expansion = Vector3.new(-112, 0, -107),
 	FarmStall = Vector3.new(-125, 0, -43),
 	Farm = Vector3.new(-130, 0, 20),
 	Home = Vector3.new(-92, 0, 116),
 	EggShop = Vector3.new(115, 0, -50),
 	Tent = Vector3.new(120, 0, 50),
-	MagicCircle = Vector3.new(84, 0, 84),
+	MagicCircle = Vector3.new(84, 0, 98),
 	Gazebo = Vector3.new(0, 0, 120),
 }
 
@@ -52,10 +52,10 @@ local PATHS = {
 	{ -58, 9, -84, 10, 16 }, -- plaza ke kebun
 	{ -40, 44, -108, 88, 16 }, -- plaza ke tumpukan jerami
 	{ 56, -22, 108, -32, 16 }, -- plaza ke toko telur
-	{ 46, 38, 72, 70, 12 }, -- plaza ke lingkaran sihir
+	{ 37.7, 44, 70.9, 82.7, 14 }, -- plaza ke lingkaran sihir
 	{ -118, 54, -103, 81, 14 }, -- pintu selatan kebun ke jalan jerami
 	{ -92, 102, -92, 80, 8 }, -- rumah pemain ke jalan jerami
-	{ -23.6, 55.2, -45.6, 106.5, 14 }, -- plaza ke gerbang dungeon
+	{ 109.8, 63.6, 96, 82, 14 }, -- tenda Vespera ke lingkaran sihir
 }
 
 local COLOR = {
@@ -307,11 +307,14 @@ for _, side in { -1, 1 } do
 	end
 end
 
--- ===== PORTAL (menghadap plaza) =====
+-- ===== PORTAL (menghadap air mancur di plaza) =====
 -- Gerbangnya adalah aset 3D di Workspace.Hub["Dungeon Portal"], di luar MapBlockout supaya tidak ikut terhapus.
 -- Jika POS.Portal dipindah, pindahkan juga Model itu. Di sini hanya cahaya di dalam lengkungannya.
 local portal = group("Portal")
 local pcf = CFrame.lookAt(POS.Portal, POS.Plaza)
+-- Jalan batu lurus dari tepi plaza (58 stud dari air mancur) sampai ke tengah bukaan gerbang
+local roadStart = POS.Plaza + (POS.Portal - POS.Plaza).Unit * 58
+strip(portal, "PortalRoad", roadStart.X, roadStart.Z, POS.Portal.X, POS.Portal.Z, 12, -0.5, 0.78, COLOR.PlazaDark)
 local WARP_COLOR = Color3.fromRGB(70, 190, 240) -- senada dengan rune di pilar
 -- Lebih lebar dari bukaan (10-13 x 21,4) supaya tepinya tertutup batu gerbang
 local glow = box(portal, "PortalGlow", Vector3.new(13.4, 21.6, 1), pcf, COLOR.Magic, true)
@@ -389,6 +392,59 @@ for _, side in { -1, 1 } do
 	end
 end
 label(expansion, "Kavling Cadangan", POS.Expansion + Vector3.new(0, 12, 0))
+
+-- ===== TAMAN SEMENTARA =====
+-- Mengisi kavling cadangan. Untuk membangun di sana, hapus seluruh bagian ini (semua objeknya ada di satu Model)
+local garden = group("ExpansionPlotGarden")
+local function gardenSpot(x, z) -- x ke arah kios Marrow, -z ke arah jalan plaza
+	return lotCF * CFrame.new(x, 0, z)
+end
+-- Batu pijakan dari belakang kios Marrow ke tengah taman
+local stoneFrom, stoneTo = Vector3.new(-125, 0, -55), gardenSpot(6.5, 0).Position
+for i = 0, 11 do
+	local p = stoneFrom:Lerp(stoneTo, i / 11)
+	local offset = if i % 2 == 0 then 0.6 else -0.6
+	disc(garden, "SteppingStone", p.X + offset, p.Z, 1.6, 0.2, 0.6, COLOR.PlazaDark)
+end
+disc(garden, "GardenCenter", POS.Expansion.X, POS.Expansion.Z, 5, 0.2, 0.6, COLOR.PlazaDark)
+for _, t in { { -12.5, 12.5 }, { 12.5, 12.5 }, { -12.5, -12 } } do
+	local p = gardenSpot(t[1], t[2]).Position
+	disc(garden, "SmallTreeTrunk", p.X, p.Z, 0.7, 5, 5, COLOR.Wood)
+	ball(garden, "SmallTreeCrown", p + Vector3.new(0, 7.5, 0), 7.5, COLOR.Leaf)
+end
+for _, b in { { -6, 15 }, { 6, 15 }, { 14.5, -14 }, { -15, 5 } } do
+	ball(garden, "SmallBush", gardenSpot(b[1], b[2]).Position + Vector3.new(0, 0.8, 0), 3.6, COLOR.Leaf)
+end
+for i, f in { { 0, 14.5 }, { 11, -9 }, { -14, -4 } } do
+	local p = gardenSpot(f[1], f[2]).Position
+	disc(garden, "FlowerBed", p.X, p.Z, 2.2, 0.3, 0.6, COLOR.Soil)
+	local petal = ({ COLOR.PinkCloth, COLOR.Gold, COLOR.Egg })[i]
+	for deg = 0, 288, 72 do
+		local o = CFrame.Angles(0, math.rad(deg), 0) * Vector3.new(0, 0, 1.3)
+		local flower = ball(garden, "Flower", p + o + Vector3.new(0, 0.9, 0), 1.1, petal)
+		flower.CanCollide = false
+		flower.CastShadow = false
+	end
+end
+-- Bangku menghadap ke tengah taman
+for _, cf in { gardenSpot(0, 8.5), gardenSpot(-8.5, 0) * CFrame.Angles(0, math.rad(-90), 0) } do
+	for _, side in { -1, 1 } do
+		box(garden, "BenchLeg", Vector3.new(0.5, 1.4, 1.8), cf * CFrame.new(side * 2.3, 0, 0), COLOR.Wood)
+	end
+	box(garden, "BenchSeat", Vector3.new(6, 0.4, 2), cf * CFrame.new(0, 1.4, 0), COLOR.Wood)
+	box(garden, "BenchBack", Vector3.new(6, 1.6, 0.4), cf * CFrame.new(0, 1.8, 0.8), COLOR.Wood)
+end
+for _, l in { { 8, 7.5 }, { -8, -7.5 } } do
+	local cf = gardenSpot(l[1], l[2])
+	box(garden, "LanternPost", Vector3.new(0.6, 5.5, 0.6), cf, COLOR.Wood)
+	local lamp = box(garden, "LanternLight", Vector3.new(1.1, 1.4, 1.1), cf * CFrame.new(0, 5.5, 0), COLOR.Fire, true)
+	box(garden, "LanternCap", Vector3.new(1.7, 0.4, 1.7), cf * CFrame.new(0, 6.9, 0), COLOR.Gold)
+	local light = Instance.new("PointLight")
+	light.Color = COLOR.Fire
+	light.Brightness = 0.7
+	light.Range = 14
+	light.Parent = lamp
+end
 
 -- ===== KIOS (dipakai kebun dan toko telur) =====
 local function stall(parent, cf, width, depth, clothColor)
@@ -493,13 +549,13 @@ label(gazebo, "Gazebo", G + Vector3.new(0, 34, 0))
 local nature = group("Nature")
 for _, t in {
 	{ -150, -98 }, { -188, -8 }, { 72, -96 }, { 160, -84 },
-	{ 183, -8 }, { 90, 16 }, { -50, 146 }, { 34, 112 },
+	{ 183, -8 }, { 90, 16 }, { -34, 112 }, { 18, 96 },
 } do
 	disc(nature, "TreeTrunk", t[1], t[2], 1.8, 9, 9, COLOR.Wood)
 	ball(nature, "TreeCrown", Vector3.new(t[1], 15, t[2]), 16, COLOR.Leaf)
 end
 for _, b in {
-	{ -26, -68 }, { 26, -68 }, { -18, 82 }, { 26, 68 }, { -70, 32 },
+	{ -26, -68 }, { 26, -68 }, { -26, 68 }, { 18, 82 }, { -70, 32 },
 	{ -78, -108 }, { -26, 134 }, { 26, 134 }, { 148, 66 }, { 146, 78 }, { 118, 92 },
 } do
 	ball(nature, "Bush", Vector3.new(b[1], 1.5, b[2]), 8, COLOR.Leaf)
