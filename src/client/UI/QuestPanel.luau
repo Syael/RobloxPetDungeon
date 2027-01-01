@@ -60,7 +60,16 @@ function QuestPanel.Create(parent: Instance): Window.Window
 		end
 	end
 
-	window = Window.Create(parent, "Quests", refresh)
+	-- Berkala, supaya quest harian terbuka lagi saat hari UTC berganti.
+	window = Window.Create(parent, "Quests", function()
+		refresh()
+		task.spawn(function()
+			while window.IsOpen() do
+				task.wait(1)
+				refresh()
+			end
+		end)
+	end)
 	local list = CardList.Create(window.Body)
 	for _, quest in QuestCatalog.Quests do
 		cards[quest.Id] = CardList.Add(list, quest.DisplayName, quest.Order, function()

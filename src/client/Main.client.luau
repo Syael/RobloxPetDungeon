@@ -154,8 +154,10 @@ end)
 
 GardenPlots.Start()
 DungeonPortal.Start(function()
-	-- Gerbang pindah place setelah place Dungeon ada; sampai itu, run dimainkan di panel.
-	if AreaCatalog.Areas.Dungeon.PlaceId ~= 0 then
+	-- Gerbang pindah place setelah place Dungeon ada. Di dalam area Dungeon, atau selama place itu belum ada, run dimainkan
+	-- di panel.
+	local isInDungeonArea = Players.LocalPlayer:GetAttribute(AreaCatalog.PlayerAttribute) == "Dungeon"
+	if AreaCatalog.Areas.Dungeon.PlaceId ~= 0 and not isInDungeonArea then
 		AreaTransition.Travel("Dungeon")
 	elseif not npcBusy and not dungeon.IsOpen() then
 		dungeon.Open()

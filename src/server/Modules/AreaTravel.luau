@@ -101,19 +101,24 @@ local function getLocalSpawn(areaId: string): CFrame?
 	return if center then getSurface(getPlaceholder(areaId, center)) else nil
 end
 
--- Yield. false jika karakter mati atau pemain keluar saat area dimuat.
-local function moveCharacter(player: Player, target: CFrame): boolean
+-- Yield. Alasan gagal jika keadaan pemain berubah saat area dimuat, atau nil jika berhasil.
+local function moveCharacter(player: Player, target: CFrame): string?
 	pcall(player.RequestStreamAroundAsync, player, target.Position, STREAM_TIMEOUT)
+	-- Run dungeon bisa dimulai selama menunggu. Mulai dari sini jangan ada kode yang yield.
+	local profile = ProfileStore.Get(player)
+	if profile and profile.InDungeon then
+		return "InDungeon"
+	end
 	local root = Proximity.GetRoot(player)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not root or not character or not humanoid then
-		return false
+		return "TravelFailed"
 	end
 	humanoid.Sit = false
 	root.AssemblyLinearVelocity = Vector3.zero
 	character:PivotTo(target)
-	return true
+	return nil
 end
 
 local function getStandingHeight(player: Player): number
@@ -201,6 +206,11 @@ local function travel(player: Player, areaId: string): (string?, boolean)
 		return if isLeaving then nil else "TravelFailed", isLeaving
 	end
 
+	if areaId == HUB and homeArea ~= HUB then
+		-- PlaceId Hub belum diisi. HubReturn adalah koordinat di place Hub, jadi tidak berlaku di place ini.
+		return "AreaUnavailable", false
+	end
+
 	local target: CFrame?
 	if areaId == HUB then
 		target = getHubTarget(player, profile)
@@ -214,8 +224,9 @@ local function travel(player: Player, areaId: string): (string?, boolean)
 	if areaId ~= HUB then
 		saveHubPosition(player)
 	end
-	if not moveCharacter(player, target) then
-		return "TravelFailed", false
+	local moveError = moveCharacter(player, target)
+	if moveError then
+		return moveError, false
 	end
 	setArea(player, areaId)
 	return nil, false

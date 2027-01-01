@@ -13,6 +13,7 @@ local Remotes = require(ReplicatedStorage:WaitForChild("RemotesBootstrap"))
 local UI = script.Parent:WaitForChild("UI")
 local Api = require(UI.Api)
 local Kit = require(UI.Kit)
+local State = require(UI.State)
 local Theme = require(UI.Theme)
 local Toast = require(UI.Toast)
 
@@ -51,9 +52,27 @@ local function applyLighting(areaId: string)
 	end
 end
 
+-- Jumlah pet diperiksa juga di sini, supaya layar tidak memudar untuk permintaan yang pasti ditolak server.
+local function hasEnoughPets(minPets: number): boolean
+	local profile = State.Get()
+	if not profile then
+		return true
+	end
+	local count = 0
+	for _ in profile.Pets do
+		count += 1
+	end
+	return count >= minPets
+end
+
 -- Yield. Syarat masuk diperiksa server, dan alasan gagal ditampilkan Api.
 function AreaTransition.Travel(areaId: string)
 	if isTraveling then
+		return
+	end
+	local minPets = AreaCatalog.Areas[areaId].MinPets
+	if not hasEnoughPets(minPets) then
+		Toast.Error(`You need at least {minPets} pets to enter.`)
 		return
 	end
 	isTraveling = true
