@@ -20,9 +20,9 @@ local SHOW_LABELS = false -- nama area sudah ada di WorldMapUI
 
 local POS = {
 	Plaza = Vector3.new(0, 0, 0),
-	Arena = Vector3.new(0, 0, -190),
-	Bridge = Vector3.new(0, 0, -105),
-	Portal = Vector3.new(-115, 0, -110),
+	Arena = Vector3.new(0, 0, -230),
+	Portal = Vector3.new(-48, 0, 112),
+	Expansion = Vector3.new(-112, 0, -107),
 	FarmStall = Vector3.new(-125, 0, -43),
 	Farm = Vector3.new(-130, 0, 20),
 	Home = Vector3.new(-92, 0, 116),
@@ -48,13 +48,14 @@ local ISLAND = {
 local PATHS = {
 	{ 0, -58, 0, -90, 18 }, -- plaza ke jembatan arena
 	{ 0, 58, 0, 185, 18 }, -- plaza ke gazebo lalu ujung selatan
-	{ -42, -40, -110, -105, 16 }, -- plaza ke portal
+	{ -42, -40, -100, -95.5, 16 }, -- plaza ke kavling cadangan
 	{ -58, 9, -84, 10, 16 }, -- plaza ke kebun
 	{ -40, 44, -108, 88, 16 }, -- plaza ke tumpukan jerami
 	{ 56, -22, 108, -32, 16 }, -- plaza ke toko telur
 	{ 46, 38, 72, 70, 12 }, -- plaza ke lingkaran sihir
 	{ -118, 54, -103, 81, 14 }, -- pintu selatan kebun ke jalan jerami
 	{ -92, 102, -92, 80, 8 }, -- rumah pemain ke jalan jerami
+	{ -23.6, 55.2, -45.6, 106.5, 14 }, -- plaza ke gerbang dungeon
 }
 
 local COLOR = {
@@ -242,11 +243,35 @@ for _, deg in { 35, 80, 145, 215, 280, 325 } do
 end
 label(arena, "Arena", A + Vector3.new(0, 30, 0))
 
+-- ===== JEMBATAN ARENA =====
 local bridge = group("Bridge")
-local B = POS.Bridge
-box(bridge, "BridgeDeck", Vector3.new(24, 3, 34), CFrame.new(B.X, -2.5, B.Z), COLOR.Stone)
+local BRIDGE_TOP = 0.3 -- di antara jalan (0,16) dan lantai arena (0,4) supaya tidak ada undakan
+local bridgeStart = -88 -- masuk 7 stud ke pulau utama
+local bridgeEnd = A.Z + 66 -- masuk 2 stud ke lantai arena
+local bridgeLength = bridgeStart - bridgeEnd
+local bridgeZ = (bridgeStart + bridgeEnd) / 2
+box(bridge, "BridgeDeck", Vector3.new(24, 3, bridgeLength), CFrame.new(0, BRIDGE_TOP - 3, bridgeZ), COLOR.Stone)
+-- Pilar penyangga sampai ke bawah air
+for _, z in { -115, -135 } do
+	box(bridge, "BridgePier", Vector3.new(18, 17, 5), CFrame.new(0, -21, z), COLOR.StoneDark)
+	box(bridge, "BridgePierCap", Vector3.new(22, 2, 9), CFrame.new(0, BRIDGE_TOP - 5, z), COLOR.StoneDark)
+end
 for _, side in { -1, 1 } do
-	box(bridge, "BridgeRail", Vector3.new(2, 4, 34), CFrame.new(B.X + side * 11, 0.5, B.Z), COLOR.StoneDark)
+	local x = side * 11.25
+	box(bridge, "BridgeCurb", Vector3.new(1.5, 1, bridgeLength), CFrame.new(x, BRIDGE_TOP, bridgeZ), COLOR.StoneDark)
+	box(bridge, "BridgeRail", Vector3.new(0.8, 0.7, bridgeLength), CFrame.new(x, BRIDGE_TOP + 2.5, bridgeZ), COLOR.Wood)
+	local spans = 6
+	for i = 0, spans do
+		local post = CFrame.new(x, BRIDGE_TOP, bridgeStart - 1.5 - i * (bridgeLength - 3) / spans)
+		local isEnd = i == 0 or i == spans
+		local size = if isEnd then Vector3.new(3, 8, 3) else Vector3.new(1.5, 4.2, 1.5)
+		box(bridge, "BridgePost", size, post, COLOR.StoneDark)
+		if i % 2 == 0 then -- lentera di kedua ujung dan selang satu tiang
+			local lantern = post * CFrame.new(0, size.Y, 0)
+			box(bridge, "BridgeLantern", Vector3.new(1.2, 1.6, 1.2), lantern, COLOR.Fire, true)
+			box(bridge, "BridgeLanternCap", Vector3.new(1.8, 0.5, 1.8), lantern * CFrame.new(0, 1.6, 0), COLOR.Gold)
+		end
+	end
 end
 
 -- ===== PORTAL (menghadap plaza) =====
@@ -316,6 +341,21 @@ prompt.MaxActivationDistance = 10
 prompt.RequiresLineOfSight = false
 prompt.Parent = promptPoint
 label(portal, "Portal", POS.Portal + Vector3.new(0, 38, 0))
+
+-- ===== KAVLING CADANGAN =====
+-- Tanah kosong 36 x 36 untuk bangunan berikutnya: hanya garis tepi tipis dan patok, menghadap jalan ke plaza
+local expansion = group("ExpansionPlot")
+local LOT = 36
+local lotCF = CFrame.lookAt(POS.Expansion, Vector3.new(-42, 0, -40))
+for _, side in { -1, 1 } do
+	local edge = side * (LOT / 2 - 0.3)
+	box(expansion, "LotBorder", Vector3.new(LOT, 0.5, 0.6), lotCF * CFrame.new(0, -0.2, edge), COLOR.Path)
+	box(expansion, "LotBorder", Vector3.new(0.6, 0.5, LOT - 1.2), lotCF * CFrame.new(edge, -0.2, 0), COLOR.Path)
+	for _, sz in { -1, 1 } do
+		box(expansion, "LotStake", Vector3.new(1, 2, 1), lotCF * CFrame.new(edge, 0, sz * (LOT / 2 - 0.3)), COLOR.Wood)
+	end
+end
+label(expansion, "Kavling Cadangan", POS.Expansion + Vector3.new(0, 12, 0))
 
 -- ===== KIOS (dipakai kebun dan toko telur) =====
 local function stall(parent, cf, width, depth, clothColor)
@@ -420,14 +460,14 @@ label(gazebo, "Gazebo", G + Vector3.new(0, 34, 0))
 local nature = group("Nature")
 for _, t in {
 	{ -150, -98 }, { -188, -8 }, { 72, -96 }, { 160, -84 },
-	{ 183, -8 }, { 90, 16 }, { -34, 112 }, { 34, 112 },
+	{ 183, -8 }, { 90, 16 }, { -50, 146 }, { 34, 112 },
 } do
 	disc(nature, "TreeTrunk", t[1], t[2], 1.8, 9, 9, COLOR.Wood)
 	ball(nature, "TreeCrown", Vector3.new(t[1], 15, t[2]), 16, COLOR.Leaf)
 end
 for _, b in {
-	{ -26, -68 }, { 26, -68 }, { -26, 68 }, { 26, 68 }, { -70, 32 },
-	{ -84, -104 }, { -26, 134 }, { 26, 134 }, { 148, 66 }, { 146, 78 }, { 118, 92 },
+	{ -26, -68 }, { 26, -68 }, { -18, 82 }, { 26, 68 }, { -70, 32 },
+	{ -78, -108 }, { -26, 134 }, { 26, 134 }, { 148, 66 }, { 146, 78 }, { 118, 92 },
 } do
 	ball(nature, "Bush", Vector3.new(b[1], 1.5, b[2]), 8, COLOR.Leaf)
 end

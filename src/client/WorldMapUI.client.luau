@@ -23,9 +23,9 @@ type Location = {
 -- Ganti ID_GAMBAR_MU dengan angka Asset ID. Selama belum berupa angka, latar polos yang dipakai.
 local MAP_IMAGE = "rbxassetid://ID_GAMBAR_MU"
 
--- Rentang dunia yang digambar. Gambar peta sebaiknya berasio sama, 420 x 480 (misalnya 840 x 960 piksel).
+-- Rentang dunia yang digambar. Gambar peta sebaiknya berasio sama, 420 x 520 (misalnya 840 x 1040 piksel).
 local MIN_X, MAX_X = -210, 210
-local MIN_Z, MAX_Z = -275, 205
+local MIN_Z, MAX_Z = -315, 205
 
 -- Koordinat mengikuti BuildLayout.luau; sesuaikan jika area di sana dipindah.
 local LOCATIONS: { Location } = {
@@ -76,18 +76,18 @@ local LOCATIONS: { Location } = {
 	},
 	{
 		Name = "Gerbang Dungeon",
-		X = -115,
-		Z = -110,
-		Landing = Vector2.new(-107, -102),
-		Size = Vector2.new(50, 50),
+		X = -48,
+		Z = 112,
+		Landing = Vector2.new(-43.5, 101.5),
+		Size = Vector2.new(40, 40),
 		Round = false,
 		Color = Color3.fromRGB(140, 200, 226),
 	},
 	{
 		Name = "Arena Dungeon",
 		X = 0,
-		Z = -190,
-		Landing = Vector2.new(0, -190),
+		Z = -230,
+		Landing = Vector2.new(0, -230),
 		Size = Vector2.new(150, 150),
 		Round = true,
 		Color = Color3.fromRGB(176, 172, 196),
