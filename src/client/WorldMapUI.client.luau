@@ -67,10 +67,10 @@ local LOCATIONS: { Location } = {
 		Color = Theme.Clay,
 	},
 	{
-		Name = "Vespera [Alchemist]",
+		Name = "Alchemy Shop",
 		X = 45,
 		Z = 116,
-		Landing = Vector2.new(52, 116), -- di dalam tenda, tepat setelah pintu
+		Landing = Vector2.new(52, 116), -- di dalam Alchemy Shop, tepat setelah pintu
 		Face = Vector2.new(62, 116), -- Vespera
 		Size = Vector2.new(74, 40),
 		Round = false,
