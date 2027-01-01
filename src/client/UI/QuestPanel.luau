@@ -8,6 +8,8 @@ local Remotes = require(ReplicatedStorage:WaitForChild("RemotesBootstrap"))
 local SeedCatalog = require(ReplicatedStorage:WaitForChild("SeedCatalog"))
 local Api = require(script.Parent.Api)
 local CardList = require(script.Parent.CardList)
+local CurrencyIcon = require(script.Parent.CurrencyIcon)
+local SeedIcon = require(script.Parent.SeedIcon)
 local State = require(script.Parent.State)
 local Theme = require(script.Parent.Theme)
 local Toast = require(script.Parent.Toast)
@@ -28,11 +30,24 @@ local function getStatus(quest: QuestCatalog.Quest, profile: State.Profile): Que
 	return QuestCatalog.GetStatus(quest, profile.Quests[quest.Id], today)
 end
 
+local function createRewardIcons(quest: QuestCatalog.Quest): { ImageLabel }
+	local size = UDim2.fromOffset(38, 38)
+	if next(quest.Seeds) ~= nil then
+		size = UDim2.fromOffset(32, 32) -- Coins dan bibit bersusun di satu kartu
+	end
+	local icons = { CurrencyIcon.Create("Coins", { LayoutOrder = 1, Size = size }) }
+	for seedId in quest.Seeds do
+		table.insert(icons, SeedIcon.Create(seedId, { LayoutOrder = 2, Size = size }))
+	end
+	return icons
+end
+
 local QuestPanel = {}
 
 function QuestPanel.Create(parent: Instance): Window.Window
 	local window: Window.Window
 	local cards: { [string]: CardList.Card } = {}
+	local isTicking = false -- pengulangan refresh sedang berjalan
 	local lastStatus: { [string]: QuestCatalog.QuestStatus } = {}
 
 	local function refresh()
@@ -63,11 +78,16 @@ function QuestPanel.Create(parent: Instance): Window.Window
 	-- Berkala, supaya quest harian terbuka lagi saat hari UTC berganti.
 	window = Window.Create(parent, "Quests", function()
 		refresh()
+		if isTicking then
+			return -- dibuka lagi saat pengulangan sebelumnya masih berjalan
+		end
+		isTicking = true
 		task.spawn(function()
 			while window.IsOpen() do
 				task.wait(1)
 				refresh()
 			end
+			isTicking = false
 		end)
 	end)
 	local list = CardList.Create(window.Body)
@@ -86,7 +106,7 @@ function QuestPanel.Create(parent: Instance): Window.Window
 			elseif Api.Call(Remotes.Functions.AcceptQuest, quest.Id) then
 				Toast.Show(`Quest accepted: {quest.DisplayName}`)
 			end
-		end)
+		end, createRewardIcons(quest))
 	end
 
 	State.OnChanged(function(profile)

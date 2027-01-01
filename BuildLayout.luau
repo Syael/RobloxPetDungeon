@@ -50,7 +50,7 @@ local PATHS = {
 	{ -42, -40, -100, -95.5, 16 }, -- plaza ke kavling cadangan
 	{ -58, 9, -84, 10, 16 }, -- plaza ke kebun
 	{ -40, 44, -108, 88, 16 }, -- plaza ke tumpukan jerami
-	{ 56, -22, 108, -32, 16 }, -- plaza ke toko telur
+	{ 56, -22, 124, -25.5, 16 }, -- plaza ke tangga Egg Shop
 	{ -118, 54, -103, 81, 14 }, -- pintu selatan kebun ke jalan jerami
 	{ -92, 102, -92, 80, 8 }, -- rumah pemain ke jalan jerami
 	{ 5, 116, 46, 116, 12 }, -- perempatan ke Alchemy Shop
@@ -385,7 +385,7 @@ promptPoint.Position = Vector3.new(0, 3.5 - glow.Size.Y / 2, -6)
 promptPoint.Parent = glow
 local prompt = Instance.new("ProximityPrompt")
 prompt.ActionText = "Enter Dungeon"
-prompt.ObjectText = "Dungeon Portal"
+prompt.ObjectText = "Dungeon Gate"
 prompt.MaxActivationDistance = 10
 prompt.RequiresLineOfSight = false
 prompt.Parent = promptPoint
@@ -516,8 +516,10 @@ label(home, "Seedkeeper's House", H + Vector3.new(0, 12, 0))
 -- ===== TOKO TELUR =====
 local shop = group("EggShop")
 local E = POS.EggShop
-stall(shop, CFrame.new(E), 30, 20, COLOR.PinkCloth)
-for i, o in { { -28, -18 }, { 8, 26 }, { 32, 16 } } do
+-- Kavling 48 x 36 untuk Workspace.Hub.BLD_EggShop (44 x 33, tinggi 30), pintu ke jalan (+Z). Modelnya hanya ada di Studio,
+-- di (E.X, 0.4, E.Z), jadi pindahkan terpisah jika POS.EggShop berubah. Terasnya 2,6 stud di atas kavling.
+box(shop, "ShopLot", Vector3.new(48, 0.8, 36), CFrame.new(E.X, -0.4, E.Z), COLOR.Plaza)
+for i, o in { { -30.5, -2 }, { 23, 30 }, { 32, 16 } } do
 	disc(shop, "Nest", E.X + o[1], E.Z + o[2], 6, 1.5, 1.5, COLOR.Hay)
 	ball(shop, "Egg_" .. i, Vector3.new(E.X + o[1], 4.5, E.Z + o[2]), 7, COLOR.Egg)
 end
@@ -525,7 +527,7 @@ fence(shop, E.X - 38, E.Z - 10, E.X - 32, E.Z - 30)
 fence(shop, E.X - 32, E.Z - 30, E.X - 10, E.Z - 34)
 fence(shop, E.X + 30, E.Z - 20, E.X + 44, E.Z)
 fence(shop, E.X + 44, E.Z, E.X + 42, E.Z + 26)
-label(shop, "Egg Shop", E + Vector3.new(0, 24, 0))
+label(shop, "Egg Shop", E + Vector3.new(0, 36, 0))
 
 -- ===== ALCHEMY SHOP DAN LINGKARAN SIHIR =====
 local alchemy = group("AlchemyShop")

@@ -148,8 +148,11 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt)
 		return
 	end
 	npcBusy = true
-	action()
+	local ok, err = pcall(action) -- supaya error satu NPC tidak mengunci prompt lain dan gerbang
 	npcBusy = false
+	if not ok then
+		warn(`[Main] Prompt {model and model.Name} gagal: {err}`)
+	end
 end)
 
 GardenPlots.Start()

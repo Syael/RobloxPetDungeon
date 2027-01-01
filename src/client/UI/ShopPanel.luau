@@ -9,6 +9,7 @@ local Constants = require(ReplicatedStorage:WaitForChild("Constants"))
 local Remotes = require(ReplicatedStorage:WaitForChild("RemotesBootstrap"))
 local Api = require(script.Parent.Api)
 local Catalog = require(script.Parent.Catalog)
+local CurrencyIcon = require(script.Parent.CurrencyIcon)
 local Kit = require(script.Parent.Kit)
 local State = require(script.Parent.State)
 local Theme = require(script.Parent.Theme)
@@ -21,6 +22,7 @@ type Item = {
 	InfoType: Enum.InfoType,
 	Name: string,
 	Text: string,
+	Currency: CurrencyIcon.Currency?, -- isi paket, untuk ikon di sisi kiri kartu
 	-- Baris kedua keterangan yang mengikuti profil.
 	GetNote: ((profile: State.Profile) -> string)?,
 	-- Teks tombol jika barang tidak bisa dibeli sekarang, atau nil jika bisa.
@@ -66,6 +68,7 @@ local function createPack(
 		InfoType = Enum.InfoType.Product,
 		Name = name,
 		Text = text,
+		Currency = currency,
 		GetNote = function(profile: State.Profile): string
 			if isRestricted() then
 				return "Not available in your region"
@@ -214,6 +217,7 @@ function ShopPanel.Create(parent: Instance): Window.Window
 
 	local list = Kit.Scroll({ Parent = window.Body, Size = UDim2.fromScale(1, 1) }, { Kit.List(8), Kit.Padding(2, 2) })
 	for index, item in createItems() do
+		local left = if item.Currency then 56 else 12
 		local button = Kit.Button("Buy", Theme.Gold, {
 			AnchorPoint = Vector2.new(1, 0.5),
 			Position = UDim2.new(1, -10, 0.5, 0),
@@ -224,14 +228,14 @@ function ShopPanel.Create(parent: Instance): Window.Window
 		end)
 		local text = Kit.Label({
 			AutomaticSize = Enum.AutomaticSize.Y, -- kartu ikut meninggi jika keterangannya panjang
-			Position = UDim2.fromOffset(12, 29),
-			Size = UDim2.new(1, -136, 0, 45),
+			Position = UDim2.fromOffset(left, 29),
+			Size = UDim2.new(1, -left - 124, 0, 45),
 			Text = item.Text,
 			TextColor3 = Theme.TextMuted,
 			TextSize = 14,
 			TextYAlignment = Enum.TextYAlignment.Top,
 		}, { Kit.Create("UIPadding", { PaddingBottom = UDim.new(0, 8) }) })
-		Kit.Create("Frame", {
+		local card = Kit.Create("Frame", {
 			Name = item.Key,
 			AutomaticSize = Enum.AutomaticSize.Y,
 			BackgroundColor3 = Theme.Card,
@@ -244,13 +248,21 @@ function ShopPanel.Create(parent: Instance): Window.Window
 			Kit.Stroke(Theme.Wood, 1.5),
 			Kit.Label({
 				FontFace = Theme.Bold,
-				Position = UDim2.fromOffset(12, 8),
-				Size = UDim2.new(1, -136, 0, 20),
+				Position = UDim2.fromOffset(left, 8),
+				Size = UDim2.new(1, -left - 124, 0, 20),
 				Text = item.Name,
 			}),
 			text,
 			button.Instance,
 		})
+		if item.Currency then
+			CurrencyIcon.Create(item.Currency, {
+				AnchorPoint = Vector2.new(0, 0.5),
+				Parent = card,
+				Position = UDim2.new(0, 10, 0.5, 0),
+				Size = UDim2.fromOffset(38, 38),
+			})
+		end
 		table.insert(rows, { Item = item, Button = button, Text = text })
 	end
 

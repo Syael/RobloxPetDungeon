@@ -110,6 +110,41 @@ function Kit.Label(props: Props, children: { Instance }?): TextLabel
 	return Kit.Create("TextLabel", merged, children)
 end
 
+-- imageId 0 = gambar belum diunggah; lingkaran berwarna yang tampil.
+function Kit.SetIcon(icon: ImageLabel, imageId: number, dotColor: Color3)
+	icon.Image = if imageId > 0 then `rbxassetid://{imageId}` else ""
+	local dot = icon:FindFirstChild("Dot") :: Frame
+	dot.BackgroundColor3 = dotColor
+	dot.Visible = imageId == 0
+end
+
+-- Ikon bergambar dengan rasio 1:1 dan warna asli.
+function Kit.Icon(imageId: number, dotColor: Color3, props: Props): ImageLabel
+	local merged: Props = {
+		BackgroundTransparency = 1,
+		ImageColor3 = Color3.new(1, 1, 1), -- putih = warna asli gambar
+		ScaleType = Enum.ScaleType.Fit,
+	}
+	for key, value in props do
+		merged[key] = value
+	end
+	local icon: ImageLabel = Kit.Create("ImageLabel", merged, {
+		Kit.Create("UIAspectRatioConstraint", { AspectRatio = 1 }),
+		Kit.Create("Frame", {
+			Name = "Dot",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			BorderSizePixel = 0,
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(0.8, 0.8),
+		}, {
+			Kit.Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+			Kit.Stroke(Theme.WoodDark, 1),
+		}),
+	})
+	Kit.SetIcon(icon, imageId, dotColor)
+	return icon
+end
+
 -- Klik berikutnya diabaikan selama onClick masih berjalan, jadi satu aksi tidak terkirim dua kali.
 function Kit.Button(text: string, color: Color3, props: Props, onClick: () -> ()): Button
 	local enabled, running = true, false

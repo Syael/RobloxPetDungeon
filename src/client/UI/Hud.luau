@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Constants = require(ReplicatedStorage:WaitForChild("Constants"))
 local Catalog = require(script.Parent.Catalog)
+local CurrencyIcon = require(script.Parent.CurrencyIcon)
 local Kit = require(script.Parent.Kit)
 local State = require(script.Parent.State)
 local Theme = require(script.Parent.Theme)
@@ -20,6 +21,7 @@ local WEATHER_NAMES: { [string]: string } = {
 	SporeNight = "Spore Night",
 }
 
+local WIDE_BALANCE = 84 -- piksel; kotak saldo yang lebih sempit (ponsel tegak) memakai ikon kecil di samping angka
 local SHORT_SCREEN_HEIGHT = 480 -- piksel
 -- Di bawah lebar ini menu di sisi kiri akan menutupi prompt NPC (lebar sekitar 230 piksel) di tengah layar.
 local NARROW_SCREEN_WIDTH = 610 -- piksel
@@ -28,25 +30,35 @@ local NARROW_SECOND_ROW = NARROW_MENU_TOP + 54
 
 local Hud = {}
 
--- Mulai 100.000 disingkat ke bawah ("123K", "1.2M"), karena kotak saldo sempit di ponsel tegak.
-local function formatBalance(value: number): string
+-- Mulai 100.000 disingkat ke bawah ("123K", "1.2M"). Di kotak sempit (ponsel tegak) sudah mulai 10.000 ("12.3K").
+local function formatBalance(value: number, isWide: boolean): string
 	if value >= 1e6 then
 		return `{math.floor(value / 1e5) / 10}M`
 	elseif value >= 1e5 then
 		return `{value // 1000}K`
+	elseif value >= 1e4 and not isWide then
+		return `{value // 100 / 10}K`
 	end
 	return Catalog.Number(value)
 end
 
-local function createBalance(parent: Instance, name: string, color: Color3, layoutOrder: number): TextLabel
+-- Mengembalikan fungsi untuk mengisi saldo.
+local function createBalance(parent: Instance, name: CurrencyIcon.Currency, layoutOrder: number): (number) -> ()
+	local amount: number? = nil
 	local value = Kit.Label({
 		FontFace = Theme.Bold,
-		Position = UDim2.fromOffset(22, 20),
-		Size = UDim2.new(1, -26, 0, 18),
+		Name = "Value",
 		Text = "...",
 		TextScaled = true, -- di ponsel tegak kotaknya sempit
 	}, { Kit.Create("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 9 }) })
-	Kit.Create("Frame", {
+	local title = Kit.Label({
+		Name = "Title",
+		Text = name,
+		TextColor3 = Theme.TextMuted,
+		TextScaled = true,
+	}, { Kit.Create("UITextSizeConstraint", { MaxTextSize = 13, MinTextSize = 8 }) })
+	local icon = CurrencyIcon.Create(name, { AnchorPoint = Vector2.new(0, 0.5) })
+	local box: Frame = Kit.Create("Frame", {
 		Name = name,
 		BackgroundColor3 = Theme.Panel,
 		BorderSizePixel = 0,
@@ -56,23 +68,30 @@ local function createBalance(parent: Instance, name: string, color: Color3, layo
 	}, {
 		Kit.Corner(12),
 		Kit.Stroke(Theme.WoodDark, 1.5),
-		Kit.Create("Frame", {
-			AnchorPoint = Vector2.new(0, 0.5),
-			BackgroundColor3 = color,
-			BorderSizePixel = 0,
-			Position = UDim2.fromOffset(6, 29),
-			Size = UDim2.fromOffset(12, 12),
-		}, { Kit.Corner(6), Kit.Stroke(Theme.WoodDark, 1) }),
-		Kit.Label({
-			Position = UDim2.fromOffset(6, 3),
-			Size = UDim2.new(1, -10, 0, 16),
-			Text = name,
-			TextColor3 = Theme.TextMuted,
-			TextScaled = true,
-		}, { Kit.Create("UITextSizeConstraint", { MaxTextSize = 13, MinTextSize = 8 }) }),
+		icon,
+		title,
 		value,
 	})
-	return value
+	local function layout()
+		local isWide = box.AbsoluteSize.X >= WIDE_BALANCE
+		if amount then
+			value.Text = formatBalance(amount, isWide)
+		end
+		local left = if isWide then 40 else 6
+		icon.Position = if isWide then UDim2.new(0, 6, 0.5, 0) else UDim2.fromOffset(2, 29)
+		icon.Size = if isWide then UDim2.fromOffset(30, 30) else UDim2.fromOffset(14, 14)
+		title.Position = UDim2.fromOffset(left, 3)
+		title.Size = UDim2.new(1, -left - 4, 0, 16)
+		local valueLeft = if isWide then left else 17
+		value.Position = UDim2.fromOffset(valueLeft, 20)
+		value.Size = UDim2.new(1, -valueLeft - (if isWide then 4 else 1), 0, 18)
+	end
+	box:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+	layout()
+	return function(new: number)
+		amount = new
+		layout()
+	end
 end
 
 -- Cuaca dan waktu berakhirnya dibaca dari atribut yang diisi WeatherService di server.
@@ -172,9 +191,9 @@ function Hud.Create(parent: ScreenGui, topbar: Instance, menu: { MenuItem }, qui
 		Kit.Create("UISizeConstraint", { MaxSize = Vector2.new(400, 42) }),
 		Kit.List(6, { FillDirection = Enum.FillDirection.Horizontal }),
 	})
-	local coins = createBalance(balances, "Coins", Theme.Gold, 1)
-	local essence = createBalance(balances, "Essence", Color3.fromRGB(96, 178, 96), 2)
-	local shards = createBalance(balances, "Shards", Color3.fromRGB(88, 148, 232), 3)
+	local setCoins = createBalance(balances, "Coins", 1)
+	local setEssence = createBalance(balances, "Essence", 2)
+	local setShards = createBalance(balances, "Shards", 3)
 
 	local menuHeight = math.ceil(#menu / 2) * 54 - 8
 	local grid: UIGridLayout = Kit.Create("UIGridLayout", {
@@ -214,9 +233,9 @@ function Hud.Create(parent: ScreenGui, topbar: Instance, menu: { MenuItem }, qui
 	end
 
 	State.OnChanged(function(profile)
-		coins.Text = formatBalance(profile.Coins)
-		essence.Text = formatBalance(profile.Essence)
-		shards.Text = formatBalance(profile.Shards)
+		setCoins(profile.Coins)
+		setEssence(profile.Essence)
+		setShards(profile.Shards)
 	end)
 	return menuButtons
 end

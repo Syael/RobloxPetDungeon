@@ -11,6 +11,7 @@ local SeedCatalog = require(ReplicatedStorage:WaitForChild("SeedCatalog"))
 local Api = require(script.Parent.Api)
 local Catalog = require(script.Parent.Catalog)
 local Kit = require(script.Parent.Kit)
+local SeedIcon = require(script.Parent.SeedIcon)
 local State = require(script.Parent.State)
 local Theme = require(script.Parent.Theme)
 local Toast = require(script.Parent.Toast)
@@ -20,11 +21,13 @@ local TICK = 0.5
 local AUTO_REPLANT_HEIGHT = 36
 local localPlayer = Players.LocalPlayer
 local CELL_SIZE = Vector2.new(102, 104)
+local SEED_TEXT_LEFT = 66 -- piksel; di kanan ikon bibit
 
 type Cell = {
 	Instance: TextButton,
 	Status: TextLabel,
 	Bar: Kit.Bar,
+	Icon: ImageLabel, -- bibit yang ditanam
 }
 
 type SpeedupItem = { Id: string, DisplayName: string, CostShards: number }
@@ -167,6 +170,12 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 			TextXAlignment = Enum.TextXAlignment.Center,
 		})
 		local bar = Kit.Bar(Theme.Sage, { Position = UDim2.new(0, 10, 1, -18), Size = UDim2.new(1, -20, 0, 10) })
+		local icon = SeedIcon.Create("CommonSeed", {
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -5, 0, 5),
+			Size = UDim2.fromOffset(20, 20),
+			Visible = false,
+		})
 		local running = false
 		local button: TextButton = Kit.Create("TextButton", {
 			BackgroundColor3 = Theme.Card,
@@ -187,6 +196,7 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 			}),
 			status,
 			bar.Instance,
+			icon,
 		})
 		button.Activated:Connect(function()
 			local profile = State.Get()
@@ -210,7 +220,7 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 				running = false
 			end
 		end)
-		cells[index] = { Instance = button, Status = status, Bar = bar }
+		cells[index] = { Instance = button, Status = status, Bar = bar, Icon = icon }
 	end
 
 	-- Judul dan tombol kembali untuk tampilan bibit dan detail
@@ -228,6 +238,12 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 		Position = UDim2.fromOffset(90, 0),
 		Size = UDim2.new(1, -90, 0, 34),
 		TextSize = 18,
+	})
+
+	local subIcon = SeedIcon.Create("CommonSeed", { -- hanya di detail tanaman
+		Parent = subPage,
+		Position = UDim2.fromOffset(86, 0),
+		Size = UDim2.fromOffset(34, 34),
 	})
 
 	-- Pilih bibit
@@ -251,11 +267,11 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 			end
 		)
 		local growTime = Kit.Label({
-			Position = UDim2.fromOffset(12, 48),
-			Size = UDim2.new(1, -118, 0, 18),
+			Position = UDim2.fromOffset(SEED_TEXT_LEFT, 48),
+			Size = UDim2.new(1, -SEED_TEXT_LEFT - 106, 0, 18),
 			TextColor3 = Theme.TextMuted,
-			TextSize = 14,
-		})
+			TextScaled = true, -- di ponsel tegak tempatnya sempit
+		}, { Kit.Create("UITextSizeConstraint", { MaxTextSize = 14, MinTextSize = 9 }) })
 		local function refreshGrowTime()
 			if seed.IsRitual then
 				growTime.Text = `Fixed time {Catalog.Duration(seed.BaseDurationSec)}`
@@ -284,17 +300,18 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 		}, {
 			Kit.Corner(12),
 			Kit.Stroke(Theme.Wood, 1.5),
+			SeedIcon.Create(seed.Id, { Position = UDim2.fromOffset(8, 11), Size = UDim2.fromOffset(50, 50) }),
 			Kit.Label({
 				FontFace = Theme.Bold,
-				Position = UDim2.fromOffset(12, 6),
-				Size = UDim2.new(1, -118, 0, 20),
+				Position = UDim2.fromOffset(SEED_TEXT_LEFT, 6),
+				Size = UDim2.new(1, -SEED_TEXT_LEFT - 106, 0, 20),
 				Text = seed.DisplayName,
 			}),
 			Kit.Label({
 				BackgroundColor3 = tier.Color,
 				BackgroundTransparency = 0,
 				FontFace = Theme.Bold,
-				Position = UDim2.fromOffset(12, 28),
+				Position = UDim2.fromOffset(SEED_TEXT_LEFT, 28),
 				Size = UDim2.fromOffset(80, 18),
 				Text = tier.DisplayName,
 				TextSize = 12,
@@ -420,6 +437,11 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 			end
 			cell.Instance.BackgroundColor3 = color
 			cell.Status.Text = status
+			local seedId = if plot then plot.SeedId else nil
+			cell.Icon.Visible = seedId ~= nil
+			if seedId then
+				SeedIcon.Set(cell.Icon, seedId)
+			end
 			cell.Status.TextColor3 = if plot then Theme.Text else Theme.TextMuted
 			cell.Bar.Instance.Visible = progress ~= nil
 			cell.Bar.Set(progress or 0)
@@ -430,6 +452,7 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 		local seed = SeedCatalog.GetSeed(seedId)
 		local remaining = getRemaining(plot)
 		local ready, ritual = isReady(plot), isRitual(plot)
+		SeedIcon.Set(subIcon, seedId)
 		subTitle.Text = `Plot {plotIndex}: {getSeedName(seedId)}`
 		harvestButton.Instance.Visible = ready
 		ritualText.Visible = ritual
@@ -488,6 +511,10 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 		subPage.Visible = view ~= "Plots"
 		seedsPage.Visible = view == "Seeds"
 		detailPage.Visible = view == "Detail"
+		subIcon.Visible = view == "Detail"
+		local titleLeft = if view == "Detail" then 126 else 90
+		subTitle.Position = UDim2.fromOffset(titleLeft, 0)
+		subTitle.Size = UDim2.new(1, -titleLeft, 0, 34)
 		if not profile then
 			return
 		end

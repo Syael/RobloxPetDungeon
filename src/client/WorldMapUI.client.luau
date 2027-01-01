@@ -64,7 +64,8 @@ local LOCATIONS: { Location } = {
 		Name = "Pipo [Egg & Gacha Keeper]",
 		X = 118,
 		Z = -54,
-		Landing = Vector2.new(113, -30),
+		Landing = Vector2.new(115, -38.6), -- di teras Egg Shop, tepat di depan pintu
+		Face = Vector2.new(122.5, -39.2), -- Pipo
 		Size = Vector2.new(82, 60),
 		Round = false,
 		Color = Theme.Clay,
@@ -132,6 +133,26 @@ local function toMapPosition(x: number, z: number): UDim2
 	)
 end
 
+-- Memindahkan kamera bersama karakter. Di ponsel, kamera bawaan (mode Follow) membandingkan posisi karakter dengan
+-- posisi kamera di frame sebelumnya, jadi teleport jauh memutarnya sampai sekitar 60 derajat. Scriptable sesaat
+-- menghapus posisi lama itu.
+local function moveCamera(camera: Camera, target: CFrame)
+	local isCustom = camera.CameraType == Enum.CameraType.Custom
+	if isCustom then
+		camera.CameraType = Enum.CameraType.Scriptable
+	end
+	camera.CFrame = target
+	if isCustom then
+		task.spawn(function()
+			-- Dua frame, supaya skrip kamera sempat menerima perubahan CameraType.
+			RunService.PreRender:Wait()
+			RunService.PreRender:Wait()
+			camera.CFrame = target
+			camera.CameraType = Enum.CameraType.Custom
+		end)
+	end
+end
+
 local function teleportTo(location: Location): boolean
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -155,12 +176,19 @@ local function teleportTo(location: Location): boolean
 		target = CFrame.lookAt(position, Vector3.new(face.X, position.Y, face.Y))
 	end
 
+	local displacement = position - root.Position
 	humanoid.Sit = false
 	root.AssemblyLinearVelocity = Vector3.zero
 	character:PivotTo(target)
 	local camera = workspace.CurrentCamera
-	if face and camera then
-		camera.CFrame = CFrame.lookAt((target * CFrame.new(0, 6, 14)).Position, position)
+	if camera then
+		-- Tanpa Face, arah pandang pemain dipertahankan.
+		moveCamera(
+			camera,
+			if face
+				then CFrame.lookAt((target * CFrame.new(0, 6, 14)).Position, position)
+				else camera.CFrame + displacement
+		)
 	end
 	return true
 end

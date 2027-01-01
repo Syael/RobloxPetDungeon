@@ -27,13 +27,13 @@ local function onPlayerAdded(player: Player)
 	local ok, reason = ProfileStore.Load(player)
 	if not ok and reason ~= "Cancelled" and reason ~= "AlreadyLoading" then
 		warn(`[ProfileRuntime] Profil {player.UserId} gagal dimuat: {reason}`)
-		player:Kick("Data kamu belum bisa dimuat. Coba masuk lagi beberapa menit lagi.")
+		player:Kick("Your data couldn't be loaded. Please rejoin in a few minutes.")
 	end
 end
 
 local function autosave(player: Player)
 	if ProfileStore.Autosave(player) == "LockLost" then
-		player:Kick("Data kamu sedang dipakai di server lain. Silakan masuk lagi.")
+		player:Kick("Your data is in use on another server. Please rejoin.")
 	end
 end
 

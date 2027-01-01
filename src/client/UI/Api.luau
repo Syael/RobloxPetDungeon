@@ -44,6 +44,7 @@ local MESSAGES: { [string]: string } = {
 	AlreadyThere = "You're already there.",
 	NotInHub = "Return to the Hub first.",
 	TravelFailed = "Couldn't travel there. Try again.",
+	NotAlive = "Wait until you respawn.",
 	-- Trade
 	TradeRestricted = "Trading is not available in your region.",
 	InvalidTarget = "That player is not here anymore.",

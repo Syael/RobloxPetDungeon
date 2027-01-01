@@ -8,6 +8,7 @@ local Constants = require(ReplicatedStorage:WaitForChild("Constants"))
 local Remotes = require(ReplicatedStorage:WaitForChild("RemotesBootstrap"))
 local Api = require(script.Parent.Api)
 local Catalog = require(script.Parent.Catalog)
+local CurrencyIcon = require(script.Parent.CurrencyIcon)
 local Dialog = require(script.Parent.Dialog)
 local Kit = require(script.Parent.Kit)
 local State = require(script.Parent.State)
@@ -173,11 +174,28 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 	})
 	local status = Kit.Label({
 		AutomaticSize = Enum.AutomaticSize.Y,
-		Position = UDim2.fromOffset(14, 38),
-		Size = UDim2.new(1, -28, 0, 40),
+		LayoutOrder = 1,
+		Size = UDim2.fromScale(1, 0),
 		TextColor3 = Theme.TextMuted,
 		TextSize = 15,
 		TextYAlignment = Enum.TextYAlignment.Top,
+	})
+	-- Hadiah lantai ini; turun baris di layar sempit
+	local coinsRow, coinsText = CurrencyIcon.Amount("Coins", 1)
+	local shardsRow, shardsText = CurrencyIcon.Amount("Shards", 2)
+	local essenceRow, essenceRewardText = CurrencyIcon.Amount("Essence", 3)
+	local rewards: Frame = Kit.Create("Frame", {
+		Name = "Rewards",
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		LayoutOrder = 2,
+		Size = UDim2.fromScale(1, 0),
+		Visible = false,
+	}, {
+		Kit.List(12, { FillDirection = Enum.FillDirection.Horizontal, Wraps = true }),
+		coinsRow,
+		shardsRow,
+		essenceRow,
 	})
 	local enemyText = Kit.Label({ FontFace = Theme.Bold, Size = UDim2.new(1, 0, 0, 22) })
 	local enemyBar = Kit.Bar(Theme.Clay, { Position = UDim2.fromOffset(0, 26), Size = UDim2.new(1, 0, 0, 16) })
@@ -239,7 +257,7 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 		local text = Kit.Label({
 			FontFace = Theme.Bold,
 			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, -12, 0, 0),
+			Position = UDim2.new(1, -36, 0, 0),
 			Size = UDim2.new(0.5, 0, 1, 0),
 			TextSize = 15,
 			TextXAlignment = Enum.TextXAlignment.Right,
@@ -258,6 +276,11 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 				TextSize = 15,
 			}),
 			text,
+			CurrencyIcon.Create("Essence", {
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.new(1, -10, 0.5, 0),
+				Size = UDim2.fromOffset(20, 20),
+			}),
 		})
 		milestones[floor] = { Row = row, Text = text }
 		table.insert(milestoneChildren, row)
@@ -284,7 +307,13 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 			Kit.Stroke(Theme.Wood, 1.5),
 			Kit.Create("UIPadding", { PaddingBottom = UDim.new(0, 8) }),
 			title,
-			status,
+			Kit.Create("Frame", {
+				Name = "Info",
+				AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundTransparency = 1,
+				Position = UDim2.fromOffset(14, 38),
+				Size = UDim2.new(1, -28, 0, 40),
+			}, { Kit.List(6), status, rewards }),
 		}),
 		battleFrame,
 		Kit.Create("Frame", {
@@ -369,12 +398,16 @@ function DungeonPanel.Create(parent: Instance): Window.Window
 			return
 		end
 		local coinsEarned, shardsEarned, dailyResetIn = Catalog.DailyEarned(profile)
+		rewards.Visible = profile.InDungeon
 		if profile.InDungeon then
 			local floor = profile.CurrentFloor
 			local coinReward = Constants.GetDungeonCoins(Constants.CoinsPerFloor[floor] or 0, coinsEarned, coinBonus)
 			local shardReward = Constants.GetDungeonShards(Constants.ShardsPerFloor[floor] or 0, shardsEarned, shardBonus)
 			title.Text = `Floor {floor} of {Constants.MaxFloors}`
-			status.Text = `{if modifier then `{modifier}: {Catalog.ModifierText(modifier)}` else "..."}\nReward: {coinReward} Coins, {shardReward} Shards, up to {Constants.EssencePerFloor[floor] or 0} Essence`
+			status.Text = `{if modifier then `{modifier}: {Catalog.ModifierText(modifier)}` else "..."}`
+			coinsText.Text = `{coinReward} Coins`
+			shardsText.Text = `{shardReward} Shards`
+			essenceRewardText.Text = `Up to {Constants.EssencePerFloor[floor] or 0} Essence`
 		else
 			title.Text = "Ready to explore?"
 			status.Text = "Runs start at Floor 1. Gacha, Garden and Fuse are locked while you're inside."
