@@ -33,3 +33,6 @@ sourcemap.json
 Thumbs.db
 desktop.ini
 *.log
+
+# Gambar acuan lokal
+/Bundaran perempatan.jpeg
