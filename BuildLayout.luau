@@ -24,7 +24,7 @@ local POS = {
 	Bridge = Vector3.new(0, 0, -105),
 	Portal = Vector3.new(-115, 0, -110),
 	FarmStall = Vector3.new(-125, 0, -43),
-	Farm = Vector3.new(-118, 0, 20),
+	Farm = Vector3.new(-130, 0, 20),
 	EggShop = Vector3.new(115, 0, -50),
 	Tent = Vector3.new(120, 0, 50),
 	MagicCircle = Vector3.new(84, 0, 84),
@@ -276,21 +276,24 @@ end
 -- ===== KEBUN =====
 local farm = group("Farm")
 local F = POS.Farm
+-- 5 kolom x 3 baris = 15 petak, sama dengan Constants.MaxUnlockedPlots. Nomor urut dari barat laut, baris demi baris
 for row = -1, 1 do
-	for col = -1, 1 do
-		local cf = CFrame.new(F.X + col * 20, -0.2, F.Z + row * 20)
-		local plot = box(farm, "Plot_" .. (row + 1) * 3 + col + 2, Vector3.new(16, 1, 16), cf, COLOR.Soil)
-		plot:SetAttribute("PlotIndex", (row + 1) * 3 + col + 2)
+	for col = -2, 2 do
+		local index = (row + 1) * 5 + col + 3
+		local cf = CFrame.new(F.X + col * 18, -0.2, F.Z + row * 20)
+		local plot = box(farm, "Plot_" .. index, Vector3.new(16, 1, 16), cf, COLOR.Soil)
+		plot:SetAttribute("PlotIndex", index)
 		box(farm, "Sprout", Vector3.new(1, 2, 1), cf * CFrame.new(0, 1, 0), COLOR.Leaf)
 	end
 end
-local w, e, n, s = F.X - 36, F.X + 36, F.Z - 36, F.Z + 36
+local w, e, n, s = F.X - 48, F.X + 48, F.Z - 36, F.Z + 36
+local gateX = -118 -- pintu selatan, sejajar jalan ke tumpukan jerami
 fence(farm, w, n, w, s) -- barat
 fence(farm, w, n, e, n) -- utara
 fence(farm, e, n, e, F.Z - 20) -- timur, celah untuk jalan
 fence(farm, e, F.Z + 2, e, s)
-fence(farm, w, s, F.X - 10, s) -- selatan, celah di tengah
-fence(farm, F.X + 10, s, e, s)
+fence(farm, w, s, gateX - 10, s) -- selatan, celah untuk pintu
+fence(farm, gateX + 10, s, e, s)
 stall(farm, CFrame.new(POS.FarmStall), 28, 14, COLOR.GreenCloth)
 for _, h in { { -140, 84 }, { -130, 92 }, { -131, 78 } } do
 	box(farm, "HayBale", Vector3.new(8, 5, 5), CFrame.new(h[1], 0, h[2]) * CFrame.Angles(0, math.rad(30), 0), COLOR.Hay)
@@ -347,7 +350,7 @@ label(gazebo, "Gazebo", G + Vector3.new(0, 34, 0))
 -- ===== POHON DAN SEMAK =====
 local nature = group("Nature")
 for _, t in {
-	{ -150, -98 }, { -182, -12 }, { 72, -96 }, { 160, -84 },
+	{ -150, -98 }, { -188, -8 }, { 72, -96 }, { 160, -84 },
 	{ 183, -8 }, { 90, 16 }, { -34, 112 }, { 34, 112 },
 } do
 	disc(nature, "TreeTrunk", t[1], t[2], 1.8, 9, 9, COLOR.Wood)

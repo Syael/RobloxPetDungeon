@@ -40,10 +40,10 @@ local LOCATIONS: { Location } = {
 	},
 	{
 		Name = "Kebun & Marrow [Seeds]",
-		X = -118,
+		X = -130,
 		Z = 2,
 		Landing = Vector2.new(-125, -26),
-		Size = Vector2.new(72, 108),
+		Size = Vector2.new(96, 108),
 		Round = false,
 		Color = Theme.Sage,
 	},

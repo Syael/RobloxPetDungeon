@@ -154,8 +154,8 @@ Berlaku untuk semua aset 3D, ikon UI, dan prompt generator.
 - Ekonomi bibit (harga Essence, nama botani, waktu tumbuh 12/24 jam, dan peluang 35%/65%) sudah diuji di Roblox Studio, di desktop dan ponsel.
 - Ekonomi Coins (harga, hadiah lantai, jual pet, batas harian, dan migrasi data versi 2 ke 3) sudah diuji di Roblox Studio, termasuk Play -> Stop -> Play.
 - Trade 2 pemain (tukar, batal, konfirmasi bersamaan, keluar di tengah trade) dan pembatasan PolicyService sudah diuji di Roblox Studio dengan 2 client lokal. Trade dengan DataStore asli belum diuji. Client lokal Studio selalu berumur akun 0 hari, jadi untuk menguji trade turunkan `TradeMinAccountAge` sementara.
-- **Keputusan arsitektur kebun:** pulau pribadi solo, 1 server = 1 pemain (Max Players = 1). Tidak ada 15 area kebun terpisah atau kebun bersama yang dirender di client. Area kebun di pulau diperluas dari 9 menjadi 15 petak, dan ke depannya pemain bisa menjelajah, membangun, dan mendekorasi kebunnya sendiri.
-- [Belum] Penerapan keputusan itu: Max Players di Creator Dashboard (sebelumnya 15), `Constants.MaxPlots` (jumlah pemain per server, masih 15), dan petak kebun di `BuildLayout.luau` (masih 9).
+- **Keputusan arsitektur kebun:** pulau pribadi solo, 1 server = 1 pemain (Max Players = 1). Tidak ada 15 area kebun terpisah atau kebun bersama yang dirender di client. Area kebun di pulau berisi 15 petak (5 x 3, atribut `PlotIndex` 1–15, sama dengan `Constants.MaxUnlockedPlots`), dan ke depannya pemain bisa menjelajah, membangun, dan mendekorasi kebunnya sendiri.
+- [Belum] Penerapan keputusan itu: Max Players di Creator Dashboard (sebelumnya 15) dan `Constants.MaxPlots` (jumlah pemain per server, masih 15). Petak di map juga belum menampilkan tanaman pemain.
 - **Trade ditunda ke pasca-rilis**, karena butuh 2 pemain di server yang sama. Tombol dan panelnya dimatikan lewat `TRADE_ENABLED` di `src/client/Main.client.luau`; kode UI dan TradeService tetap ada. Nanti memakai place terpisah berkapasitas 2 pemain.
 
 ## Catatan Teknis
