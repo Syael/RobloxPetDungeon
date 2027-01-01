@@ -250,16 +250,12 @@ for _, side in { -1, 1 } do
 end
 
 -- ===== PORTAL (menghadap plaza) =====
--- Acuan aset gerbang: 34 x 28 x 12 dengan bukaan 14 x 18. PortalRuin nanti menjadi aset terpisah
+-- Gerbangnya adalah aset 3D di Workspace.Hub["Dungeon Portal"], di luar MapBlockout supaya tidak ikut terhapus.
+-- Jika POS.Portal dipindah, pindahkan juga Model itu. Di sini hanya cahaya di dalam lengkungannya.
 local portal = group("Portal")
 local pcf = CFrame.lookAt(POS.Portal, POS.Plaza)
-box(portal, "PortalStep", Vector3.new(34, 1, 12), pcf, COLOR.Stone)
-for _, side in { -1, 1 } do
-	box(portal, "PortalPillar", Vector3.new(8, 19, 7), pcf * CFrame.new(side * 11, 0, 0), COLOR.Stone)
-	box(portal, "PortalRuin", Vector3.new(8, 11, 6), pcf * CFrame.new(side * 19, 0, 0), COLOR.StoneDark)
-end
-box(portal, "PortalTop", Vector3.new(34, 9, 7), pcf * CFrame.new(0, 19, 0), COLOR.Stone)
-local glow = box(portal, "PortalGlow", Vector3.new(14, 18, 1), pcf * CFrame.new(0, 1, 0), COLOR.Magic, true)
+-- Lebih lebar dari bukaan (10-13 x 21,4) supaya tepinya tertutup batu gerbang
+local glow = box(portal, "PortalGlow", Vector3.new(13.4, 21.6, 1), pcf, COLOR.Magic, true)
 glow.Transparency = 0.25
 glow.CanCollide = false
 label(portal, "Portal", POS.Portal + Vector3.new(0, 38, 0))
