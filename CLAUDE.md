@@ -165,7 +165,7 @@ Berlaku untuk semua aset 3D, ikon UI, dan prompt generator.
 - **Trade ditunda ke pasca-rilis**, karena butuh 2 pemain di server yang sama. Tombol dan panelnya dimatikan lewat `TRADE_ENABLED` di `src/client/Main.client.luau`; kode UI dan TradeService tetap ada. Nanti memakai place terpisah berkapasitas 2 pemain.
 - **Fase 3** sudah diuji di Roblox Studio (desktop, ponsel, dan Play -> Stop -> Play). Angka hadiah, harga, dan durasi masih nilai sementara.
   - Bibit gratis (`Profile.Seeds`) hanya didapat dari quest dan dipakai sebelum membayar. Membeli bibit tetap langsung saat menanam.
-  - Jarak diperiksa server lewat `Modules/Proximity.luau`: tanam, panen, dan speedup dalam `Constants.GardenRange` dari petak terdekat; quest, ramuan, dan teleport dalam `Constants.InteractRange`.
+  - Jarak diperiksa server lewat `Modules/Proximity.luau`: tanam, panen, dan speedup dalam `Constants.GardenRange` dari petak terdekat; quest, ramuan, teleport, dan memulai run dungeon (dari Part bertag `DungeonPortal`) dalam `Constants.InteractRange`.
   - Quest: daftar di `QuestCatalog`, remote `AcceptQuest` dan `ClaimQuest`. Progres hanya dicatat server (`ProfileStore.ReportQuestEvent` dan `CompleteFloor`). Coins hadiah ikut batas harian.
   - Ramuan: daftar di `PotionCatalog`, remote `BuyPotion`. WalkSpeed hanya diatur `RoyalKeeperService`.
   - Teleport antar area hanya lewat `Modules/AreaTravel.luau`, dengan tujuan di `AreaCatalog`. Map asli dihubungkan dengan Part bertag `AreaSpawn` dan atribut `AreaId`, atau dengan mengisi `PlaceId`. Selama `PlaceId` Dungeon 0, gerbang tetap membuka panel Dungeon. Pindah ke place lain belum diuji.

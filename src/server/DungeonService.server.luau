@@ -13,11 +13,13 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Constants = require(ReplicatedStorage.Constants)
 local PetCatalog = require(ReplicatedStorage.Modules.PetCatalog)
 local ProfileStore = require(ServerScriptService.Modules.ProfileStore)
+local Proximity = require(ServerScriptService.Modules.Proximity)
 local RemoteGuard = require(ServerScriptService.Modules.RemoteGuard)
 local WeatherService = require(ServerScriptService.Modules.WeatherService)
 local Remotes = require(ReplicatedStorage.RemotesBootstrap)
 
 local START_FLOOR = 1 -- setiap run selalu mulai dari sini
+local GATE_TAG = "DungeonPortal" -- cahaya gerbang di map, dipasang BuildLayout.luau
 
 -- Kelonggaran untuk jeda jaringan yang naik turun. Rata-rata serangan tetap tidak bisa melebihi AttackCooldown.
 local ATTACK_TOLERANCE_SEC = 0.15
@@ -461,6 +463,10 @@ local function enterDungeon(player: Player, requestedFloor: number?): Remotes.Re
 		end
 		if profile.InDungeon == true then
 			return fail("InDungeon")
+		end
+		-- Hanya untuk memulai run. Jangkauan prompt gerbang 10 stud, jadi InteractRange sudah memberi kelonggaran.
+		if not Proximity.IsNearTagged(player, GATE_TAG, Constants.InteractRange) then
+			return fail("TooFarFromGate")
 		end
 		if session.LastExitAt and os.time() - session.LastExitAt < Constants.ReentryCooldownSec then
 			return fail("ReentryCooldown")

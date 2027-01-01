@@ -66,6 +66,7 @@ local MESSAGES: { [string]: string } = {
 	TierNotTradable = "That tier can't be traded.",
 	PetUntradable = "This pet can't be traded.",
 	-- Dungeon
+	TooFarFromGate = "Move closer to the Dungeon Gate first.",
 	NotInDungeon = "You're not in a dungeon.",
 	InvalidRun = "This run has ended. Leave and enter again.",
 	ReentryCooldown = "Wait a moment before entering again.",
