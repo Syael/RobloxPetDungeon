@@ -15,7 +15,7 @@ type Location = {
 	X: number, -- pusat zona di peta
 	Z: number,
 	Landing: Vector2, -- titik teleport (X, Z); harus bebas dari tembok dan benda
-	FaceZone: boolean?, -- true: setelah teleport menghadap ke pusat zona
+	Face: Vector2?, -- titik (X, Z) yang dihadapi setelah teleport
 	Size: Vector2, -- studs, sumbu X dan Z
 	Round: boolean,
 	Color: Color3,
@@ -68,20 +68,31 @@ local LOCATIONS: { Location } = {
 	},
 	{
 		Name = "Vespera [Alchemist]",
-		X = 104,
-		Z = 65,
-		Landing = Vector2.new(95.1, 69),
-		Size = Vector2.new(84, 82),
+		X = 45,
+		Z = 116,
+		Landing = Vector2.new(52, 116), -- di dalam tenda, tepat setelah pintu
+		Face = Vector2.new(62, 116), -- Vespera
+		Size = Vector2.new(74, 40),
 		Round = false,
 		Color = Color3.fromRGB(184, 170, 226),
 	},
 	{
+		Name = "Adventurer Board",
+		X = -30,
+		Z = 116,
+		Landing = Vector2.new(-16, 116),
+		Face = Vector2.new(-24, 116), -- Toma
+		Size = Vector2.new(68, 40),
+		Round = false,
+		Color = Color3.fromRGB(226, 178, 128),
+	},
+	{
 		Name = "Gerbang Dungeon",
-		X = 56,
-		Z = 140,
-		Landing = Vector2.new(51.8, 129.4),
-		FaceZone = true,
-		Size = Vector2.new(50, 40),
+		X = 0,
+		Z = 176,
+		Landing = Vector2.new(0, 164.6),
+		Face = Vector2.new(0, 176),
+		Size = Vector2.new(50, 36),
 		Round = false,
 		Color = Color3.fromRGB(140, 200, 226),
 	},
@@ -136,15 +147,16 @@ local function teleportTo(location: Location): boolean
 	local position = Vector3.new(location.Landing.X, groundY + height, location.Landing.Y)
 	local _, yaw = root.CFrame:ToOrientation()
 	local target = CFrame.new(position) * CFrame.Angles(0, yaw, 0)
-	if location.FaceZone then
-		target = CFrame.lookAt(position, Vector3.new(location.X, position.Y, location.Z))
+	local face = location.Face
+	if face then
+		target = CFrame.lookAt(position, Vector3.new(face.X, position.Y, face.Y))
 	end
 
 	humanoid.Sit = false
 	root.AssemblyLinearVelocity = Vector3.zero
 	character:PivotTo(target)
 	local camera = workspace.CurrentCamera
-	if location.FaceZone and camera then
+	if face and camera then
 		camera.CFrame = CFrame.lookAt((target * CFrame.new(0, 6, 14)).Position, position)
 	end
 	return true

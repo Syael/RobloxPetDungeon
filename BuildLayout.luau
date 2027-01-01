@@ -21,15 +21,15 @@ local SHOW_LABELS = false -- nama area sudah ada di WorldMapUI
 local POS = {
 	Plaza = Vector3.new(0, 0, 0),
 	Arena = Vector3.new(0, 0, -230),
-	Portal = Vector3.new(56, 0, 140), -- menghadap lurus ke air mancur di Plaza
+	Portal = Vector3.new(0, 0, 176), -- ujung jalan selatan, menghadap lurus ke air mancur di Plaza
 	Expansion = Vector3.new(-112, 0, -107),
 	FarmStall = Vector3.new(-125, 0, -43),
 	Farm = Vector3.new(-130, 0, 20),
 	Home = Vector3.new(-92, 0, 116),
 	EggShop = Vector3.new(115, 0, -50),
-	Tent = Vector3.new(120, 0, 50),
-	MagicCircle = Vector3.new(84, 0, 98),
-	Gazebo = Vector3.new(0, 0, 120),
+	Tent = Vector3.new(62, 0, 116), -- sisi timur jalan ke gerbang; Vespera (Workspace.NPCs) berdiri di tengahnya
+	MagicCircle = Vector3.new(0, 0, 116), -- FINAL di tengah perempatan, jangan dipindah
+	AdventurerBoard = Vector3.new(-30, 0, 116), -- sisi barat jalan ke gerbang, di seberang tenda
 }
 
 -- Pulau = gabungan lingkaran: {x, z, radius}
@@ -47,15 +47,14 @@ local ISLAND = {
 -- Jalan: {x1, z1, x2, z2, lebar}
 local PATHS = {
 	{ 0, -58, 0, -90, 18 }, -- plaza ke jembatan arena
-	{ 0, 58, 0, 185, 18 }, -- plaza ke gazebo lalu ujung selatan
 	{ -42, -40, -100, -95.5, 16 }, -- plaza ke kavling cadangan
 	{ -58, 9, -84, 10, 16 }, -- plaza ke kebun
 	{ -40, 44, -108, 88, 16 }, -- plaza ke tumpukan jerami
 	{ 56, -22, 108, -32, 16 }, -- plaza ke toko telur
-	{ 37.7, 44, 70.9, 82.7, 14 }, -- plaza ke lingkaran sihir
 	{ -118, 54, -103, 81, 14 }, -- pintu selatan kebun ke jalan jerami
 	{ -92, 102, -92, 80, 8 }, -- rumah pemain ke jalan jerami
-	{ 109.8, 63.6, 96, 82, 14 }, -- tenda Vespera ke lingkaran sihir
+	{ 5, 116, 46, 116, 12 }, -- perempatan ke tenda Vespera
+	{ -5, 116, -22, 116, 12 }, -- perempatan ke papan petualang
 }
 
 local COLOR = {
@@ -74,7 +73,10 @@ local COLOR = {
 	GreenCloth = Color3.fromRGB(112, 160, 74),
 	PinkCloth = Color3.fromRGB(226, 122, 116),
 	PurpleCloth = Color3.fromRGB(92, 78, 152),
-	BlueRoof = Color3.fromRGB(72, 116, 168),
+	RoofClay = Color3.fromRGB(196, 112, 72),
+	PaperYellow = Color3.fromRGB(250, 222, 130),
+	PaperWhite = Color3.fromRGB(250, 246, 236),
+	PaperBlue = Color3.fromRGB(176, 214, 238),
 	Hay = Color3.fromRGB(230, 190, 96),
 	Egg = Color3.fromRGB(246, 232, 206),
 	Magic = Color3.fromRGB(96, 214, 240),
@@ -314,7 +316,7 @@ local portal = group("Portal")
 local pcf = CFrame.lookAt(POS.Portal, POS.Plaza)
 -- Jalan batu lurus dari tepi plaza (58 stud dari air mancur) sampai ke tengah bukaan gerbang
 local roadStart = POS.Plaza + (POS.Portal - POS.Plaza).Unit * 58
-strip(portal, "PortalRoad", roadStart.X, roadStart.Z, POS.Portal.X, POS.Portal.Z, 12, -0.5, 0.78, COLOR.PlazaDark)
+strip(portal, "PortalRoad", roadStart.X, roadStart.Z, POS.Portal.X, POS.Portal.Z, 14, -0.5, 0.78, COLOR.PlazaDark)
 local WARP_COLOR = Color3.fromRGB(70, 190, 240) -- senada dengan rune di pilar
 -- Lebih lebar dari bukaan (10-13 x 21,4) supaya tepinya tertutup batu gerbang
 local glow = box(portal, "PortalGlow", Vector3.new(13.4, 21.6, 1), pcf, COLOR.Magic, true)
@@ -527,36 +529,68 @@ for i = 0, 3 do
 	box(tent, "TentRoof", Vector3.new(size, 4, size), tcf * CFrame.new(0, 15 + i * 4, 0), COLOR.PurpleCloth)
 end
 local M = POS.MagicCircle
-disc(tent, "MagicFloor", M.X, M.Z, 22, 0.4, 1, COLOR.PlazaDark)
-disc(tent, "MagicGlow", M.X, M.Z, 15, 0.5, 1, COLOR.Magic, true)
-disc(tent, "MagicInner", M.X, M.Z, 13.5, 0.6, 1, COLOR.PlazaDark)
+disc(tent, "MagicFloor", M.X, M.Z, 16, 0.4, 1, COLOR.PlazaDark)
+disc(tent, "MagicGlow", M.X, M.Z, 11, 0.5, 1, COLOR.Magic, true)
+disc(tent, "MagicInner", M.X, M.Z, 9.5, 0.6, 1, COLOR.PlazaDark)
 label(tent, "Tenda Sihir", T + Vector3.new(0, 40, 0))
 
--- ===== GAZEBO =====
-local gazebo = group("Gazebo")
-local G = POS.Gazebo
-disc(gazebo, "GazeboFloor", G.X, G.Z, 18, 1, 2, COLOR.Plaza)
-for deg = 30, 330, 60 do
-	local cf = CFrame.new(G) * CFrame.Angles(0, math.rad(deg), 0) * CFrame.new(0, 1, 15.5)
-	box(gazebo, "GazeboPost", Vector3.new(1.5, 13, 1.5), cf, COLOR.Wood)
+-- ===== PAPAN PETUALANG =====
+-- Pos Daily/Weekly Quest dan Event. Sisi depannya (-Z lokal) menghadap lingkaran sihir
+local board = group("AdventurerBoard")
+local B = POS.AdventurerBoard
+local bcf = CFrame.lookAt(B, POS.MagicCircle)
+box(board, "BoardFloor", Vector3.new(18, 0.9, 14), bcf * CFrame.new(0, -0.5, -4), COLOR.Plaza)
+-- Tempat berdiri Toma (Workspace.NPCs.NPC_QuestMaster_Toma, di luar MapBlockout), 6 stud di depan papan
+local npcSpot = bcf * CFrame.new(0, 0, -6)
+disc(board, "QuestNpcSpot", npcSpot.X, npcSpot.Z, 2.5, 0.5, 0.5, COLOR.PlazaDark)
+box(board, "BoardPanel", Vector3.new(13, 5.6, 0.6), bcf * CFrame.new(0, 2.8, 0), COLOR.Soil)
+for _, y in { 2.3, 8.2 } do
+	box(board, "BoardFrame", Vector3.new(13, 0.6, 0.9), bcf * CFrame.new(0, y, 0), COLOR.Wood)
 end
-for i = 0, 3 do
-	disc(gazebo, "GazeboRoof", G.X, G.Z, 20 - i * 5, 17 + i * 3, 3, COLOR.BlueRoof)
+for _, side in { -1, 1 } do
+	box(board, "BoardPost", Vector3.new(1.5, 9.8, 1.5), bcf * CFrame.new(side * 7.2, 0, 0), COLOR.Wood)
+	local roofCF = bcf * CFrame.new(0, 9.2, side * 1.15) * CFrame.Angles(math.rad(side * 30), 0, 0)
+	box(board, "BoardRoof", Vector3.new(17, 0.5, 2.9), roofCF, COLOR.RoofClay)
+	-- Lentera menggantung di depan tiang
+	local hook = bcf * CFrame.new(side * 7.2, 7.6, -1.5)
+	box(board, "LanternHook", Vector3.new(0.4, 0.4, 1.8), hook, COLOR.Wood)
+	box(board, "LanternCap", Vector3.new(1.3, 0.3, 1.3), hook * CFrame.new(0, -0.3, -0.4), COLOR.Gold)
+	local lamp = box(board, "LanternLight", Vector3.new(0.9, 1.2, 0.9), hook * CFrame.new(0, -1.5, -0.4), COLOR.Fire, true)
+	local light = Instance.new("PointLight")
+	light.Color = COLOR.Fire
+	light.Brightness = 0.7
+	light.Range = 12
+	light.Parent = lamp
 end
-label(gazebo, "Gazebo", G + Vector3.new(0, 34, 0))
+-- Kertas misi: {x, y alas, lebar, tinggi, miring (derajat), warna}
+for _, n in {
+	{ -5, 5.6, 1.9, 2.3, 4, COLOR.PaperYellow },
+	{ -2.5, 5.8, 1.7, 2.1, -5, COLOR.PaperWhite },
+	{ 0.1, 5.5, 2, 2.4, 2, COLOR.PaperBlue },
+	{ 2.8, 5.8, 1.8, 2.1, -3, COLOR.PaperYellow },
+	{ 5.1, 5.6, 1.7, 2.3, 5, COLOR.PaperWhite },
+	{ -4.2, 3.2, 1.8, 2, -4, COLOR.PaperBlue },
+	{ 4.2, 3.2, 1.9, 2, 3, COLOR.PaperYellow },
+} do
+	local cf = bcf * CFrame.new(n[1], n[2], -0.35) * CFrame.Angles(0, 0, math.rad(n[5]))
+	local paper = box(board, "QuestPaper", Vector3.new(n[3], n[4], 0.1), cf, n[6])
+	paper.CanCollide = false
+	paper.CastShadow = false
+end
+label(board, "Papan Petualang", B + Vector3.new(0, 16, 0))
 
 -- ===== POHON DAN SEMAK =====
 local nature = group("Nature")
 for _, t in {
 	{ -150, -98 }, { -188, -8 }, { 72, -96 }, { 160, -84 },
-	{ 183, -8 }, { 90, 16 }, { -34, 112 }, { 18, 96 },
+	{ 183, -8 }, { 90, 16 }, { -62, 150 }, { 62, 150 },
 } do
 	disc(nature, "TreeTrunk", t[1], t[2], 1.8, 9, 9, COLOR.Wood)
 	ball(nature, "TreeCrown", Vector3.new(t[1], 15, t[2]), 16, COLOR.Leaf)
 end
 for _, b in {
-	{ -26, -68 }, { 26, -68 }, { -26, 68 }, { 18, 82 }, { -70, 32 },
-	{ -78, -108 }, { -26, 134 }, { 26, 134 }, { 148, 66 }, { 146, 78 }, { 118, 92 },
+	{ -26, -68 }, { 26, -68 }, { -26, 76 }, { 26, 76 }, { -70, 32 },
+	{ -78, -108 }, { -28, 152 }, { 28, 152 }, { 87, 108 }, { 87, 124 }, { 118, 92 },
 } do
 	ball(nature, "Bush", Vector3.new(b[1], 1.5, b[2]), 8, COLOR.Leaf)
 end

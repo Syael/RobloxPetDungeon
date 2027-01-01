@@ -113,6 +113,14 @@ local npcActions: { [string]: () -> () } = {
 			ConfirmText = "Got it",
 		})
 	end,
+	-- Sementara, sampai Daily/Weekly Quest dan Event dibuat.
+	NPC_QuestMaster_Toma = function()
+		Dialog.Ask({
+			Title = "Toma",
+			Text = "Welcome to the Adventurer Board, Keeper! Daily and weekly quests are coming soon.",
+			ConfirmText = "Got it",
+		})
+	end,
 	-- Sementara, sampai Arena 1v1 dibuat setelah rilis.
 	Kael = function()
 		Dialog.Ask({
