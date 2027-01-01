@@ -88,7 +88,7 @@ Berlaku untuk semua aset 3D, ikon UI, dan prompt generator.
 | Marrow | Bibit, di kios kebun | Petani bertopi jerami dengan celemek hijau | Terpasang; prompt membuka pemilih bibit di panel Garden |
 | Pipo | Pet, di Toko Telur | Bertopi badut merah muda dengan rompi biru | Terpasang; prompt menawarkan Gacha atau tab Pets. Tekstur wajah rusak (area mata pecah), perlu diekspor ulang dari Tripo AI |
 | Vespera | Fuse, di lingkaran sihir | Berjubah ungu tua dengan tudung | Terpasang sebagai "Vespera [Alchemist]" dengan prompt "Mix Potion"; sementara membuka tab Fuse, karena panel ramuan belum ada |
-| Kael | Arena, di ujung jembatan Arena | Gladiator | Placeholder dari Part (`Workspace.NPCs.Kael.Placeholder`), perlu diganti model; prompt masih dialog sementara |
+| Kael | Arena, di panggung tengah Arena, depan patung | Gladiator | Placeholder dari Part (`Workspace.NPCs.Kael.Placeholder`), perlu diganti model; prompt masih dialog sementara |
 
 - Kelima NPC ada di `Workspace.NPCs` (tinggi 5,6 stud) dengan `RootAnchor`, 4 socket, dan `HitFrame`. Nama Model dipakai `npcActions` di `src/client/Main.client.luau`, jadi jangan diganti.
 - [Belum] Skala Model NPC masih diatur di Studio, dan file sumbernya belum ada di `assets/`. Perbaiki lewat ekspor ulang.

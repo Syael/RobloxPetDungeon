@@ -243,6 +243,36 @@ for _, deg in { 35, 80, 145, 215, 280, 325 } do
 end
 label(arena, "Arena", A + Vector3.new(0, 30, 0))
 
+-- ===== PANGGUNG ARENA =====
+-- Panggung bertingkat di tengah arena. NPC Kael berdiri di tingkat 1, di Workspace.NPCs (di luar MapBlockout)
+local dais = group("ArenaDais")
+local DAIS_FLOOR = 0.6 -- permukaan ArenaCenter
+local DAIS_LOW = DAIS_FLOOR + 0.7
+local DAIS_HIGH = DAIS_LOW + 1.2
+local statueZ = A.Z - 5
+disc(dais, "DaisTier1", A.X, A.Z, 12, DAIS_LOW, 1, COLOR.PlazaDark)
+disc(dais, "DaisTier2", A.X, statueZ, 5.5, DAIS_HIGH, 1.5, COLOR.Stone)
+-- Anak tangga lebar di sisi jembatan (+Z), setengah tinggi tingkat 1
+box(dais, "DaisStep", Vector3.new(10, 0.5, 4), CFrame.new(A.X, DAIS_FLOOR - 0.15, A.Z + 12), COLOR.Plaza)
+
+-- Patung sementara setinggi 12 stud, menghadap jembatan (+Z)
+local statue = group("ArenaStatue")
+local statueCF = CFrame.new(A.X, DAIS_HIGH, statueZ)
+box(statue, "StatueBase", Vector3.new(6.5, 0.8, 5), statueCF, COLOR.StoneDark)
+for _, side in { -1, 1 } do
+	box(statue, "StatueLeg", Vector3.new(1.6, 2.8, 1.8), statueCF * CFrame.new(side * 1.1, 0.8, 0), COLOR.PlazaDark)
+	box(statue, "StatueArm", Vector3.new(1.3, 3, 1.4), statueCF * CFrame.new(side * 2.55, 4, 0), COLOR.PlazaDark)
+	box(statue, "StatueShoulder", Vector3.new(1.9, 0.9, 2), statueCF * CFrame.new(side * 2.55, 6.6, 0), COLOR.Gold)
+end
+box(statue, "StatueTorso", Vector3.new(3.8, 3.6, 2.4), statueCF * CFrame.new(0, 3.6, 0), COLOR.PlazaDark)
+ball(statue, "StatueHead", (statueCF * CFrame.new(0, 9, 0)).Position, 4.2, COLOR.PlazaDark)
+box(statue, "StatueHelmet", Vector3.new(4, 1, 4), statueCF * CFrame.new(0, 10, 0), COLOR.Gold)
+box(statue, "StatueCrest", Vector3.new(0.7, 1.4, 4.2), statueCF * CFrame.new(0, 10.6, 0), COLOR.Gold)
+-- Pedang tertancap di depan patung
+box(statue, "StatueSword", Vector3.new(0.9, 4.4, 0.3), statueCF * CFrame.new(0, 0.8, 2), COLOR.Plaza)
+box(statue, "StatueSwordGuard", Vector3.new(2.4, 0.4, 0.6), statueCF * CFrame.new(0, 5.2, 2), COLOR.Gold)
+box(statue, "StatueSwordGrip", Vector3.new(0.4, 1.2, 0.4), statueCF * CFrame.new(0, 5.6, 2), COLOR.Wood)
+
 -- ===== JEMBATAN ARENA =====
 local bridge = group("Bridge")
 local BRIDGE_TOP = 0.3 -- di antara jalan (0,16) dan lantai arena (0,4) supaya tidak ada undakan
@@ -262,9 +292,12 @@ for _, side in { -1, 1 } do
 	box(bridge, "BridgeRail", Vector3.new(0.8, 0.7, bridgeLength), CFrame.new(x, BRIDGE_TOP + 2.5, bridgeZ), COLOR.Wood)
 	local spans = 6
 	for i = 0, spans do
-		local post = CFrame.new(x, BRIDGE_TOP, bridgeStart - 1.5 - i * (bridgeLength - 3) / spans)
 		local isEnd = i == 0 or i == spans
-		local size = if isEnd then Vector3.new(3, 8, 3) else Vector3.new(1.5, 4.2, 1.5)
+		-- Tiang ujung lebih besar: digeser ke luar supaya sisi dalamnya rata dengan pagar dan tidak menahan pemain
+		local size = if isEnd then Vector3.new(3, 9, 3) else Vector3.new(1.5, 4.2, 1.5)
+		local postX = if isEnd then side * 12 else x
+		local postY = if isEnd then BRIDGE_TOP - 1 else BRIDGE_TOP
+		local post = CFrame.new(postX, postY, bridgeStart - 1.5 - i * (bridgeLength - 3) / spans)
 		box(bridge, "BridgePost", size, post, COLOR.StoneDark)
 		if i % 2 == 0 then -- lentera di kedua ujung dan selang satu tiang
 			local lantern = post * CFrame.new(0, size.Y, 0)
