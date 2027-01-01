@@ -12,7 +12,7 @@ export type Quest = {
 	Event: QuestEvent, -- dilaporkan server lewat ProfileStore
 	Goal: number,
 	IsDaily: boolean, -- true = bisa diambil lagi pada hari UTC berikutnya setelah diklaim
-	Coins: number, -- ikut dihitung dalam batas Coins harian
+	Coins: number, -- ikut dihitung dalam batas Coins harian hanya jika IsDaily
 	Seeds: { [string]: number }, -- kunci: Id di SeedCatalog
 }
 

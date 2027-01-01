@@ -1001,8 +1001,9 @@ function ProfileStore.ReportQuestEvent(player: Player, event: QuestCatalog.Quest
 	end
 end
 
--- Memberi hadiah dan menandai quest sudah diklaim dalam satu transaksi tanpa yield. Coins memakai batas harian yang
--- sama dengan dungeon. Mengembalikan alasan gagal, atau nil dan Coins yang benar-benar diterima.
+-- Memberi hadiah dan menandai quest sudah diklaim dalam satu transaksi tanpa yield. Coins quest harian memakai batas
+-- harian yang sama dengan dungeon. Quest sekali klaim dibayar penuh di luar batas itu, karena hadiahnya tidak bisa
+-- diulang. Mengembalikan alasan gagal, atau nil dan Coins yang benar-benar diterima.
 function ProfileStore.ClaimQuest(player: Player, questId: string): (string?, number?)
 	local profile = profiles[player]
 	local quest = QuestCatalog.Get(questId)
@@ -1015,10 +1016,13 @@ function ProfileStore.ClaimQuest(player: Player, questId: string): (string?, num
 	if QuestCatalog.GetStatus(quest, profile.Quests[questId], today) ~= "Complete" then
 		return "QuestNotComplete", nil
 	end
-	resetDailyIfDue(profile)
-	local coins = Constants.GetDungeonCoins(quest.Coins, profile.DailyCoinsEarned, 0)
+	local coins = quest.Coins
+	if quest.IsDaily then
+		resetDailyIfDue(profile)
+		coins = Constants.GetDungeonCoins(quest.Coins, profile.DailyCoinsEarned, 0)
+		profile.DailyCoinsEarned += coins
+	end
 	profile.Coins += coins
-	profile.DailyCoinsEarned += coins
 	for seedId, count in quest.Seeds do
 		profile.Seeds[seedId] = (profile.Seeds[seedId] or 0) + count
 	end
