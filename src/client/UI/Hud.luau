@@ -1,6 +1,6 @@
 --!strict
 -- Hud: saldo di bar atas, tombol menu dua kolom di sisi kiri, cuaca aktif di bawah menu, dan
--- Quick Menu di bawah cuaca untuk pemilik Royal Keeper Pass.
+-- Quick Menu di bawah cuaca untuk pemilik Royal Keeper Pass. Di layar sempit (ponsel tegak) semuanya pindah ke atas.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,6 +21,10 @@ local WEATHER_NAMES: { [string]: string } = {
 }
 
 local SHORT_SCREEN_HEIGHT = 480 -- piksel
+-- Di bawah lebar ini menu di sisi kiri akan menutupi prompt NPC (lebar sekitar 230 piksel) di tengah layar.
+local NARROW_SCREEN_WIDTH = 610 -- piksel
+local NARROW_MENU_TOP = 52 -- di bawah tombol Map
+local NARROW_SECOND_ROW = NARROW_MENU_TOP + 54
 
 local Hud = {}
 
@@ -72,14 +76,13 @@ local function createBalance(parent: Instance, name: string, color: Color3, layo
 end
 
 -- Cuaca dan waktu berakhirnya dibaca dari atribut yang diisi WeatherService di server.
-local function createWeather(parent: Instance, position: UDim2)
-	local label = Kit.Label({
+local function createWeather(parent: Instance): TextLabel
+	local label: TextLabel = Kit.Label({
 		Name = "Weather",
 		BackgroundColor3 = Theme.Panel,
 		BackgroundTransparency = 0,
 		FontFace = Theme.Bold,
 		Parent = parent,
-		Position = position,
 		Size = UDim2.fromOffset(180, 30),
 		TextSize = 14,
 		TextWrapped = false,
@@ -107,9 +110,11 @@ local function createWeather(parent: Instance, position: UDim2)
 			refresh()
 		end
 	end)
+	return label
 end
 
 -- Sebaris di bawah cuaca. Di layar pendek (ponsel mendatar) menjadi kolom di samping menu, supaya tidak menutupi thumbstick.
+-- Di layar sempit menjadi baris kedua di kanan, karena sisi kirinya dipakai tombol Dungeon selama run.
 local function createQuickMenu(parent: ScreenGui, menuHeight: number, items: { MenuItem })
 	local frame: Frame = Kit.Create("Frame", {
 		Name = "QuickMenu",
@@ -124,6 +129,11 @@ local function createQuickMenu(parent: ScreenGui, menuHeight: number, items: { M
 		}),
 	})
 	local function layout()
+		if parent.AbsoluteSize.X < NARROW_SCREEN_WIDTH then
+			frame.Position = UDim2.new(1, -190, 0, NARROW_SECOND_ROW)
+			frame.Size = UDim2.fromOffset(180, 34)
+			return
+		end
 		local isShort = parent.AbsoluteSize.Y < SHORT_SCREEN_HEIGHT
 		frame.Position = if isShort
 			then UDim2.new(0, 198, 0.42, -menuHeight / 2)
@@ -166,21 +176,34 @@ function Hud.Create(parent: ScreenGui, topbar: Instance, menu: { MenuItem }, qui
 	local shards = createBalance(balances, "Shards", Color3.fromRGB(88, 148, 232), 3)
 
 	local menuHeight = math.ceil(#menu / 2) * 54 - 8
-	local buttons = Kit.Create("Frame", {
+	local grid: UIGridLayout = Kit.Create("UIGridLayout", {
+		CellPadding = UDim2.fromOffset(8, 8),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	})
+	local buttons: Frame = Kit.Create("Frame", {
 		Name = "Menu",
-		AnchorPoint = Vector2.new(0, 0.5),
 		BackgroundTransparency = 1,
 		Parent = parent,
-		Position = UDim2.new(0, 10, 0.42, 0),
-		Size = UDim2.fromOffset(180, menuHeight),
-	}, {
-		Kit.Create("UIGridLayout", {
-			CellPadding = UDim2.fromOffset(8, 8),
-			CellSize = UDim2.fromOffset(86, 46),
-			SortOrder = Enum.SortOrder.LayoutOrder,
-		}),
-	})
-	createWeather(parent, UDim2.new(0, 10, 0.42, menuHeight / 2 + 8))
+	}, { grid })
+	local weather = createWeather(parent)
+	local function layout()
+		if parent.AbsoluteSize.X < NARROW_SCREEN_WIDTH then
+			-- Empat tombol sebaris; tombol kelima (Dungeon, hanya selama run) turun ke baris kedua
+			buttons.AnchorPoint = Vector2.zero
+			buttons.Position = UDim2.fromOffset(10, NARROW_MENU_TOP)
+			buttons.Size = UDim2.new(1, -20, 0, 100)
+			grid.CellSize = UDim2.new(0.25, -6, 0, 46)
+			weather.Position = UDim2.fromOffset(10, 11) -- di kiri tombol Map
+		else
+			buttons.AnchorPoint = Vector2.new(0, 0.5)
+			buttons.Position = UDim2.new(0, 10, 0.42, 0)
+			buttons.Size = UDim2.fromOffset(180, menuHeight)
+			grid.CellSize = UDim2.fromOffset(86, 46)
+			weather.Position = UDim2.new(0, 10, 0.42, menuHeight / 2 + 8)
+		end
+	end
+	parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+	layout()
 	createQuickMenu(parent, menuHeight, quickMenu)
 
 	local menuButtons: { Kit.Button } = {}
