@@ -11,6 +11,7 @@ local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Constants = require(ReplicatedStorage.Constants)
+local LoginCatalog = require(ReplicatedStorage.Modules.LoginCatalog)
 local PetCatalog = require(ReplicatedStorage.Modules.PetCatalog)
 local QuestCatalog = require(ReplicatedStorage.Modules.QuestCatalog)
 local ProfileDataStore = require(ServerScriptService.Modules.ProfileDataStore)
@@ -23,7 +24,8 @@ local STORE_NAME = "PlayerSave_v1" -- profil pemain dan hasil trade
 -- Versi 6: ShowTitle dan AutoReplant.
 -- Versi 7: HeldPurchases.
 -- Versi 8: Seeds, Quests, Buffs, dan HubReturn.
-local SCHEMA_VERSION = 8
+-- Versi 9: Login.
+local SCHEMA_VERSION = 9
 local LOCK_RENEW_INTERVAL = 110 -- detik; sedikit di bawah dua kali jeda autosave, jadi lock diperpanjang tiap 2 menit
 local LOCK_WAIT = 60 -- detik menunggu server lain melepas profil
 local LOCK_RETRY = 3
@@ -93,8 +95,9 @@ export type Profile = {
 	Essence: number, -- bahan fuse
 	Shards: number, -- bahan fuse
 	Pets: { [string]: Pet }, -- kunci: Pet.Id
-	Seeds: { [string]: number }, -- bibit gratis dari quest per Id SeedCatalog; dipakai sebelum membayar
+	Seeds: { [string]: number }, -- bibit gratis dari quest dan login per Id SeedCatalog; dipakai sebelum membayar
 	Quests: { [string]: QuestCatalog.QuestState }, -- quest yang pernah diambil; kunci: Id di QuestCatalog
+	Login: LoginCatalog.LoginState, -- hadiah Login 7 Hari
 	Buffs: { [string]: number }, -- os.time() saat ramuan berakhir; kunci: Id di PotionCatalog
 	HubReturn: HubReturn?,
 	PartyIds: { string }, -- Pet.Id tim dungeon pilihan pemain, urut slot; kosong = dipilih otomatis
@@ -220,6 +223,7 @@ local function copyProfile(profile: Profile): Profile
 		Pets = pets,
 		Seeds = table.clone(profile.Seeds),
 		Quests = quests,
+		Login = table.clone(profile.Login),
 		Buffs = table.clone(profile.Buffs),
 		HubReturn = if profile.HubReturn then table.clone(profile.HubReturn) else nil,
 		PartyIds = table.clone(profile.PartyIds),
@@ -401,6 +405,14 @@ local function createQuests(saved: any): { [string]: QuestCatalog.QuestState }
 	return quests
 end
 
+local function createLogin(saved: any): LoginCatalog.LoginState
+	local source = if type(saved) == "table" then saved else {}
+	return {
+		Step = if type(source.Step) == "number" then math.clamp(math.floor(source.Step), 0, #LoginCatalog.Rewards) else 0,
+		LastClaimDay = if type(source.LastClaimDay) == "number" then source.LastClaimDay else 0,
+	}
+end
+
 local function createHubReturn(saved: any): HubReturn?
 	if
 		type(saved) == "table"
@@ -431,6 +443,7 @@ local function createProfile(saved: any): Profile
 		Pets = pets,
 		Seeds = createCounts(source.Seeds),
 		Quests = createQuests(source.Quests),
+		Login = createLogin(source.Login),
 		Buffs = createCounts(source.Buffs),
 		HubReturn = createHubReturn(source.HubReturn),
 		PartyIds = createPartyIds(source.PartyIds, pets),
@@ -1029,6 +1042,29 @@ function ProfileStore.ClaimQuest(player: Player, questId: string): (string?, num
 	profile.Quests[questId].ClaimedDay = today
 	notifyChanged(player, profile)
 	return nil, coins
+end
+
+-- Memberi hadiah login hari ini dan mencatat klaimnya dalam satu transaksi tanpa yield. Dibayar penuh di luar batas
+-- harian. Mengembalikan alasan gagal, atau nil dan nomor hari (indeks LoginCatalog.Rewards) yang diklaim.
+function ProfileStore.ClaimLogin(player: Player): (string?, number?)
+	local profile = profiles[player]
+	if not profile then
+		return "ProfileNotLoaded", nil
+	end
+	local today = os.time() // DAY_SECONDS
+	local status = LoginCatalog.GetStatus(profile.Login, today)
+	if not status.CanClaim then
+		return "LoginAlreadyClaimed", nil
+	end
+	local reward = LoginCatalog.Rewards[status.NextDay]
+	profile.Coins += reward.Coins or 0
+	profile.Shards += reward.Shards or 0
+	for seedId, count in reward.Seeds do
+		profile.Seeds[seedId] = (profile.Seeds[seedId] or 0) + count
+	end
+	profile.Login = { Step = status.NextDay, LastClaimDay = today }
+	notifyChanged(player, profile)
+	return nil, status.NextDay
 end
 
 -- false jika profil belum dimuat.

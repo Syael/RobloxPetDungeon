@@ -45,7 +45,7 @@ Semua NPC ada di `Workspace.NPCs`, setinggi 5,6 stud. Koordinat adalah posisi pi
 | Lumi | Lumi [Game Guide] | `NPC_Guide_Lumi` | (0, 0.6, 34) | +Z | Talk | Town Plaza |
 
 - Label di game sama untuk teks di atas kepala (`NameTag`, dua baris: nama lalu peran) dan `ObjectText` prompt (satu baris).
-- Nama Model dipakai `npcActions` di `src/client/Main.client.luau`, `NpcName` di `PotionCatalog` dan `QuestCatalog`, serta `EntryNpc` di `AreaCatalog`. Jika diganti di satu tempat saja, prompt NPC berhenti bekerja.
+- Nama Model dipakai `npcActions` di `src/client/Main.client.luau`, `NpcName` di `PotionCatalog` dan `LoginCatalog`, `Npcs` di `QuestCatalog`, serta `EntryNpc` di `AreaCatalog`. Jika diganti di satu tempat saja, prompt NPC berhenti bekerja.
 
 ## 4. File aset
 

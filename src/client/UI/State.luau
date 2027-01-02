@@ -24,8 +24,9 @@ export type Profile = {
 	Essence: number,
 	Shards: number,
 	Pets: { [string]: Pet },
-	Seeds: { [string]: number }, -- bibit gratis dari quest
+	Seeds: { [string]: number }, -- bibit gratis dari quest dan login
 	Quests: { [string]: { Progress: number, ClaimedDay: number? } },
+	Login: { Step: number, LastClaimDay: number },
 	Buffs: { [string]: number }, -- waktu server saat ramuan berakhir
 	PartyIds: { string }, -- kosong = tim dungeon dipilih otomatis
 	Codex: { [string]: number },

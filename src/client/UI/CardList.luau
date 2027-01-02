@@ -1,5 +1,5 @@
 --!strict
--- CardList: daftar kartu berisi judul, keterangan, dan satu tombol. Dipakai QuestPanel dan AlchemyPanel.
+-- CardList: daftar kartu berisi judul, keterangan, dan satu tombol. Dipakai QuestList dan AlchemyPanel.
 
 local Kit = require(script.Parent.Kit)
 local Theme = require(script.Parent.Theme)

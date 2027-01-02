@@ -20,6 +20,7 @@ local GardenPanel = require(UI.GardenPanel)
 local Hud = require(UI.Hud)
 local InventoryPanel = require(UI.InventoryPanel)
 local Kit = require(UI.Kit)
+local LumiPanel = require(UI.LumiPanel)
 local QuestPanel = require(UI.QuestPanel)
 local ShopPanel = require(UI.ShopPanel)
 local State = require(UI.State)
@@ -60,6 +61,7 @@ end
 local dungeon = DungeonPanel.Create(panelScreen)
 local shop = ShopPanel.Create(panelScreen)
 local quests = QuestPanel.Create(panelScreen)
+local lumi = LumiPanel.Create(panelScreen)
 local alchemy = AlchemyPanel.Create(panelScreen, openFuse)
 local menu: { Hud.MenuItem } = {
 	{ Text = "Garden", Color = Theme.Sage, OnClick = garden.Toggle },
@@ -99,6 +101,7 @@ local npcActions: { [string]: () -> () } = {
 	NPC_Seeds_Marrow = openSeeds,
 	NPC_Alchemist_Vespera = alchemy.Open,
 	NPC_QuestMaster_Toma = quests.Open,
+	NPC_Guide_Lumi = lumi.Open,
 	NPC_Pets_Pipo = function()
 		local wantsGacha = Dialog.Ask({
 			Title = "Pipo",
@@ -112,14 +115,6 @@ local npcActions: { [string]: () -> () } = {
 		else
 			openPetTab("Pets")
 		end
-	end,
-	-- Sementara, sampai Daily Quests dan Login 7 Hari dibuat.
-	NPC_Guide_Lumi = function()
-		Dialog.Ask({
-			Title = "Lumi",
-			Text = "Welcome, Keeper! Daily Quests and 7-Day Login rewards are coming soon.",
-			ConfirmText = "Got it",
-		})
 	end,
 	-- Duelnya sendiri belum ada; untuk sekarang pemain hanya bisa berkunjung.
 	NPC_Gladiator_Kael = function()

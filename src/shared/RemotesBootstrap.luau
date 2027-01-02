@@ -77,6 +77,7 @@ local Remotes = {
 		PromptPurchase = getFunction("PromptPurchase"),
 		AcceptQuest = getFunction("AcceptQuest"),
 		ClaimQuest = getFunction("ClaimQuest"),
+		ClaimLogin = getFunction("ClaimLogin"),
 		BuyPotion = getFunction("BuyPotion"),
 		TravelToArea = getFunction("TravelToArea"),
 	},

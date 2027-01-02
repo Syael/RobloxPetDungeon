@@ -33,7 +33,8 @@ local MESSAGES: { [string]: string } = {
 	GachaRestricted = "Gacha is not available in your region.",
 	TooFarFromGarden = "You're too far from your garden. Use the Map to get there.",
 	TooFarAway = "Move closer first.",
-	-- Quest dan Alchemy
+	-- Quest, login, dan Alchemy
+	LoginAlreadyClaimed = "You already claimed today's gift.",
 	QuestNotAvailable = "You already have this quest.",
 	QuestNotComplete = "This quest isn't finished yet.",
 	BuffLimit = "You can't stack this potion any longer.",
