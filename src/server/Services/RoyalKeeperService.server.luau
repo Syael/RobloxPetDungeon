@@ -7,9 +7,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local StarterPlayer = game:GetService("StarterPlayer")
 
-local Constants = require(ReplicatedStorage.Constants)
+local Constants = require(ReplicatedStorage.Configs.Constants)
 local PassOwnership = require(ServerScriptService.Modules.PassOwnership)
-local PotionCatalog = require(ReplicatedStorage.Modules.PotionCatalog)
+local PotionCatalog = require(ReplicatedStorage.Configs.PotionCatalog)
 
 local HUMANOID_TIMEOUT = 10
 

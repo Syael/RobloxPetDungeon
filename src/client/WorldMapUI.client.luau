@@ -6,7 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
-local AreaCatalog = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("AreaCatalog"))
+local AreaCatalog = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("AreaCatalog"))
 local UI = script.Parent:WaitForChild("UI")
 local Kit = require(UI.Kit)
 local Theme = require(UI.Theme)
@@ -45,9 +45,9 @@ local LOCATIONS: { Location } = {
 	{
 		Name = "Garden & Marrow [Seed Store]",
 		X = -130,
-		Z = 2,
-		Landing = Vector2.new(-125, -21.5), -- di antara meja Seed Store dan pagar kebun
-		Size = Vector2.new(96, 108),
+		Z = -19,
+		Landing = Vector2.new(-125, -21.5), -- di jalan antara kebun dan Seed Store
+		Size = Vector2.new(96, 150),
 		Round = false,
 		Color = Theme.Sage,
 	},

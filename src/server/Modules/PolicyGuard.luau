@@ -9,7 +9,7 @@ local Players = game:GetService("Players")
 local PolicyService = game:GetService("PolicyService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Constants = require(ReplicatedStorage.Constants)
+local Constants = require(ReplicatedStorage.Configs.Constants)
 
 local RETRY_DELAYS = { 2, 5, 15, 30, 60 } -- detik; nilai terakhir dipakai terus
 

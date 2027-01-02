@@ -10,10 +10,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 
-local Constants = require(ReplicatedStorage.Constants)
-local LoginCatalog = require(ReplicatedStorage.Modules.LoginCatalog)
-local PetCatalog = require(ReplicatedStorage.Modules.PetCatalog)
-local QuestCatalog = require(ReplicatedStorage.Modules.QuestCatalog)
+local Constants = require(ReplicatedStorage.Configs.Constants)
+local LoginCatalog = require(ReplicatedStorage.Configs.LoginCatalog)
+local PetCatalog = require(ReplicatedStorage.Configs.PetCatalog)
+local QuestCatalog = require(ReplicatedStorage.Configs.QuestCatalog)
 local ProfileDataStore = require(ServerScriptService.Modules.ProfileDataStore)
 
 local STORE_NAME = "PlayerSave_v1" -- profil pemain dan hasil trade

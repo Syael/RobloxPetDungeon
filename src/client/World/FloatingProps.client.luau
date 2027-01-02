@@ -1,6 +1,6 @@
 --!strict
--- FloatingProps: gerak naik-turun halus untuk MeshPart bertag "FloatingProp" (sarang telur di atas Egg Shop). Hanya tampilan
--- di client; waktunya dari server, jadi semua pemain melihat posisi yang sama. Mati jika Reduced Motion aktif di Roblox.
+-- FloatingProps: putaran halus di tempat (sumbu Y) untuk MeshPart bertag "FloatingProp" (sarang telur di atas Egg Shop). Hanya tampilan
+-- di client; waktunya dari server, jadi semua pemain melihat arah yang sama. Mati jika Reduced Motion aktif di Roblox.
 
 local CollectionService = game:GetService("CollectionService")
 local GuiService = game:GetService("GuiService")
@@ -42,12 +42,11 @@ RunService.PreRender:Connect(function()
 		if (camera.CFrame.Position - base.Position).Magnitude > MAX_DISTANCE then
 			continue
 		end
-		local offset = 0
+		local angle = 0
 		if not GuiService.ReducedMotionEnabled then
-			local height = part:GetAttribute("FloatHeight") :: number? or 0.5
-			local period = part:GetAttribute("FloatPeriod") :: number? or 5
-			offset = math.sin(now % period / period * 2 * math.pi) * height
+			local period = part:GetAttribute("SpinPeriod") :: number? or 12 -- detik per putaran
+			angle = now % period / period * 2 * math.pi
 		end
-		part.CFrame = base + Vector3.new(0, offset, 0)
+		part.CFrame = CFrame.new(base.Position) * CFrame.Angles(0, angle, 0) * base.Rotation
 	end
 end)

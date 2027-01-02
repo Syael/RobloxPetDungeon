@@ -6,12 +6,12 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
-local Constants = require(ReplicatedStorage.Constants)
-local PotionCatalog = require(ReplicatedStorage.Modules.PotionCatalog)
+local Constants = require(ReplicatedStorage.Configs.Constants)
+local PotionCatalog = require(ReplicatedStorage.Configs.PotionCatalog)
 local ProfileStore = require(ServerScriptService.Modules.ProfileStore)
 local Proximity = require(ServerScriptService.Modules.Proximity)
 local RemoteGuard = require(ServerScriptService.Modules.RemoteGuard)
-local Remotes = require(ReplicatedStorage.RemotesBootstrap)
+local Remotes = require(ReplicatedStorage.Modules.RemotesBootstrap)
 
 local SWIFT_ID = "SwiftBrew"
 

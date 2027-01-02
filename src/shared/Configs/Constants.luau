@@ -4,7 +4,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local PetCatalog = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("PetCatalog"))
+local PetCatalog = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("PetCatalog"))
 
 export type PetTier = {
 	Id: string,
@@ -287,8 +287,8 @@ local Constants = {
 	PlotTierAttribute = "PlotTier",
 	GardenFxAttribute = "GardenFx", -- atribut Player di client; false = efek kebun dimatikan pemain
 	-- Jarak maksimal pemain saat meminta aksi, dalam stud, diperiksa server. GardenRange diukur dari petak terdekat
-	-- dan mencakup kios Marrow.
-	GardenRange = 50,
+	-- dan mencakup kios Marrow (pembeli di depan mejanya sekitar 67 stud dari petak).
+	GardenRange = 72,
 	InteractRange = 20,
 	-- Dungeon. Essence dari dungeon dibatasi WeeklyEssenceCap per siklus mingguan.
 	MaxFloors = 25,

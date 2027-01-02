@@ -10,13 +10,13 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
-local Constants = require(ReplicatedStorage.Constants)
-local PetCatalog = require(ReplicatedStorage.Modules.PetCatalog)
+local Constants = require(ReplicatedStorage.Configs.Constants)
+local PetCatalog = require(ReplicatedStorage.Configs.PetCatalog)
 local ProfileStore = require(ServerScriptService.Modules.ProfileStore)
 local Proximity = require(ServerScriptService.Modules.Proximity)
 local RemoteGuard = require(ServerScriptService.Modules.RemoteGuard)
 local WeatherService = require(ServerScriptService.Modules.WeatherService)
-local Remotes = require(ReplicatedStorage.RemotesBootstrap)
+local Remotes = require(ReplicatedStorage.Modules.RemotesBootstrap)
 
 local START_FLOOR = 1 -- setiap run selalu mulai dari sini
 local GATE_TAG = "DungeonPortal" -- cahaya gerbang di map, dipasang BuildLayout.luau

@@ -5,9 +5,9 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Constants = require(ReplicatedStorage.Constants)
+local Constants = require(ReplicatedStorage.Configs.Constants)
 local GachaOdds = require(ReplicatedStorage.Modules.GachaOdds)
-local PetCatalog = require(ReplicatedStorage.Modules.PetCatalog)
+local PetCatalog = require(ReplicatedStorage.Configs.PetCatalog)
 
 local orderByTier: { [string]: number } = {}
 local speciesByTier: { [string]: { string } } = {}

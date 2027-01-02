@@ -11,12 +11,12 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
-local Constants = require(ReplicatedStorage.Constants)
+local Constants = require(ReplicatedStorage.Configs.Constants)
 local PassOwnership = require(ServerScriptService.Modules.PassOwnership)
 local PolicyGuard = require(ServerScriptService.Modules.PolicyGuard)
 local ProfileStore = require(ServerScriptService.Modules.ProfileStore)
 local RemoteGuard = require(ServerScriptService.Modules.RemoteGuard)
-local Remotes = require(ReplicatedStorage.RemotesBootstrap)
+local Remotes = require(ReplicatedStorage.Modules.RemotesBootstrap)
 
 local PROFILE_TIMEOUT = 30
 local RELEASE_INTERVAL = 30 -- detik antar pemeriksaan titipan

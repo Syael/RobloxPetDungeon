@@ -4,8 +4,8 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Remotes = require(ReplicatedStorage:WaitForChild("RemotesBootstrap"))
-local UI = script.Parent:WaitForChild("UI")
+local Remotes = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("RemotesBootstrap"))
+local UI = script.Parent.Parent:WaitForChild("UI")
 local Api = require(UI.Api)
 
 local PROMPT_DISTANCE = 12 -- stud dari tengah petak; menjangkau sudutnya

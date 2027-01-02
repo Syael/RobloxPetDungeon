@@ -4,8 +4,8 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Constants = require(ReplicatedStorage:WaitForChild("Constants"))
-local Remotes = require(ReplicatedStorage:WaitForChild("RemotesBootstrap"))
+local Constants = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("Constants"))
+local Remotes = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("RemotesBootstrap"))
 local Api = require(script.Parent.Api)
 local Catalog = require(script.Parent.Catalog)
 local CurrencyIcon = require(script.Parent.CurrencyIcon)

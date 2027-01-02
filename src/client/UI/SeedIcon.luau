@@ -3,7 +3,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local SeedCatalog = require(ReplicatedStorage:WaitForChild("SeedCatalog"))
+local SeedCatalog = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("SeedCatalog"))
 local Catalog = require(script.Parent.Catalog)
 local Kit = require(script.Parent.Kit)
 local Theme = require(script.Parent.Theme)

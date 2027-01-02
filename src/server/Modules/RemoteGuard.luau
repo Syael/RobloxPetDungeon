@@ -5,7 +5,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Remotes = require(ReplicatedStorage.RemotesBootstrap)
+local Remotes = require(ReplicatedStorage.Modules.RemotesBootstrap)
 
 type Handler = (player: Player, ...any) -> Remotes.Result
 

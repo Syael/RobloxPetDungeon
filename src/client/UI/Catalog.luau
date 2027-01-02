@@ -3,8 +3,8 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Constants = require(ReplicatedStorage:WaitForChild("Constants"))
-local PetCatalog = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("PetCatalog"))
+local Constants = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("Constants"))
+local PetCatalog = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("PetCatalog"))
 local State = require(script.Parent.State)
 
 local Catalog = {}

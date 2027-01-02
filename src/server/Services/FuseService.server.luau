@@ -6,11 +6,11 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
-local Constants = require(ReplicatedStorage.Constants)
+local Constants = require(ReplicatedStorage.Configs.Constants)
 local GachaTable = require(ServerScriptService.Modules.GachaTable)
 local ProfileStore = require(ServerScriptService.Modules.ProfileStore)
 local RemoteGuard = require(ServerScriptService.Modules.RemoteGuard)
-local Remotes = require(ReplicatedStorage.RemotesBootstrap)
+local Remotes = require(ReplicatedStorage.Modules.RemotesBootstrap)
 
 -- Refund Essence per tier. Tier yang tidak ada di sini (Ancient, DemiGod) terkunci.
 local CONVERT_ESSENCE: { [string]: number } = {

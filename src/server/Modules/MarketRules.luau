@@ -7,7 +7,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
-local MarketCatalog = require(ReplicatedStorage.Modules.MarketCatalog)
+local MarketCatalog = require(ReplicatedStorage.Configs.MarketCatalog)
 local PolicyGuard = require(ServerScriptService.Modules.PolicyGuard)
 local ProfileStore = require(ServerScriptService.Modules.ProfileStore)
 

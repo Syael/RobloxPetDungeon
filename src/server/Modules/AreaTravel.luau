@@ -9,8 +9,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local TeleportService = game:GetService("TeleportService")
 
-local AreaCatalog = require(ReplicatedStorage.Modules.AreaCatalog)
-local Constants = require(ReplicatedStorage.Constants)
+local AreaCatalog = require(ReplicatedStorage.Configs.AreaCatalog)
+local Constants = require(ReplicatedStorage.Configs.Constants)
 local ProfileStore = require(ServerScriptService.Modules.ProfileStore)
 local Proximity = require(ServerScriptService.Modules.Proximity)
 

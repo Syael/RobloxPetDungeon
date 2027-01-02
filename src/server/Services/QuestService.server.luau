@@ -5,13 +5,13 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
-local Constants = require(ReplicatedStorage.Constants)
-local LoginCatalog = require(ReplicatedStorage.Modules.LoginCatalog)
+local Constants = require(ReplicatedStorage.Configs.Constants)
+local LoginCatalog = require(ReplicatedStorage.Configs.LoginCatalog)
 local ProfileStore = require(ServerScriptService.Modules.ProfileStore)
 local Proximity = require(ServerScriptService.Modules.Proximity)
-local QuestCatalog = require(ReplicatedStorage.Modules.QuestCatalog)
+local QuestCatalog = require(ReplicatedStorage.Configs.QuestCatalog)
 local RemoteGuard = require(ServerScriptService.Modules.RemoteGuard)
-local Remotes = require(ReplicatedStorage.RemotesBootstrap)
+local Remotes = require(ReplicatedStorage.Modules.RemotesBootstrap)
 
 local MAX_TURN_IN = 10 -- pet dalam satu permintaan; jumlah tepatnya diperiksa ProfileStore
 

@@ -6,7 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
-local Constants = require(ReplicatedStorage.Constants)
+local Constants = require(ReplicatedStorage.Configs.Constants)
 local PassOwnership = require(ServerScriptService.Modules.PassOwnership)
 local ProfileStore = require(ServerScriptService.Modules.ProfileStore)
 

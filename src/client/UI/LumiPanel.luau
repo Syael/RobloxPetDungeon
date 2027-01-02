@@ -4,9 +4,9 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local LoginCatalog = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("LoginCatalog"))
-local QuestCatalog = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("QuestCatalog"))
-local Remotes = require(ReplicatedStorage:WaitForChild("RemotesBootstrap"))
+local LoginCatalog = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("LoginCatalog"))
+local QuestCatalog = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("QuestCatalog"))
+local Remotes = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("RemotesBootstrap"))
 local Api = require(script.Parent.Api)
 local CardList = require(script.Parent.CardList)
 local CurrencyIcon = require(script.Parent.CurrencyIcon)

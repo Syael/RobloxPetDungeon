@@ -8,10 +8,10 @@ local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Constants = require(ReplicatedStorage:WaitForChild("Constants"))
-local SeedCatalog = require(ReplicatedStorage:WaitForChild("SeedCatalog"))
+local Constants = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("Constants"))
+local SeedCatalog = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("SeedCatalog"))
 local PlotWatering = require(script.Parent:WaitForChild("PlotWatering"))
-local UI = script.Parent:WaitForChild("UI")
+local UI = script.Parent.Parent:WaitForChild("UI")
 local Catalog = require(UI.Catalog)
 local State = require(UI.State)
 

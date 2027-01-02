@@ -6,7 +6,7 @@
 -- serta peluang mutasi panen untuk PlotService. Bonus damage cuaca ada di PetCatalog (WeatherDamageBonus).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local PetCatalog = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("PetCatalog"))
+local PetCatalog = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("PetCatalog"))
 
 type WeatherType = PetCatalog.WeatherType
 

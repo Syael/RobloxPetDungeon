@@ -5,7 +5,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Constants = require(ReplicatedStorage:WaitForChild("Constants"))
+local Constants = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("Constants"))
 local Catalog = require(script.Parent.Catalog)
 local CurrencyIcon = require(script.Parent.CurrencyIcon)
 local Kit = require(script.Parent.Kit)
