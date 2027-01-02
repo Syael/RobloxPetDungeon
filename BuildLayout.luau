@@ -8,6 +8,8 @@
 
 	Aman dijalankan berulang: model "MapBlockout" yang lama dihapus dulu,
 	jadi jangan simpan karya final di dalam model itu.
+	Mesh prop (pagar, pohon, tembok arena, dll.) disalin dari ServerStorage.MapAssets, yang hanya ada di Studio.
+	File sumbernya di assets/glb/.
 	Koordinat: +X = timur, -Z = utara, Y = 0 adalah permukaan rumput.
 ]]
 
@@ -21,15 +23,72 @@ local SHOW_LABELS = false -- nama area sudah ada di WorldMapUI
 local POS = {
 	Plaza = Vector3.new(0, 0, 0),
 	Arena = Vector3.new(0, 0, -230),
-	Portal = Vector3.new(0, 0, 176), -- ujung jalan selatan, menghadap lurus ke air mancur di Plaza
+	Portal = Vector3.new(0, 0, 176), -- ujung jalan selatan, menghadap lurus ke Yggdrasil di Plaza
 	Expansion = Vector3.new(-112, 0, -107),
-	FarmStall = Vector3.new(-125, 0, -43),
+	Fountain = Vector3.new(-112, 0, -107), -- tengah taman di kavling cadangan
+	FarmStall = Vector3.new(-125, 0, -35.7), -- mengikuti Marrow (-125, 1.8, -34), yang berdiri di belakang mejanya
 	Farm = Vector3.new(-130, 0, 20),
 	Home = Vector3.new(-92, 0, 116),
 	EggShop = Vector3.new(115, 0, -50),
 	AlchemyShop = Vector3.new(62, 0, 116), -- sisi timur jalan ke gerbang; Vespera (Workspace.NPCs) berdiri di tengahnya
 	MagicCircle = Vector3.new(0, 0, 116), -- FINAL di tengah perempatan, jangan dipindah
 	AdventurerBoard = Vector3.new(-30, 0, 116), -- sisi barat jalan ke gerbang, di seberang Alchemy Shop
+}
+
+-- Skala landmark terhadap ukuran asli mesh-nya. 1 = ukuran asli
+local LANDMARK_SCALE = {
+	Yggdrasil = 1.5, -- 89 stud, tertinggi di pulau (Alchemy Shop 84). Pot radius 29; Lumi di Z = 34, jadi jangan lebih besar
+	Statue = 1.75, -- 21 stud; tembok arena 13
+	Tree = 1.3, -- 30 stud, setinggi Egg Shop. Pohon taman tidak ikut
+}
+
+-- Pohon di tengah plaza, dalam stud. Angkanya diukur dari assets/glb/PROP_Yggdrasil.glb (55,4 x 59,6 x 43,3; pusat pot di titik asal).
+-- Semua angka di skala 1; slot dan mesh-nya dibesarkan bersama di akhir bagian YGGDRASIL (LANDMARK_SCALE).
+-- X dan Z di tabel ini relatif terhadap pusat pot, dengan depan pohon menghadap +Z (spawn dan Lumi).
+local YGGDRASIL = {
+	AssetName = "PROP_Yggdrasil",
+	Size = Vector3.new(55.4, 59.6, 43.3),
+	CenterZ = -2.2, -- tajuk sedikit ke belakang pot
+	Height = 60, -- termasuk kristal mahkota
+	CanopyRadius = 24,
+	CanopyBottom = 26, -- di atas jarak kamera bawaan, supaya pemain di bawah pohon tetap terlihat
+	PlanterRadius = 19.5, -- pot batu
+	PlanterTop = 5.4, -- di bawah tanah pot
+	Trunk = { X = 1, Z = 1.2, Radius = 2.6, Top = 25 }, -- harus tetap di dalam batang yang melengkung
+	Crystal = Vector3.new(0.6, 57.5, 6.5),
+	-- Titik gantung di bawah daun: {x, tinggi, z}
+	Lanterns = {
+		{ 11.3, 33, 11.3 },
+		{ 17.4, 29, -4.7 },
+		{ 9, 36, -15.6 },
+		{ -9, 34, -15.6 },
+		{ -17.4, 28, -4.7 },
+		{ -11.3, 32, 11.3 },
+	},
+}
+
+-- Gradien musim menurut jarak ke Yggdrasil: 1 = musim semi, 0 = musim gugur penuh.
+-- CenterSpring sampai 93 stud, MidTransition sampai 156 stud (bangunan hub di 125-131), selebihnya OuterAutumn.
+local SEASON = {
+	SpringRadius = 80, -- sampai sini hijau penuh
+	AutumnRadius = 170, -- mulai sini warna asli tekstur musim gugur
+	GroundRings = { 160, 146, 132, 118, 104, 92, 80 }, -- radius tiap tingkat warna tanah
+	ExcludeAttribute = "KeepEvergreen", -- objek dengan atribut ini tidak pernah diwarnai
+}
+
+-- Bukit di seberang air, supaya pulau terasa berada di dalam lembah. Hanya latar: tidak solid dan tidak bisa didatangi.
+-- Kaki bukit terdekat sekitar 140 stud dari pantai, lebih jauh dari zoom kamera terjauh (128). Di simulator Galaxy A06,
+-- objek yang berjarak sekitar 600 stud lebih tidak digambar, jadi baris pertama harus cukup dekat dan tinggi untuk
+-- menutup cakrawala sendirian. Jangan jauhkan radiusnya tanpa mengecek pandangan dari gerbang di simulator itu.
+local VALLEY = {
+	WaterY = -13,
+	ArenaBulge = 105, -- cincin melengkung ke utara sejauh ini di belakang arena (z sampai -305)
+	-- Dari dalam ke luar: {radius, jumlah, lebar, tinggi, warna}; makin luar makin redup
+	Rows = {
+		{ 415, 20, 150, 60, Color3.fromRGB(190, 154, 84) },
+		{ 525, 20, 210, 105, Color3.fromRGB(178, 126, 78) },
+		{ 655, 20, 290, 160, Color3.fromRGB(150, 110, 98) },
+	},
 }
 
 -- Pulau = gabungan lingkaran: {x, z, radius}
@@ -59,6 +118,7 @@ local PATHS = {
 
 local COLOR = {
 	Grass = Color3.fromRGB(194, 160, 86),
+	GrassSpring = Color3.fromRGB(122, 174, 84), -- rumput di sekitar Yggdrasil; lihat SEASON
 	Rock = Color3.fromRGB(150, 110, 78),
 	Water = Color3.fromRGB(92, 176, 216),
 	Path = Color3.fromRGB(226, 200, 148),
@@ -69,19 +129,16 @@ local COLOR = {
 	Gold = Color3.fromRGB(222, 170, 80),
 	Wood = Color3.fromRGB(140, 92, 56),
 	Soil = Color3.fromRGB(112, 72, 46),
-	Leaf = Color3.fromRGB(140, 66, 34),
-	Bush = Color3.fromRGB(158, 79, 40),
-	GreenCloth = Color3.fromRGB(112, 160, 74),
 	PinkCloth = Color3.fromRGB(226, 122, 116),
 	PurpleCloth = Color3.fromRGB(107, 95, 148),
-	RoofClay = Color3.fromRGB(196, 112, 72),
-	PaperYellow = Color3.fromRGB(250, 222, 130),
-	PaperWhite = Color3.fromRGB(250, 246, 236),
-	PaperBlue = Color3.fromRGB(176, 214, 238),
 	Hay = Color3.fromRGB(230, 190, 96),
 	Egg = Color3.fromRGB(246, 232, 206),
 	Magic = Color3.fromRGB(96, 214, 240),
 	Fire = Color3.fromRGB(255, 150, 50),
+	-- Yggdrasil sengaja tetap hijau di tengah tema musim gugur (pohon abadi). Jangan diganti ke palet autumn
+	YggdrasilLeaf = Color3.fromRGB(122, 190, 88),
+	YggdrasilGrass = Color3.fromRGB(126, 172, 82),
+	YggdrasilGlow = Color3.fromRGB(176, 236, 130),
 	PotionViolet = Color3.fromRGB(184, 140, 255),
 	PotionTeal = Color3.fromRGB(90, 225, 210),
 }
@@ -89,12 +146,17 @@ local COLOR = {
 local LEAF_MATERIAL = Enum.Material.Fabric -- matte tanpa kilap, supaya daun terlihat seperti clay
 
 -- ===== FUNGSI BANTU =====
-local old = workspace:FindFirstChild(MAP_NAME)
-local recording = ChangeHistoryService:TryBeginRecording("BuildLayout", "Bangun layout map")
-if old then
-	old:Destroy()
+-- Diperiksa sebelum map lama dihapus, supaya map tidak hilang jika ada template yang belum diimpor
+local assets = game:GetService("ServerStorage"):FindFirstChild("MapAssets")
+for _, name in {
+	"PROP_Fountain", "PROP_EggNest", "PROP_WoodFence", "PROP_AutumnBush", "PROP_AutumnTree",
+	"PROP_ArenaBrazier", "PROP_BridgeRailing", "PROP_ArenaWall", "PROP_ArenaStatue", "BLD_AdventurerBoard",
+} do
+	assert(assets and assets:FindFirstChild(name), "ServerStorage.MapAssets." .. name .. " tidak ada")
 end
 
+local old = workspace:FindFirstChild(MAP_NAME)
+local recording = ChangeHistoryService:TryBeginRecording("BuildLayout", "Bangun layout map")
 local map = Instance.new("Model")
 map.Name = MAP_NAME
 
@@ -147,6 +209,23 @@ local function foliage(parent, name, pos, diameter, color)
 	return p
 end
 
+-- Gumpalan membulat (batu, gundukan, bukit). Hanya hiasan: bisa ditembus dan tidak memengaruhi kamera
+local function lump(parent, name, cf, size, color)
+	local p = Instance.new("Part")
+	p.Size = size
+	p.CFrame = cf
+	local shape = Instance.new("SpecialMesh")
+	shape.MeshType = Enum.MeshType.Sphere
+	shape.Parent = p
+	p.CanCollide = false
+	p.CanTouch = false
+	p.CanQuery = false
+	p.CastShadow = false
+	finish(p, parent, name, color)
+	p.Material = LEAF_MATERIAL -- matte, supaya tidak mengilap seperti plastik
+	return p
+end
+
 -- Balok memanjang antara dua titik di bidang XZ; baseY = tinggi alas
 local function strip(parent, name, x1, z1, x2, z2, width, baseY, height, color)
 	local a, b = Vector3.new(x1, baseY, z1), Vector3.new(x2, baseY, z2)
@@ -154,13 +233,101 @@ local function strip(parent, name, x1, z1, x2, z2, width, baseY, height, color)
 	return box(parent, name, size, CFrame.lookAt((a + b) / 2, b), color)
 end
 
+-- Part tak terlihat yang hanya menjadi collision sebuah mesh
+local function solid(p)
+	p.Transparency = 1
+	p.CastShadow = false
+	return p
+end
+
+local function seasonAt(distance)
+	return math.clamp((SEASON.AutumnRadius - distance) / (SEASON.AutumnRadius - SEASON.SpringRadius), 0, 1)
+end
+
+-- Mewarnai daun menurut jaraknya dari Yggdrasil. Tekstur aslinya oranye, jadi merahnya dikurangi lewat Color dan hijaunya
+-- ditambah lewat Emissive; tidak perlu tekstur baru. MeshPart.Color tidak berpengaruh pada mesh bertekstur.
+local function applySeason(p, x, z, limit)
+	if p:GetAttribute(SEASON.ExcludeAttribute) then
+		return
+	end
+	local t = seasonAt(Vector3.new(x, 0, z).Magnitude)
+	p:SetAttribute("SeasonZone", if t >= 0.85 then "CenterSpring" elseif t >= 0.15 then "MidTransition" else "OuterAutumn")
+	if t == 0 then
+		return
+	end
+	t = math.min(t, limit or 1)
+	local look = Instance.new("SurfaceAppearance")
+	look.Name = "SeasonTint"
+	look.ColorMap = p.TextureID
+	look.Color = Color3.new(1 - 0.6 * t, 1, 1 - 0.5 * t)
+	look.EmissiveMaskContent = Content.fromUri(p.TextureID)
+	look.EmissiveTint = Color3.fromRGB(90, 200, 40)
+	look.EmissiveStrength = t
+	look.Parent = p
+end
+
+-- Part buram di dalam tebal mesh, supaya kamera tidak menembusnya (kamera mengabaikan Part tak terlihat)
+local function blocker(p)
+	p.Name = "CameraBlocker"
+	p.CastShadow = false
+	return p
+end
+
+-- Salinan lengkap satu aset (RootAnchor, socket, HitFrame). cf = titik tengah alas, depan ke -Z
+local function asset(name, cf)
+	local m = assets[name]:Clone()
+	m:PivotTo(cf)
+	m.Parent = map
+	return m
+end
+
+-- Hanya mesh-nya, untuk prop yang dipasang berulang. scale = variasi ukuran (angka atau Vector3); nil = 1
+local function prop(parent, name, cf, scale)
+	local p = assets[name].Body:Clone()
+	local facing = p.CFrame.Rotation -- template berada di titik asal; mesh hasil impor diputar di sana supaya depannya -Z
+	p.Size *= scale or 1
+	p.CFrame = cf * CFrame.new(0, p.Size.Y / 2, 0) * facing
+	p.Name = name
+	p.Parent = parent
+	return p
+end
+
+-- Collision-nya mengikuti bentuk mesh (batang dan tajuk). TreeCollision menutup lekuk batang, supaya karakter tidak
+-- memanjatnya. Tingginya 12 stud: lompatan otomatis di ponsel bisa naik ke permukaan setinggi sekitar 9 stud.
+local function tree(parent, x, z, turn, scale)
+	applySeason(prop(parent, "PROP_AutumnTree", CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(turn), 0), scale), x, z, 0.6) -- dibatasi, supaya batangnya tidak ikut hijau
+	solid(disc(parent, "TreeCollision", x, z, 3.5 * math.max(scale or 1, 1), 12, 12, COLOR.Wood))
+end
+
+-- Semak tidak solid: bisa ditembus dan tidak menahan kamera
+local function bush(parent, x, z, turn, scale)
+	applySeason(prop(parent, "PROP_AutumnBush", CFrame.new(x, -0.1, z) * CFrame.Angles(0, math.rad(turn), 0), scale), x, z)
+end
+
+-- Tiap potong punya satu tiang di awal dan dua papan sampai tiang berikutnya, jadi lebarnya disesuaikan dengan jarak tiang
+local FENCE_POST = 1.15 -- tebal tiang
+local fencePosts = {} -- titik yang sudah bertiang
 local function fence(parent, x1, z1, x2, z2)
-	strip(parent, "FenceRail", x1, z1, x2, z2, 0.6, 2.1, 0.7, COLOR.Wood)
-	strip(parent, "FenceRail", x1, z1, x2, z2, 0.6, 0.9, 0.7, COLOR.Wood)
 	local a, b = Vector3.new(x1, 0, z1), Vector3.new(x2, 0, z2)
 	local count = math.max(1, math.round((b - a).Magnitude / 8))
-	for i = 0, count do
-		box(parent, "FencePost", Vector3.new(1.2, 3.2, 1.2), CFrame.new(a:Lerp(b, i / count)), COLOR.Wood)
+	local gap = (b - a).Magnitude / count
+	local width = (gap + FENCE_POST / 2) / 8
+	-- Sumbu X mesh searah pagar; tiangnya di sisi +X, jadi +X mengarah ke titik awal
+	local facing = CFrame.lookAt(a, b) * CFrame.Angles(0, math.rad(-90), 0)
+	local function piece(from, direction)
+		-- Tiang yang bertumpuk dibuat sedikit lebih kecil supaya permukaannya tidak berkedip
+		local key = string.format("%.1f %.1f", from.X, from.Z)
+		local thin = if fencePosts[key] then 0.95 else 1
+		fencePosts[key] = true
+		local cf = facing.Rotation * (if direction < 0 then CFrame.Angles(0, math.pi, 0) else CFrame.identity)
+		local center = from + (b - a).Unit * direction * (width * 8 - FENCE_POST) / 2
+		prop(parent, "PROP_WoodFence", CFrame.new(center) * cf, Vector3.new(width, thin, thin)).CastShadow = false
+	end
+	for i = 0, count - 1 do
+		piece(a:Lerp(b, i / count), 1)
+	end
+	if not fencePosts[string.format("%.1f %.1f", b.X, b.Z)] then
+		piece(b, -1)
 	end
 end
 
@@ -199,6 +366,32 @@ end
 disc(island, "Hill", 122, -118, 22, 9, 9, COLOR.Rock)
 disc(island, "HillGrass", 122, -118, 23, 11, 2, COLOR.Grass)
 
+-- Warna tanah bertingkat menuju Yggdrasil. Tiap tingkat = lingkaran yang dipotong mengikuti bentuk pulau.
+-- Hanya lapisan warna: tidak solid, dan puncaknya (0,14) di bawah jalan (0,16).
+do
+	local scratch = Instance.new("Folder") -- UnionAsync dan IntersectAsync butuh Part di dalam Workspace
+	scratch.Name = "SeasonScratch"
+	scratch.Parent = workspace
+	local shapes = {}
+	for i, c in ISLAND do
+		shapes[i] = disc(scratch, "SeasonShape", c[1], c[2], c[3], 1, 4, COLOR.Grass)
+	end
+	local islandShape = table.remove(shapes, 1):UnionAsync(shapes)
+	islandShape.Parent = scratch
+	for i, radius in SEASON.GroundRings do
+		local ring = disc(scratch, "SeasonRing", 0, 0, radius, i * 0.02, 0.3, COLOR.Grass)
+		local color = COLOR.Grass:Lerp(COLOR.GrassSpring, seasonAt(radius - 6))
+		local ground = ring:IntersectAsync({ islandShape }, Enum.CollisionFidelity.Box)
+		ground.UsePartColor = true
+		finish(ground, island, "SeasonGround", color)
+		ground.CanCollide = false
+		ground.CanTouch = false
+		ground.CanQuery = false
+		ground.CastShadow = false
+	end
+	scratch:Destroy()
+end
+
 -- Ukuran Part maksimal 2048 stud, jadi air memakai 3x3 ubin. Sambungannya 1024 stud dari pusat, jauh dari pulau
 local WATER_TILE = 2048
 for col = -1, 1 do
@@ -221,17 +414,193 @@ local plaza = group("Plaza")
 disc(plaza, "PlazaOuter", 0, 0, 62.5, 0.4, 1, COLOR.Plaza)
 disc(plaza, "PlazaRing", 0, 0, 42, 0.5, 1, COLOR.PlazaDark)
 disc(plaza, "PlazaInner", 0, 0, 38, 0.6, 1, COLOR.Plaza)
-disc(plaza, "FountainBase", 0, 0, 11, 3, 3, COLOR.PlazaDark)
-disc(plaza, "FountainWater", 0, 0, 9, 3.1, 1, COLOR.Water)
-disc(plaza, "FountainPillar", 0, 0, 2, 8, 6, COLOR.Plaza)
-box(plaza, "FountainCrystal", Vector3.new(2, 5, 2), CFrame.new(0, 8, 0), COLOR.Magic, true)
-label(plaza, "Town Plaza", Vector3.new(0, 20, 0))
+label(plaza, "Town Plaza", Vector3.new(0, YGGDRASIL.Height + 6, 0))
 
 local spawnPad = Instance.new("SpawnLocation")
 spawnPad.Size = Vector3.new(10, 0.4, 10)
 spawnPad.CFrame = CFrame.new(0, 0.8, 50)
 spawnPad.Neutral = true
 finish(spawnPad, plaza, "SpawnLocation", COLOR.Plaza)
+
+-- ===== YGGDRASIL =====
+-- Slot pohon di tengah plaza. Mesh-nya (Workspace.Hub.PROP_Yggdrasil) hanya ada di Studio, dengan pivot di tengah alas
+-- pot dan collision bentuk mesh, supaya kamera tidak masuk ke akar dan tajuk. Penahan pemain, penanda, dan efek dibuat di sini.
+local yggdrasil = group("YggdrasilSlot")
+local Y = YGGDRASIL
+local PLAZA_TOP = 0.6 -- permukaan PlazaInner
+local ycf = CFrame.new(POS.Plaza + Vector3.new(0, PLAZA_TOP, 0))
+yggdrasil.WorldPivot = ycf
+yggdrasil:SetAttribute("AssetName", Y.AssetName)
+yggdrasil:SetAttribute("AssetFile", "assets/glb/" .. Y.AssetName .. ".glb")
+yggdrasil:SetAttribute("PlannedSize", Y.Size)
+
+local function subgroup(name)
+	local m = Instance.new("Model")
+	m.Name = name
+	m.Parent = yggdrasil
+	return m
+end
+
+-- Bukan penghalang: pemain, kamera, teleport, dan klik menembusnya
+local function ghost(p)
+	p.CanCollide = false
+	p.CanTouch = false
+	p.CanQuery = false
+	return p
+end
+
+-- Penahan tambahan. Pot dan batang buram dan tersembunyi di dalam mesh, supaya kamera tidak menembusnya.
+-- PlanterWall tak terlihat dan setinggi 27 stud setelah dibesarkan: akar yang menonjol keluar pot menjadi pijakan
+-- setinggi 10 stud, dan dari sana lompatan otomatis di ponsel masih bisa naik sekitar 9 stud.
+local trunkBase = subgroup("Collision")
+local planterTop = PLAZA_TOP + Y.PlanterTop
+disc(trunkBase, "CollisionPlanter", ycf.X, ycf.Z, Y.PlanterRadius - 1.1, planterTop, Y.PlanterTop, COLOR.Wood)
+solid(disc(trunkBase, "PlanterWall", ycf.X, ycf.Z, Y.PlanterRadius, PLAZA_TOP + 18, 18, COLOR.Plaza))
+local T = Y.Trunk
+disc(trunkBase, "CollisionTrunk", ycf.X + T.X, ycf.Z + T.Z, T.Radius, PLAZA_TOP + T.Top, T.Top - Y.PlanterTop + 1, COLOR.Wood)
+
+-- Kotak ukuran rencana, hanya untuk mencocokkan mesh. Transparency 0.8 di Studio jika ingin melihatnya
+local bounds = ghost(box(yggdrasil, "PlannedBounds", Y.Size, ycf * CFrame.new(0, 0, Y.CenterZ), COLOR.Magic))
+bounds.Transparency = 1
+bounds.CastShadow = false
+
+-- Tajuk sementara, hilang sendiri setelah mesh aslinya dipasang
+local hub = workspace:FindFirstChild("Hub")
+if not (hub and hub:FindFirstChild(Y.AssetName)) then
+	local blockout = subgroup("Blockout")
+	local crownTop = Y.Height - 4 -- 4 stud sisanya untuk kristal mahkota
+	local core = crownTop - Y.CanopyBottom
+	ghost(foliage(blockout, "CanopyCore", (ycf * CFrame.new(0, crownTop - core / 2, 0)).Position, core, COLOR.YggdrasilLeaf))
+	for deg = 0, 300, 60 do
+		local puff = Y.CanopyRadius * 0.8
+		local cf = ycf * CFrame.Angles(0, math.rad(deg), 0) * CFrame.new(0, Y.CanopyBottom + puff / 2, Y.CanopyRadius - puff / 2)
+		ghost(foliage(blockout, "CanopyPuff", cf.Position, puff, COLOR.YggdrasilLeaf))
+	end
+end
+
+-- Penanda bahwa hijaunya disengaja: tanah di sekitar pot ikut hijau, dibingkai garis cahaya, dengan papan nama.
+-- Yang terluar berhenti di radius 31,5 setelah dibesarkan, jadi tidak menyentuh Lumi (Z = 34) atau titik spawn (Z = 50).
+local landmark = subgroup("Landmark")
+disc(landmark, "EvergreenGlow", ycf.X, ycf.Z, 21, PLAZA_TOP + 0.04, 0.4, COLOR.YggdrasilGlow, true).CastShadow = false
+disc(landmark, "EvergreenGrass", ycf.X, ycf.Z, 20.7, PLAZA_TOP + 0.08, 0.4, COLOR.YggdrasilGrass)
+-- Papan kecil di kanan depan pot, menghadap spawn (LookVector ke +Z)
+local signCF = CFrame.lookAt(ycf * Vector3.new(11, 0, 18.2), ycf * Vector3.new(11, 0, 18.2) + Vector3.new(0.35, 0, 1))
+for _, x in { -3.4, 3.4 } do
+	ghost(box(landmark, "SignPost", Vector3.new(0.5, 5, 0.5), signCF * CFrame.new(x, 0, 0.3), COLOR.Wood))
+end
+local sign = ghost(box(landmark, "Sign", Vector3.new(8.4, 2.8, 0.4), signCF * CFrame.new(0, 2, 0), COLOR.Wood))
+local signGui = Instance.new("SurfaceGui")
+signGui.Face = Enum.NormalId.Front
+signGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+signGui.PixelsPerStud = 50
+signGui.MaxDistance = 90
+signGui.Parent = sign
+for _, line in {
+	{ "Yggdrasil", 0.08, 0.52, Color3.fromRGB(255, 244, 214) },
+	{ "The Evergreen Source", 0.6, 0.3, COLOR.YggdrasilGlow },
+} do
+	local text = Instance.new("TextLabel")
+	text.BackgroundTransparency = 1
+	text.Position = UDim2.fromScale(0.05, line[2])
+	text.Size = UDim2.fromScale(0.9, line[3])
+	text.FontFace = Font.fromEnum(Enum.Font.FredokaOne)
+	text.Text = line[1]
+	text.TextColor3 = line[4]
+	text.TextScaled = true
+	text.Parent = signGui
+end
+
+-- Efek di luar mesh: cahaya kristal mahkota (kristalnya bagian dari mesh), lentera gantung, dan partikel halus
+local effects = subgroup("Effects")
+local crystal = ghost(box(effects, "CrownCrystal", Vector3.new(1, 1, 1), ycf * CFrame.new(Y.Crystal), COLOR.Magic))
+crystal.Transparency = 1
+crystal.CastShadow = false
+local crownGlow = Instance.new("Attachment")
+crownGlow.Name = "CrownGlow"
+crownGlow.Parent = crystal
+local crownLight = Instance.new("PointLight")
+crownLight.Color = COLOR.Magic
+crownLight.Brightness = 0.4 -- lebih terang dari ini membuat daun tampak toska
+crownLight.Range = 20
+crownLight.Parent = crownGlow
+local crownSparkles = Instance.new("ParticleEmitter")
+crownSparkles.Name = "CrownSparkles"
+crownSparkles.Color = ColorSequence.new(Color3.fromRGB(210, 250, 255), COLOR.Magic)
+crownSparkles.LightEmission = 0.8
+crownSparkles.Lifetime = NumberRange.new(2, 3)
+crownSparkles.Rate = 3
+crownSparkles.Size = NumberSequence.new(0.8, 0)
+crownSparkles.Speed = NumberRange.new(1, 2)
+crownSparkles.SpreadAngle = Vector2.new(180, 180)
+crownSparkles.Parent = crownGlow
+
+for i, point in Y.Lanterns do
+	local ropeLength = if i % 2 == 0 then 6 else 4 -- alas lentera tetap jauh di atas kepala pemain
+	local cf = ycf * CFrame.new(point[1], point[2] + 1 - ropeLength, point[3]) -- 1 stud tali masuk ke daun
+	local lamp = box(effects, "LanternLight", Vector3.new(1.4, 1.8, 1.4), cf * CFrame.new(0, -2.2, 0), COLOR.Fire, true)
+	for _, p in {
+		box(effects, "LanternRope", Vector3.new(0.2, ropeLength, 0.2), cf, COLOR.Wood),
+		box(effects, "LanternCap", Vector3.new(2, 0.4, 2), cf * CFrame.new(0, -0.4, 0), COLOR.Gold),
+		lamp,
+	} do
+		ghost(p).CastShadow = false
+	end
+	local light = Instance.new("PointLight")
+	light.Color = COLOR.Fire
+	light.Brightness = 0.35
+	light.Range = 16
+	light.Parent = lamp
+end
+
+-- Cahaya hijau lembut di bawah tajuk
+local canopyLight = Instance.new("PointLight")
+canopyLight.Color = COLOR.YggdrasilGlow
+canopyLight.Brightness = 0.5
+canopyLight.Range = 40
+
+-- Titik cahaya kecil yang naik dari akar dan lumut
+local motes = Instance.new("ParticleEmitter")
+motes.Name = "RootMotes"
+motes.Color = ColorSequence.new(COLOR.YggdrasilGlow)
+motes.LightEmission = 0.8
+motes.Lifetime = NumberRange.new(3, 5)
+motes.Rate = 5
+motes.Size = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0),
+	NumberSequenceKeypoint.new(0.3, 0.45),
+	NumberSequenceKeypoint.new(1, 0),
+})
+motes.Speed = NumberRange.new(0.8, 1.5)
+motes.EmissionDirection = Enum.NormalId.Top
+local moteSource = ghost(box(effects, "RootMoteSource", Vector3.new(26, 0.5, 26), ycf * CFrame.new(0, 6.5, 0), COLOR.YggdrasilGlow))
+moteSource.Transparency = 1
+moteSource.CastShadow = false
+motes.Parent = moteSource
+
+-- Serbuk daun yang jatuh pelan dari bawah tajuk
+local leafSize = Vector3.new(Y.CanopyRadius * 1.5, 0.5, Y.CanopyRadius * 1.5)
+local leafSource = ghost(box(effects, "LeafFall", leafSize, ycf * CFrame.new(0, Y.CanopyBottom, 0), COLOR.YggdrasilLeaf))
+leafSource.Transparency = 1
+leafSource.CastShadow = false
+canopyLight.Parent = leafSource
+local leaves = Instance.new("ParticleEmitter")
+leaves.Name = "LeafDust"
+leaves.Color = ColorSequence.new(COLOR.YggdrasilLeaf)
+leaves.EmissionDirection = Enum.NormalId.Bottom
+leaves.LightEmission = 0.3
+leaves.Lifetime = NumberRange.new(7, 9)
+leaves.Rate = 4
+leaves.Size = NumberSequence.new(0.45, 0.2)
+leaves.Speed = NumberRange.new(2, 2.6)
+leaves.SpreadAngle = Vector2.new(12, 12)
+leaves.Parent = leafSource
+
+-- Dibesarkan dari titik tengah alas pot, bersama Model mesh-nya (RootAnchor, socket, dan HitFrame ikut)
+yggdrasil:ScaleTo(LANDMARK_SCALE.Yggdrasil)
+local treeModel = hub and hub:FindFirstChild(Y.AssetName)
+if treeModel then
+	treeModel:ScaleTo(LANDMARK_SCALE.Yggdrasil)
+end
 
 -- ===== ARENA =====
 local arena = group("Arena")
@@ -244,15 +613,28 @@ for deg = 0, 345, 15 do
 	-- 0 derajat = selatan (pintu jembatan), 180 = utara (celah)
 	local isDoor = deg <= 15 or deg >= 345
 	if not isDoor and deg ~= 180 then
-		local isBack = deg >= 90 and deg <= 270
 		local cf = CFrame.new(A) * CFrame.Angles(0, math.rad(deg), 0) * CFrame.new(0, 0, 70)
-		box(arena, "ArenaWall", Vector3.new(19, if isBack then 18 else 7, 5), cf, COLOR.StoneDark)
+		prop(arena, "PROP_ArenaWall", cf)
 	end
 end
 for _, deg in { 35, 80, 145, 215, 280, 325 } do
-	local cf = CFrame.new(A) * CFrame.Angles(0, math.rad(deg), 0) * CFrame.new(0, 0, 58)
-	box(arena, "TorchBase", Vector3.new(5, 7, 5), cf, COLOR.StoneDark)
-	box(arena, "TorchFire", Vector3.new(3, 4, 3), cf * CFrame.new(0, 7, 0), COLOR.Fire, true)
+	local cf = CFrame.new(A) * CFrame.Angles(0, math.rad(deg), 0) * CFrame.new(0, 0.4, 58)
+	local brazier = prop(arena, "PROP_ArenaBrazier", cf)
+	local coals = Instance.new("Attachment")
+	coals.Name = "Coals"
+	coals.Position = Vector3.new(0, 3.4, 0) -- permukaan arang
+	coals.Parent = brazier
+	local fire = Instance.new("Fire")
+	fire.Color = COLOR.Fire
+	fire.SecondaryColor = COLOR.Gold
+	fire.Heat = 7
+	fire.Size = 6
+	fire.Parent = coals
+	local light = Instance.new("PointLight")
+	light.Color = COLOR.Fire
+	light.Brightness = 0.8
+	light.Range = 22
+	light.Parent = coals
 end
 label(arena, "Arena", A + Vector3.new(0, 30, 0))
 
@@ -262,29 +644,17 @@ local dais = group("ArenaDais")
 local DAIS_FLOOR = 0.6 -- permukaan ArenaCenter
 local DAIS_LOW = DAIS_FLOOR + 0.7
 local DAIS_HIGH = DAIS_LOW + 1.2
-local statueZ = A.Z - 5
+local statueZ = A.Z - 8.5 -- patung besar mundur, supaya alasnya tidak menyentuh Kael (Z = -225,5)
 disc(dais, "DaisTier1", A.X, A.Z, 12, DAIS_LOW, 1, COLOR.PlazaDark)
-disc(dais, "DaisTier2", A.X, statueZ, 5.5, DAIS_HIGH, 1.5, COLOR.Stone)
+disc(dais, "DaisTier2", A.X, statueZ, 8, DAIS_HIGH, 2, COLOR.Stone) -- sampai ke lantai, karena sisi belakangnya melewati tingkat 1
 -- Anak tangga lebar di sisi jembatan (+Z), setengah tinggi tingkat 1
 box(dais, "DaisStep", Vector3.new(10, 0.5, 4), CFrame.new(A.X, DAIS_FLOOR - 0.15, A.Z + 12), COLOR.Plaza)
 
--- Patung sementara setinggi 12 stud, menghadap jembatan (+Z)
-local statue = group("ArenaStatue")
-local statueCF = CFrame.new(A.X, DAIS_HIGH, statueZ)
-box(statue, "StatueBase", Vector3.new(6.5, 0.8, 5), statueCF, COLOR.StoneDark)
-for _, side in { -1, 1 } do
-	box(statue, "StatueLeg", Vector3.new(1.6, 2.8, 1.8), statueCF * CFrame.new(side * 1.1, 0.8, 0), COLOR.PlazaDark)
-	box(statue, "StatueArm", Vector3.new(1.3, 3, 1.4), statueCF * CFrame.new(side * 2.55, 4, 0), COLOR.PlazaDark)
-	box(statue, "StatueShoulder", Vector3.new(1.9, 0.9, 2), statueCF * CFrame.new(side * 2.55, 6.6, 0), COLOR.Gold)
-end
-box(statue, "StatueTorso", Vector3.new(3.8, 3.6, 2.4), statueCF * CFrame.new(0, 3.6, 0), COLOR.PlazaDark)
-ball(statue, "StatueHead", (statueCF * CFrame.new(0, 9, 0)).Position, 4.2, COLOR.PlazaDark)
-box(statue, "StatueHelmet", Vector3.new(4, 1, 4), statueCF * CFrame.new(0, 10, 0), COLOR.Gold)
-box(statue, "StatueCrest", Vector3.new(0.7, 1.4, 4.2), statueCF * CFrame.new(0, 10.6, 0), COLOR.Gold)
--- Pedang tertancap di depan patung
-box(statue, "StatueSword", Vector3.new(0.9, 4.4, 0.3), statueCF * CFrame.new(0, 0.8, 2), COLOR.Plaza)
-box(statue, "StatueSwordGuard", Vector3.new(2.4, 0.4, 0.6), statueCF * CFrame.new(0, 5.2, 2), COLOR.Gold)
-box(statue, "StatueSwordGrip", Vector3.new(0.4, 1.2, 0.4), statueCF * CFrame.new(0, 5.6, 2), COLOR.Wood)
+-- Patung setinggi 21 stud, menghadap jembatan (+Z)
+local statueCF = CFrame.new(A.X, DAIS_HIGH, statueZ) * CFrame.Angles(0, math.pi, 0)
+local statue = asset("PROP_ArenaStatue", statueCF)
+statue:ScaleTo(LANDMARK_SCALE.Statue)
+statue:PivotTo(statueCF)
 
 -- ===== JEMBATAN ARENA =====
 local bridge = group("Bridge")
@@ -299,33 +669,24 @@ for _, z in { -115, -135 } do
 	box(bridge, "BridgePier", Vector3.new(18, 17, 5), CFrame.new(0, -21, z), COLOR.StoneDark)
 	box(bridge, "BridgePierCap", Vector3.new(22, 2, 9), CFrame.new(0, BRIDGE_TOP - 5, z), COLOR.StoneDark)
 end
+-- Pagar batu: 8 potong per sisi, lentera di kedua sisi sejajar
+local railCount = 8
+local railLength = bridgeLength / railCount
 for _, side in { -1, 1 } do
-	local x = side * 11.25
-	box(bridge, "BridgeCurb", Vector3.new(1.5, 1, bridgeLength), CFrame.new(x, BRIDGE_TOP, bridgeZ), COLOR.StoneDark)
-	box(bridge, "BridgeRail", Vector3.new(0.8, 0.7, bridgeLength), CFrame.new(x, BRIDGE_TOP + 2.5, bridgeZ), COLOR.Wood)
-	local spans = 6
-	for i = 0, spans do
-		local isEnd = i == 0 or i == spans
-		-- Tiang ujung lebih besar: digeser ke luar supaya sisi dalamnya rata dengan pagar dan tidak menahan pemain
-		local size = if isEnd then Vector3.new(3, 9, 3) else Vector3.new(1.5, 4.2, 1.5)
-		local postX = if isEnd then side * 12 else x
-		local postY = if isEnd then BRIDGE_TOP - 1 else BRIDGE_TOP
-		local post = CFrame.new(postX, postY, bridgeStart - 1.5 - i * (bridgeLength - 3) / spans)
-		box(bridge, "BridgePost", size, post, COLOR.StoneDark)
-		if i % 2 == 0 then -- lentera di kedua ujung dan selang satu tiang
-			local lantern = post * CFrame.new(0, size.Y, 0)
-			box(bridge, "BridgeLantern", Vector3.new(1.2, 1.6, 1.2), lantern, COLOR.Fire, true)
-			box(bridge, "BridgeLanternCap", Vector3.new(1.8, 0.5, 1.8), lantern * CFrame.new(0, 1.6, 0), COLOR.Gold)
-		end
+	for i = 0, railCount - 1 do
+		local cf = CFrame.new(side * 11, BRIDGE_TOP, bridgeEnd + (i + 0.5) * railLength) * CFrame.Angles(0, math.rad(90), 0)
+		prop(bridge, "PROP_BridgeRailing", cf, Vector3.new(railLength / 9.48, 1, 1))
 	end
+	-- Penahan tak terlihat: di ponsel, lompatan otomatis bisa melewati pagar setinggi 6,7 stud
+	solid(box(bridge, "BridgeGuard", Vector3.new(2, 14, bridgeLength), CFrame.new(side * 11, BRIDGE_TOP, bridgeZ), COLOR.Stone))
 end
 
--- ===== PORTAL (menghadap air mancur di plaza) =====
+-- ===== PORTAL (menghadap Yggdrasil di plaza) =====
 -- Gerbangnya adalah aset 3D di Workspace.Hub["Dungeon Portal"], di luar MapBlockout supaya tidak ikut terhapus.
 -- Jika POS.Portal dipindah, pindahkan juga Model itu. Di sini hanya cahaya di dalam lengkungannya.
 local portal = group("Portal")
 local pcf = CFrame.lookAt(POS.Portal, POS.Plaza)
--- Jalan batu lurus dari tepi plaza (58 stud dari air mancur) sampai ke tengah bukaan gerbang
+-- Jalan batu lurus dari tepi plaza (58 stud dari tengah plaza) sampai ke tengah bukaan gerbang
 local roadStart = POS.Plaza + (POS.Portal - POS.Plaza).Unit * 58
 strip(portal, "PortalRoad", roadStart.X, roadStart.Z, POS.Portal.X, POS.Portal.Z, 14, -0.5, 0.78, COLOR.PlazaDark)
 local WARP_COLOR = Color3.fromRGB(70, 190, 240) -- senada dengan rune di pilar
@@ -406,29 +767,30 @@ for _, side in { -1, 1 } do
 end
 label(expansion, "Expansion Plot", POS.Expansion + Vector3.new(0, 12, 0))
 
--- ===== TAMAN SEMENTARA =====
--- Mengisi kavling cadangan. Untuk membangun di sana, hapus seluruh bagian ini (semua objeknya ada di satu Model)
+-- ===== TAMAN AIR MANCUR =====
+-- Mengisi kavling cadangan. Untuk membangun di sana, pindahkan POS.Fountain dulu, lalu hapus bagian ini
+-- (Model ExpansionPlotGarden) tanpa bagian AIR MANCUR di bawahnya.
 local garden = group("ExpansionPlotGarden")
 local function gardenSpot(x, z) -- x ke arah kios Marrow, -z ke arah jalan plaza
 	return lotCF * CFrame.new(x, 0, z)
 end
--- Batu pijakan dari belakang kios Marrow ke tengah taman
-local stoneFrom, stoneTo = Vector3.new(-125, 0, -55), gardenSpot(6.5, 0).Position
+-- Batu pijakan dari belakang kios Marrow ke pelataran air mancur
+local stoneFrom, stoneTo = Vector3.new(-125, 0, -47.5), gardenSpot(10.5, 0).Position
 for i = 0, 11 do
 	local p = stoneFrom:Lerp(stoneTo, i / 11)
 	local offset = if i % 2 == 0 then 0.6 else -0.6
 	disc(garden, "SteppingStone", p.X + offset, p.Z, 1.6, 0.2, 0.6, COLOR.PlazaDark)
 end
-disc(garden, "GardenCenter", POS.Expansion.X, POS.Expansion.Z, 5, 0.2, 0.6, COLOR.PlazaDark)
+disc(garden, "GardenCenter", POS.Expansion.X, POS.Expansion.Z, 11, 0.2, 0.6, COLOR.PlazaDark)
 for _, t in { { -12.5, 12.5 }, { 12.5, 12.5 }, { -12.5, -12 } } do
 	local p = gardenSpot(t[1], t[2]).Position
-	disc(garden, "SmallTreeTrunk", p.X, p.Z, 0.7, 5, 5, COLOR.Wood)
-	foliage(garden, "SmallTreeCrown", p + Vector3.new(0, 7.5, 0), 7.5, COLOR.Leaf)
+	tree(garden, p.X, p.Z, t[1] * 9 + t[2] * 4, 0.5)
 end
 for _, b in { { -6, 15 }, { 6, 15 }, { 14.5, -14 }, { -15, 5 } } do
-	foliage(garden, "SmallBush", gardenSpot(b[1], b[2]).Position + Vector3.new(0, 0.8, 0), 3.6, COLOR.Bush)
+	local p = gardenSpot(b[1], b[2]).Position
+	bush(garden, p.X, p.Z, b[1] * 20, 0.55)
 end
-for i, f in { { 0, 14.5 }, { 11, -9 }, { -14, -4 } } do
+for i, f in { { 0, 15.2 }, { 11.5, -9 }, { -15, -6.5 } } do
 	local p = gardenSpot(f[1], f[2]).Position
 	disc(garden, "FlowerBed", p.X, p.Z, 2.2, 0.3, 0.6, COLOR.Soil)
 	local petal = ({ COLOR.PinkCloth, COLOR.Gold, COLOR.Egg })[i]
@@ -439,15 +801,15 @@ for i, f in { { 0, 14.5 }, { 11, -9 }, { -14, -4 } } do
 		flower.CastShadow = false
 	end
 end
--- Bangku menghadap ke tengah taman
-for _, cf in { gardenSpot(0, 8.5), gardenSpot(-8.5, 0) * CFrame.Angles(0, math.rad(-90), 0) } do
+-- Bangku menghadap air mancur
+for _, cf in { gardenSpot(0, 12), gardenSpot(-12, 0) * CFrame.Angles(0, math.rad(-90), 0) } do
 	for _, side in { -1, 1 } do
 		box(garden, "BenchLeg", Vector3.new(0.5, 1.4, 1.8), cf * CFrame.new(side * 2.3, 0, 0), COLOR.Wood)
 	end
 	box(garden, "BenchSeat", Vector3.new(6, 0.4, 2), cf * CFrame.new(0, 1.4, 0), COLOR.Wood)
 	box(garden, "BenchBack", Vector3.new(6, 1.6, 0.4), cf * CFrame.new(0, 1.8, 0.8), COLOR.Wood)
 end
-for _, l in { { 8, 7.5 }, { -8, -7.5 } } do
+for _, l in { { 8.5, 8.5 }, { -8.5, -8.5 } } do
 	local cf = gardenSpot(l[1], l[2])
 	box(garden, "LanternPost", Vector3.new(0.6, 5.5, 0.6), cf, COLOR.Wood)
 	local lamp = box(garden, "LanternLight", Vector3.new(1.1, 1.4, 1.1), cf * CFrame.new(0, 5.5, 0), COLOR.Fire, true)
@@ -459,17 +821,19 @@ for _, l in { { 8, 7.5 }, { -8, -7.5 } } do
 	light.Parent = lamp
 end
 
--- ===== KIOS (dipakai kebun dan toko telur) =====
-local function stall(parent, cf, width, depth, clothColor)
-	for _, sx in { -1, 1 } do
-		for _, sz in { -1, 1 } do
-			local post = cf * CFrame.new(sx * (width / 2 - 1), 0, sz * (depth / 2 - 1))
-			box(parent, "StallPost", Vector3.new(1.2, 12, 1.2), post, COLOR.Wood)
-		end
-	end
-	box(parent, "StallCounter", Vector3.new(width - 4, 3.2, 4), cf * CFrame.new(0, 0, depth / 2 - 3), COLOR.Wood)
-	box(parent, "StallRoof", Vector3.new(width + 3, 1, depth + 3), cf * CFrame.new(0, 12, 0), clothColor)
+-- Pagar kayu di dua sisi belakang; sisi jalan plaza dan sisi kios Marrow tetap terbuka
+for _, f in { { -17.4, 17.4, 17.4, 17.4 }, { -17.4, 17.4, -17.4, -12 } } do
+	local a, b = gardenSpot(f[1], f[2]).Position, gardenSpot(f[3], f[4]).Position
+	fence(garden, a.X, a.Z, b.X, b.Z)
 end
+
+-- ===== AIR MANCUR =====
+-- Dulu di tengah plaza, kini di tengah taman. Hanya kolam dan pilarnya yang solid
+local W = POS.Fountain
+local fountain = asset("PROP_Fountain", CFrame.new(W))
+solid(disc(fountain, "FountainBase", W.X, W.Z, 6.5, 2.6, 2.6, COLOR.PlazaDark))
+solid(disc(fountain, "FountainPillar", W.X, W.Z, 1.9, 7.4, 4.8, COLOR.Plaza))
+blocker(disc(fountain, "Pillar", W.X, W.Z, 1.25, 6.8, 5, COLOR.Plaza))
 
 -- ===== KEBUN =====
 local farm = group("Farm")
@@ -481,6 +845,7 @@ for row = -1, 1 do
 		local cf = CFrame.new(F.X + col * 18, -0.2, F.Z + row * 20)
 		local plot = box(farm, "Plot_" .. index, Vector3.new(16, 1, 16), cf, COLOR.Soil)
 		plot:SetAttribute("PlotIndex", index)
+		plot:SetAttribute("PlotTier", if index > 9 then "Premium" else "Standard") -- 9 = Constants.BaseUnlockedPlots
 		plot:AddTag("GardenPlot") -- isi petak ditampilkan src/client/GardenPlots.luau
 	end
 end
@@ -492,7 +857,12 @@ fence(farm, e, n, e, F.Z - 20) -- timur, celah untuk jalan
 fence(farm, e, F.Z + 2, e, s)
 fence(farm, w, s, gateX - 10, s) -- selatan, celah untuk pintu
 fence(farm, gateX + 10, s, e, s)
-stall(farm, CFrame.new(POS.FarmStall), 28, 14, COLOR.GreenCloth)
+-- Kavling 24 x 20 untuk Workspace.Hub.BLD_SeedStore (19,1 x 16,6, tinggi 22,5), meja menghadap kebun (+Z). Modelnya hanya ada
+-- di Studio, di (K.X, 0, K.Z), jadi pindahkan terpisah jika POS.FarmStall berubah. Marrow berdiri di dalam, di belakang meja,
+-- di atas pijakan setinggi 1,8 stud supaya wajahnya terlihat dari depan. Permukaan kavling ini 0,05 stud di atas rumput.
+local K = POS.FarmStall
+box(farm, "SeedStoreLot", Vector3.new(24, 0.8, 20), CFrame.new(K.X, -0.75, K.Z), COLOR.Plaza)
+box(farm, "SeedStoreStep", Vector3.new(5, 1.8, 3), CFrame.new(K.X, 0, K.Z + 1.7), COLOR.Wood)
 for _, h in { { -140, 84 }, { -130, 92 }, { -131, 78 } } do
 	box(farm, "HayBale", Vector3.new(8, 5, 5), CFrame.new(h[1], 0, h[2]) * CFrame.Angles(0, math.rad(30), 0), COLOR.Hay)
 end
@@ -519,10 +889,13 @@ local E = POS.EggShop
 -- Kavling 48 x 36 untuk Workspace.Hub.BLD_EggShop (44 x 33, tinggi 30), pintu ke jalan (+Z). Modelnya hanya ada di Studio,
 -- di (E.X, 0.4, E.Z), jadi pindahkan terpisah jika POS.EggShop berubah. Terasnya 2,6 stud di atas kavling.
 box(shop, "ShopLot", Vector3.new(48, 0.8, 36), CFrame.new(E.X, -0.4, E.Z), COLOR.Plaza)
-for i, o in { { -30.5, -2 }, { 23, 30 }, { 32, 16 } } do
-	disc(shop, "Nest", E.X + o[1], E.Z + o[2], 6, 1.5, 1.5, COLOR.Hay)
-	ball(shop, "Egg_" .. i, Vector3.new(E.X + o[1], 4.5, E.Z + o[2]), 7, COLOR.Egg)
-end
+-- Satu sarang telur melayang di atas atap sebagai papan tanda toko: lebar 14,4 stud, sepertiga lebar bangunan. Alasnya
+-- 3 stud di atas puncak atap (30,4). Gerak naik-turunnya di client (src/client/FloatingProps.client.luau), lewat tag.
+local nest = prop(shop, "PROP_EggNest", CFrame.new(E.X, 33.4, E.Z + 4) * CFrame.Angles(0, math.pi, 0), 1.2)
+ghost(nest)
+nest:SetAttribute("FloatHeight", 0.6) -- stud ke atas dan ke bawah
+nest:SetAttribute("FloatPeriod", 5) -- detik per putaran
+nest:AddTag("FloatingProp")
 fence(shop, E.X - 38, E.Z - 10, E.X - 32, E.Z - 30)
 fence(shop, E.X - 32, E.Z - 30, E.X - 10, E.Z - 34)
 fence(shop, E.X + 30, E.Z - 20, E.X + 44, E.Z)
@@ -578,60 +951,172 @@ box(board, "BoardFloor", Vector3.new(18, 0.9, 14), bcf * CFrame.new(0, -0.5, -4)
 -- Tempat berdiri Toma (Workspace.NPCs.NPC_QuestMaster_Toma, di luar MapBlockout), 6 stud di depan papan
 local npcSpot = bcf * CFrame.new(0, 0, -6)
 disc(board, "QuestNpcSpot", npcSpot.X, npcSpot.Z, 2.5, 0.5, 0.5, COLOR.PlazaDark)
-box(board, "BoardPanel", Vector3.new(13, 5.6, 0.6), bcf * CFrame.new(0, 2.8, 0), COLOR.Soil)
-for _, y in { 2.3, 8.2 } do
-	box(board, "BoardFrame", Vector3.new(13, 0.6, 0.9), bcf * CFrame.new(0, y, 0), COLOR.Wood)
-end
+local boardModel = asset("BLD_AdventurerBoard", bcf * CFrame.new(0, 0.4, 0))
+solid(box(boardModel, "CollisionPanel", Vector3.new(14.6, 12, 1.6), bcf * CFrame.new(0, 0.4, 0), COLOR.Wood))
+solid(box(boardModel, "CollisionBase", Vector3.new(15.9, 0.7, 4), bcf * CFrame.new(0, 0.4, 0), COLOR.Plaza))
+blocker(box(boardModel, "Panel", Vector3.new(13.4, 7.5, 0.4), bcf * CFrame.new(0, 4.7, -0.05), COLOR.Wood))
 for _, side in { -1, 1 } do
-	box(board, "BoardPost", Vector3.new(1.5, 9.8, 1.5), bcf * CFrame.new(side * 7.2, 0, 0), COLOR.Wood)
-	local roofCF = bcf * CFrame.new(0, 9.2, side * 1.15) * CFrame.Angles(math.rad(side * 30), 0, 0)
-	box(board, "BoardRoof", Vector3.new(17, 0.5, 2.9), roofCF, COLOR.RoofClay)
-	-- Lentera menggantung di depan tiang
-	local hook = bcf * CFrame.new(side * 7.2, 7.6, -1.5)
-	box(board, "LanternHook", Vector3.new(0.4, 0.4, 1.8), hook, COLOR.Wood)
-	box(board, "LanternCap", Vector3.new(1.3, 0.3, 1.3), hook * CFrame.new(0, -0.3, -0.4), COLOR.Gold)
-	local lamp = box(board, "LanternLight", Vector3.new(0.9, 1.2, 0.9), hook * CFrame.new(0, -1.5, -0.4), COLOR.Fire, true)
+	local lamp = Instance.new("Attachment")
+	lamp.Name = "LanternLight"
+	lamp.Position = Vector3.new(side * 6.2, 1, 2.2) -- lentera di depan tiang; mesh-nya diputar, jadi depannya +Z
+	lamp.Parent = boardModel.Body
 	local light = Instance.new("PointLight")
 	light.Color = COLOR.Fire
 	light.Brightness = 0.7
 	light.Range = 12
 	light.Parent = lamp
 end
--- Kertas misi: {x, y alas, lebar, tinggi, miring (derajat), warna}
-for _, n in {
-	{ -5, 5.6, 1.9, 2.3, 4, COLOR.PaperYellow },
-	{ -2.5, 5.8, 1.7, 2.1, -5, COLOR.PaperWhite },
-	{ 0.1, 5.5, 2, 2.4, 2, COLOR.PaperBlue },
-	{ 2.8, 5.8, 1.8, 2.1, -3, COLOR.PaperYellow },
-	{ 5.1, 5.6, 1.7, 2.3, 5, COLOR.PaperWhite },
-	{ -4.2, 3.2, 1.8, 2, -4, COLOR.PaperBlue },
-	{ 4.2, 3.2, 1.9, 2, 3, COLOR.PaperYellow },
-} do
-	local cf = bcf * CFrame.new(n[1], n[2], -0.35) * CFrame.Angles(0, 0, math.rad(n[5]))
-	local paper = box(board, "QuestPaper", Vector3.new(n[3], n[4], 0.1), cf, n[6])
-	paper.CanCollide = false
-	paper.CastShadow = false
-end
 label(board, "Adventurer Board", B + Vector3.new(0, 16, 0))
 
 -- ===== POHON DAN SEMAK =====
 local nature = group("Nature")
-for _, t in {
+for i, t in {
 	{ -150, -98 }, { -188, -8 }, { 72, -96 }, { 160, -84 },
 	{ 183, -8 }, { 90, 16 }, { -62, 150 }, { 108, 128 },
 } do
-	disc(nature, "TreeTrunk", t[1], t[2], 1.8, 9, 9, COLOR.Wood)
-	foliage(nature, "TreeCrown", Vector3.new(t[1], 15, t[2]), 16, COLOR.Leaf)
+	tree(nature, t[1], t[2], i * 77, LANDMARK_SCALE.Tree)
 end
-for _, b in {
+for i, b in {
 	{ -26, -68 }, { 26, -68 }, { -26, 76 }, { 26, 76 }, { -70, 32 },
 	{ -78, -108 }, { -28, 152 }, { 28, 152 }, { 102, 106 }, { 104, 142 }, { 118, 92 },
 } do
-	foliage(nature, "Bush", Vector3.new(b[1], 1.5, b[2]), 8, COLOR.Bush)
+	bush(nature, b[1], b[2], i * 103, 1)
+end
+
+-- Bunga kecil di CenterSpring, di kaki empat semak plaza
+for _, b in { { -26, -68 }, { 26, -68 }, { -26, 76 }, { 26, 76 } } do
+	for i, petal in { Color3.fromRGB(255, 196, 214), Color3.fromRGB(255, 244, 200), Color3.fromRGB(206, 190, 255) } do
+		local offset = CFrame.Angles(0, math.rad(i * 120 + b[1]), 0) * Vector3.new(0, 0.55, 5)
+		local flower = ball(nature, "SpringFlower", Vector3.new(b[1], 0, b[2]) + offset, 0.9, petal)
+		flower.CanCollide = false
+		flower.CastShadow = false
+	end
+end
+
+-- ===== TEPI PULAU ALAMI =====
+-- Batu dan akar menutupi tepi lingkaran pulau yang tegak polos, dan gundukan rumput membulatkan sudut kavling
+local edge = group("NaturalEdge")
+local edgeRandom = Random.new(7) -- seed tetap, supaya hasilnya sama setiap dijalankan
+local function rimRock(x, z, baseY)
+	local size = Vector3.new(edgeRandom:NextNumber(13, 21), edgeRandom:NextNumber(8, 13), edgeRandom:NextNumber(10, 15))
+	local top = baseY + edgeRandom:NextNumber(-3.5, 0.6)
+	local tilt = CFrame.Angles(0, edgeRandom:NextNumber(0, math.pi), 0) * CFrame.Angles(0, 0, edgeRandom:NextNumber(-0.35, 0.35))
+	local cf = CFrame.new(x, top - size.Y / 2, z) * tilt
+	lump(edge, "EdgeRock", cf, size, COLOR.Rock:Lerp(COLOR.Stone, edgeRandom:NextNumber(0.1, 0.6)))
+end
+local function root(x, z, out)
+	-- Pangkalnya terkubur, lalu melengkung melewati tepi dan turun ke air di depan batu
+	local side = Vector3.new(-out.Z, 0, out.X) * edgeRandom:NextNumber(-4, 4)
+	local base = Vector3.new(x, 0, z)
+	local points = {
+		base - out * 7 + Vector3.new(0, -1.6, 0),
+		base + out * 2 + Vector3.new(0, 0.2, 0),
+		base + out * 7 + side * 0.5 + Vector3.new(0, -5, 0),
+		base + out * 9 + side + Vector3.new(0, -15, 0),
+	}
+	for i = 1, 3 do
+		local from, to = points[i], points[i + 1]
+		local size = Vector3.new(3.4 - i * 0.5, 3.4 - i * 0.5, (to - from).Magnitude + 4)
+		lump(edge, "EdgeRoot", CFrame.lookAt((from + to) / 2, to), size, COLOR.Wood:Lerp(COLOR.Rock, 0.35))
+	end
+end
+for i, c in ISLAND do
+	local steps = math.round(2 * math.pi * c[3] / 14)
+	for step = 1, steps do
+		local angle = step / steps * 2 * math.pi
+		local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+		local x, z = c[1] + out.X * c[3], c[2] + out.Z * c[3]
+		local exposed = not (math.abs(x) < 14 and z < 0) -- mulut jembatan arena dibiarkan terbuka
+		for j, other in ISLAND do
+			if j ~= i and Vector3.new(x - other[1], 0, z - other[2]).Magnitude < other[3] - 1 then
+				exposed = false
+			end
+		end
+		if exposed then
+			rimRock(x + out.X, z + out.Z, 0)
+			if step % 6 == 0 then
+				root(x, z, out)
+			end
+		end
+	end
+end
+for step = 1, 9 do -- bukit kecil di belakang Egg Shop
+	local angle = step / 9 * 2 * math.pi
+	rimRock(122 + math.cos(angle) * 22, -118 + math.sin(angle) * 22, 5)
+end
+for _, lot in map:GetDescendants() do
+	if lot.Name == "ShopLot" or lot.Name == "HomeLot" or lot.Name == "SeedStoreLot" then
+		for _, sx in { -1, 1 } do
+			for _, sz in { -1, 1 } do
+				local corner = (lot.CFrame * CFrame.new(sx * lot.Size.X / 2, 0, sz * lot.Size.Z / 2)).Position
+				local out = (corner - lot.Position).Unit
+				local ground = COLOR.Grass:Lerp(COLOR.GrassSpring, seasonAt((corner * Vector3.new(1, 0, 1)).Magnitude))
+				lump(edge, "LotGrass", CFrame.new(corner.X, 0, corner.Z), Vector3.new(9, 1.6, 9), ground)
+				local stone = corner + out * 2.5
+				lump(edge, "LotStone", CFrame.new(stone.X, 0.5, stone.Z), Vector3.new(2.6, 2, 2.2), COLOR.Stone:Lerp(COLOR.Plaza, 0.4))
+			end
+		end
+	end
+end
+
+-- ===== LEMBAH =====
+local valley = group("Valley")
+valley.ModelStreamingMode = Enum.ModelStreamingMode.Persistent -- tanpa ini cakrawala bisa kosong di ponsel
+local hillRandom = Random.new(11)
+for rowIndex, row in VALLEY.Rows do
+	for i = 1, row[2] do
+		local angle = (i + rowIndex * 0.5) / row[2] * 2 * math.pi
+		local width = row[3] * hillRandom:NextNumber(0.85, 1)
+		local height = row[4] * hillRandom:NextNumber(0.75, 1.05)
+		local x, z = math.cos(angle) * row[1], math.sin(angle) * row[1]
+		if z < 0 then
+			z -= VALLEY.ArenaBulge * math.max(0, 1 - math.abs(x) / 300)
+		end
+		local center = Vector3.new(x, VALLEY.WaterY, z)
+		-- Lebih panjang searah baris, supaya bukitnya menyambung
+		local facing = CFrame.lookAt(center, Vector3.new(0, VALLEY.WaterY, 0))
+		local size = Vector3.new(width * 1.5, height * 2, width)
+		local shade = row[5]:Lerp(VALLEY.Rows[math.min(rowIndex + 1, #VALLEY.Rows)][5], hillRandom:NextNumber(0, 0.4))
+		lump(valley, "ValleyHill", facing, size, shade)
+		if rowIndex == 1 then
+			-- Satu atau dua pohon per bukit, pangkalnya sedikit terbenam di lereng. Tanpa applySeason, jadi tetap autumn
+			for _ = 1, 1 + i % 2 do
+				local u, v = hillRandom:NextNumber(-0.6, 0.6), hillRandom:NextNumber(-0.5, 0.1)
+				local y = math.sqrt(1 - u * u - v * v) * size.Y / 2
+				local foot = (facing * CFrame.new(u * size.X / 2, y - 2, v * size.Z / 2)).Position
+				local turn = CFrame.Angles(0, hillRandom:NextNumber(0, 2 * math.pi), 0)
+				local far = prop(valley, "PROP_AutumnTree", CFrame.new(foot) * turn, hillRandom:NextNumber(1.2, 1.7))
+				far.CanCollide = false
+				far.CanTouch = false
+				far.CanQuery = false
+				far.CastShadow = false
+			end
+		end
+	end
+end
+
+-- ===== KETAJAMAN VISUAL =====
+-- Kabut tipis dan kontras ringan, supaya tepi bangunan terbaca tanpa menggeser gradien musim. Efek yang tidak ada dilewati.
+-- LightingStyle (Soft) dan PrioritizeLightingQuality (true) sengaja tidak diubah; Lighting.Technology sudah usang.
+local Lighting = game:GetService("Lighting")
+for className, settings in {
+	Atmosphere = { Density = 0.22 },
+	ColorCorrectionEffect = { Contrast = 0.08, Saturation = 0.03 },
+	DepthOfFieldEffect = { Enabled = false },
+} do
+	local effect = Lighting:FindFirstChildOfClass(className)
+	if effect then
+		for property, value in settings do
+			effect[property] = value
+		end
+	end
 end
 
 -- ===== SELESAI =====
 map.WorldPivot = CFrame.new(0, 0, 0)
+if old then
+	old:Destroy() -- baru dihapus di sini, supaya map lama tetap ada jika script gagal di tengah jalan
+end
 map.Parent = workspace
 if SCALE ~= 1 then
 	map:ScaleTo(SCALE)

@@ -11,13 +11,13 @@ Acuan nama resmi area, bangunan, NPC, bibit, mata uang, dan file aset. Teks yang
 
 | Nama resmi | Koordinat pusat (X, Y, Z) | Nama Model | Keterangan |
 |---|---|---|---|
-| Town Plaza | (0, 0, 0) | `MapBlockout.Plaza` | Air mancur dan titik spawn |
+| Town Plaza | (0, 0, 0) | `MapBlockout.Plaza` | Yggdrasil (`MapBlockout.YggdrasilSlot`) dan titik spawn |
 | Magic Circle | (0, 0, 116) | Bagian dari `MapBlockout.AlchemyShop` | Tengah perempatan. **Terkunci, jangan dipindah** |
-| Dungeon Gate | (0, 0, 176) | `Hub["Dungeon Portal"]` | Ujung selatan, segaris dengan air mancur |
+| Dungeon Gate | (0, 0, 176) | `Hub["Dungeon Portal"]` | Ujung selatan, segaris dengan Yggdrasil |
 | Arena | (0, 0, -230) | `MapBlockout.Arena` | Ujung utara, lewat jembatan |
 | Garden | (-130, 0, 20) | `MapBlockout.Farm` | 15 petak, `PlotIndex` 1–15 |
-| Seed Store | (-125, 0, -43) | Bagian dari `MapBlockout.Farm` | Kios Marrow |
-| Expansion Plot | (-112, 0, -107) | `MapBlockout.ExpansionPlot` | Kavling cadangan, kini berisi taman sementara `ExpansionPlotGarden` |
+| Seed Store | (-125, 0, -35.7) | `Hub.BLD_SeedStore` | Kios Marrow, lihat bagian 2 |
+| Expansion Plot | (-112, 0, -107) | `MapBlockout.ExpansionPlot` | Kavling cadangan, kini berisi taman `ExpansionPlotGarden` dengan air mancur `PROP_Fountain` di tengahnya |
 
 ## 2. Bangunan
 
@@ -26,7 +26,8 @@ Acuan nama resmi area, bangunan, NPC, bibit, mata uang, dan file aset. Teks yang
 | Alchemy Shop | (62, 0, 116) | `AlchemyShop` (56 x 48) | `BLD_AlchemyShop` (62, 0.4, 116) | 51,1 x 84 x 42,5 | -X | (52, 116) | Vespera |
 | Seedkeeper's House | (-92, 0, 116) | `PlayerHome` (42 x 32) | `BLD_SeedkeepersHouse` (-94.7, 0.4, 116) | 38 x 22,3 x 27,5 | -Z | (-92, 96) | - |
 | Egg Shop | (115, 0, -50) | `EggShop` (48 x 36) | `BLD_EggShop` (115, 0.4, -50) | 44,2 x 30 x 32,7 | +Z | (115, -38.6) | Pipo |
-| Adventurer Board | (-30, 0, 116) | `AdventurerBoard` | - (masih Part polos) | - | +X | (-16, 116) | Toma |
+| Seed Store | (-125, 0, -35.7) | `Farm.SeedStoreLot` (24 x 20) | `BLD_SeedStore` (-125, 0, -35.7) | 19,1 x 22,5 x 16,6 | Meja +Z | (-125, -21.5) | Marrow |
+| Adventurer Board | (-30, 0, 116) | `AdventurerBoard` | `MapBlockout.BLD_AdventurerBoard` | - | +X | (-16, 116) | Toma |
 
 - Seedkeeper's House adalah rumah pemain.
 - "Adventurer Board" ditulis dengan spasi di teks game, dan `AdventurerBoard` tanpa spasi di kode.
@@ -40,8 +41,8 @@ Semua NPC ada di `Workspace.NPCs`, setinggi 5,6 stud. Koordinat adalah posisi pi
 | Toma | Toma [Quest Master] | `NPC_QuestMaster_Toma` | (-24, 0.5, 116) | +X | View Quests | Depan Adventurer Board |
 | Vespera | Vespera [Alchemy Shop] | `NPC_Alchemist_Vespera` | (65, 3.58, 116) | -X | Mix Potion | Dalam Alchemy Shop |
 | Kael | Kael [Arena Guide] | `NPC_Gladiator_Kael` | (0, 1.3, -225.5) | +Z | Open Arena | Panggung Arena |
-| Pipo | Pipo [Egg & Gacha Keeper] | `NPC_Pets_Pipo` | (122.5, 2.95, -39.2) | +Z | Open Pets | Teras Egg Shop |
-| Marrow | Marrow [Seed Store] | `NPC_Seeds_Marrow` | (-125, 0, -34) | +Z | Buy Seeds | Depan Seed Store |
+| Pipo | Pipo [Egg & Gacha Keeper] | `NPC_Pets_Pipo` | (115, 2.95, -43) | +Z | Open Pets | Teras Egg Shop |
+| Marrow | Marrow [Seed Store] | `NPC_Seeds_Marrow` | (-125, 1.8, -34) | +Z | Buy Seeds | Di dalam Seed Store, di atas pijakan di belakang meja |
 | Lumi | Lumi [Game Guide] | `NPC_Guide_Lumi` | (0, 0.6, 34) | +Z | Talk | Town Plaza |
 
 - Label di game sama untuk teks di atas kepala (`NameTag`, dua baris: nama lalu peran) dan `ObjectText` prompt (satu baris).
@@ -63,7 +64,7 @@ Semua NPC ada di `Workspace.NPCs`, setinggi 5,6 stud. Koordinat adalah posisi pi
 | `PET` | Pet, memakai Id di `PetCatalog` | `pet` | `PET_JadeTurtle.fbx` |
 | `MON` | Monster dan boss dungeon | `monster` | `MON_GloomSlime.fbx` |
 | `BLD` | Bangunan | `building` | `BLD_EggShop.glb` |
-| `PROP` | Benda dan dekorasi | `prop` | `PROP_HayBale.fbx` |
+| `PROP` | Benda dan dekorasi | `prop` | `PROP_HayBale.fbx`, `PROP_Yggdrasil.glb` |
 | `UI` | Ikon UI, dengan pola `UI_<Kelompok>_<Id>` | - | `UI_Seed_CommonSeed.png` |
 
 Khusus NPC, polanya `NPC_<Peran>_<Nama>`:
