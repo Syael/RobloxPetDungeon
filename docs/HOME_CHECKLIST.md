@@ -49,7 +49,7 @@ Beri atribut `HomePreview` = true pada Workspace untuk membuka alur aktif tanpa 
 - [x] Beli tier 2, 3, 4; pilih tier 1 lagi; pivot rumah tidak berubah
 - [x] Pemain di tangga: penukaran menunggu sampai ia menjauh
 - [x] Lepas dan muat ulang profil (penyimpanan memori): tier dan Coins utuh
-- [ ] Play -> Stop -> Play dengan `UseDataStoreInStudio` aktif
+- [x] Play -> Stop -> Play dengan `UseDataStoreInStudio` aktif: migrasi versi 10 ke 11, tier, pilihan, dan Coins utuh, juga setelah flag dimatikan lagi
 - [ ] DataStore gagal menyimpan, lalu autosave berhasil
 
 **Flag aktif, Robux** (setelah Game Pass dibuat dan ID-nya diisi)

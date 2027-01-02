@@ -74,7 +74,7 @@ Berlaku untuk semua Demi-God. Mythic dan Ancient tetap dibeli langsung. Belum ad
 
 - `State` hanya berubah sekali dari `Listed`. Jika DataStore gagal menjawab, hasilnya belum diketahui: jangan refund dulu.
 - Menghapus titipan atau tahanan dan memberi hasilnya harus dalam satu perubahan profil tanpa yield.
-- Titipan, tahanan, dan pemakaian mingguan disimpan di profil. Naikkan `SCHEMA_VERSION` ke 11 saat menambahkannya.
+- Titipan, tahanan, dan pemakaian mingguan disimpan di profil. Naikkan `SCHEMA_VERSION` ke 12 saat menambahkannya (versi 11 dipakai upgrade rumah).
 - Hasil jual tidak dihitung dalam batas Coins harian, tetapi harus dicatat di batas mingguan pasar.
 
 ### Pool Demi-God

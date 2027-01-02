@@ -63,6 +63,7 @@ export type PurchaseSubstitute = { SpeciesId: string, MutationId: string }
 
 export type TopupProduct = {
 	ProductId: number, -- 0 = belum dibuat di Creator Dashboard, produk nonaktif
+	Enabled: boolean, -- false = jendela beli ditolak server dan produk tidak tampil di Shop, walaupun ProductId terisi
 	Reward: TopupReward,
 }
 
@@ -222,15 +223,20 @@ local TRADABLE_TIERS: { [string]: boolean } = {
 }
 table.freeze(TRADABLE_TIERS)
 
+-- Isi true sebelum paket Coins atau Shards pertama kali dijual, dan jangan pernah dikembalikan ke false: mata uang yang
+-- sudah terjual membuat Gacha, bibit, dan Fuse menjadi paid random item, dan saldonya tetap ada walaupun paketnya ditutup.
+local PAID_CURRENCY_SOLD: boolean = false
+
 -- Kunci: nama produk yang dikirim client. Harga Robux diatur di Creator Dashboard, bukan di sini.
 local TOPUP_PRODUCTS: { [string]: TopupProduct } = {
-	PlotExpansion1 = { ProductId = 0, Reward = { PlotTier = 1 } },
-	PlotExpansion2 = { ProductId = 0, Reward = { PlotTier = 2 } },
-	CoinPack = { ProductId = 0, Reward = { Coins = 1000 } },
-	ShardPack = { ProductId = 0, Reward = { Shards = 1500 } },
+	PlotExpansion1 = { ProductId = 0, Enabled = true, Reward = { PlotTier = 1 } },
+	PlotExpansion2 = { ProductId = 0, Enabled = true, Reward = { PlotTier = 2 } },
+	CoinPack = { ProductId = 0, Enabled = false, Reward = { Coins = 1000 } },
+	ShardPack = { ProductId = 0, Enabled = false, Reward = { Shards = 1500 } },
 }
 
-for _, product in TOPUP_PRODUCTS do
+for key, product in TOPUP_PRODUCTS do
+	assert(product.Reward.PlotTier or not product.Enabled or PAID_CURRENCY_SOLD, `{key} butuh PAID_CURRENCY_SOLD`)
 	table.freeze(product.Reward)
 	table.freeze(product)
 end
@@ -341,6 +347,7 @@ local Constants = {
 	WeeklyMythicTradeCap = 5, -- pet Mythic yang boleh diterima per siklus mingguan
 	-- Topup
 	TopupProducts = TOPUP_PRODUCTS,
+	PaidCurrencySold = PAID_CURRENCY_SOLD,
 	MaxedPlotShards = MAXED_PLOT_SHARDS,
 	PurchaseSubstitutes = PURCHASE_SUBSTITUTES,
 	ReferenceRobux = REFERENCE_ROBUX,

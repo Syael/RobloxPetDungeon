@@ -42,9 +42,10 @@ end
 
 local PolicyGuard = {}
 
--- Tidak yield.
+-- Tidak yield. Setelah Coins pernah dijual, true juga selama kebijakannya belum terbaca.
 function PolicyGuard.IsGachaRestricted(player: Player): boolean
 	return player:GetAttribute(Attributes.GachaRestricted) == true
+		or (Constants.PaidCurrencySold and player:GetAttribute(Attributes.CurrencyAllowed) ~= true)
 end
 
 -- Tidak yield. Alasan pemain tidak boleh menukar atau menjual pet, atau nil jika boleh.
@@ -67,7 +68,7 @@ function PolicyGuard.GetCurrencyError(player: Player): string?
 	if player:GetAttribute(Attributes.CurrencyAllowed) == true then
 		return nil
 	end
-	return if PolicyGuard.IsGachaRestricted(player) then "PurchaseRestricted" else "PolicyUnknown"
+	return if player:GetAttribute(Attributes.GachaRestricted) == true then "PurchaseRestricted" else "PolicyUnknown"
 end
 
 Players.PlayerAdded:Connect(refresh)

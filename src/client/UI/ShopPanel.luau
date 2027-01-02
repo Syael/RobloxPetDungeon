@@ -132,7 +132,7 @@ local function createItems(): { Item }
 			"SwiftGrowPass",
 			Constants.SwiftGrowPassId,
 			"Swift Grow Pass",
-			"Newly planted seeds grow 1.4x faster, forever"
+			"Newly planted seeds grow 1.4x faster, forever (except Astral Crown)"
 		)
 	)
 	table.insert(
@@ -147,7 +147,7 @@ local function createItems(): { Item }
 		)
 	)
 	local shards = Constants.TopupProducts.ShardPack
-	if shards and shards.Reward.Shards then
+	if shards and shards.Enabled and shards.Reward.Shards then
 		local text = `{Catalog.Number(shards.Reward.Shards)} Shards`
 		table.insert(
 			items,
@@ -157,7 +157,7 @@ local function createItems(): { Item }
 		)
 	end
 	local coins = Constants.TopupProducts.CoinPack
-	if coins and coins.Reward.Coins then
+	if coins and coins.Enabled and coins.Reward.Coins then
 		local text = `{Catalog.Number(coins.Reward.Coins)} Coins`
 		table.insert(
 			items,

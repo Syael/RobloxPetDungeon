@@ -67,7 +67,7 @@ local function promptPurchase(player: Player, productKey: string): Remotes.Resul
 		return fail("UnknownProduct")
 	end
 	local id = passId or product.ProductId
-	if id == 0 then
+	if id == 0 or (product and not product.Enabled) then
 		return fail("ProductUnavailable")
 	end
 	local lock = promptLocks[player]
