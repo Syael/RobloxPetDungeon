@@ -15,6 +15,8 @@ export type SeedDef = {
     MaxCodexSpecies: number?, -- terkunci setelah Codex pemain berisi sebanyak ini
     IsUntradable: boolean?, -- pet hasil panennya tidak bisa ditukar
     MaxRescuePlants: number?, -- setelah terkunci, tetap boleh ditanam sebanyak ini selama pemain tidak punya pet
+    MinFloor: number?, -- lantai dungeon yang harus pernah dicapai (Profile.HighestFloor)
+    WeeklyLimit: number?, -- pembelian per siklus mingguan; bibit gratis tidak dihitung
     BaseDurationSec: number,
     CurrencyType: CurrencyType,
     Price: number,
@@ -119,7 +121,9 @@ SeedCatalog.Seeds = {
         Id = "DemiGodRitualSeed",
         DisplayName = "Astral Crown",
         TierTag = "DemiGod",
-        Description = "Must grow a full 24h and pass Rain, Sunburst and Spore Night. Can't be sped up. Max 1 active.",
+        Description = "Requires Dungeon Floor 15. Must grow a full 24h and pass Rain, Sunburst and Spore Night. Can't be sped up. Max 1 active.",
+        MinFloor = 15, -- jangan 20: tanpa Demi-God, tim 3 Ancient berhenti di sekitar lantai 18
+        WeeklyLimit = 2, -- 2 x Price = Constants.WeeklyEssenceCap
         BaseDurationSec = 86400,
         CurrencyType = "Essence",
         Price = 12, -- dua ritual per minggu dari Constants.WeeklyEssenceCap
@@ -128,7 +132,7 @@ SeedCatalog.Seeds = {
         TierFloor = "Ancient",
         MaxChronoUses = 0,
         IsRitual = true,
-        TierWeights = { Ancient = 65, DemiGod = 35 }, -- peluang murni, tanpa pity
+        TierWeights = { Ancient = 85, DemiGod = 15 }, -- peluang murni, tanpa pity
     },
 } :: { [string]: SeedDef }
 
@@ -151,6 +155,12 @@ SeedCatalog.SpeedupItems = {
         MinReduceSec = 900,
         MaxReduceSec = 7200,
     },
+}
+
+-- Penyiraman: tanaman tumbuh GrowthBonus lebih cepat selama tanahnya basah. Gratis, tidak berlaku untuk ritual.
+SeedCatalog.Watering = {
+    WetDurationSec = 1200,
+    GrowthBonus = 0.20,
 }
 
 -- Cuaca yang harus dilalui bibit ritual. Gabungan Bit yang sudah selesai disimpan di Plot.RitualSteps,
@@ -207,6 +217,20 @@ function SeedCatalog.IsRitualLimitReached(plots: { { SeedId: string? } }): boole
         end
     end
     return count >= SeedCatalog.MaxActiveRituals
+end
+
+-- false jika lantai yang disyaratkan bibit belum pernah dicapai.
+function SeedCatalog.IsFloorReached(seed: SeedDef, highestFloor: number): boolean
+    return highestFloor >= (seed.MinFloor or 0)
+end
+
+-- Jumlah bibit ini yang sudah dibeli pada siklus mingguan sekarang. now = waktu server.
+function SeedCatalog.GetWeeklyBought(
+    seedId: string,
+    profile: { WeeklySeedsBought: { [string]: number }, WeeklyResetAt: number },
+    now: number
+): number
+    return if now >= profile.WeeklyResetAt then 0 else profile.WeeklySeedsBought[seedId] or 0
 end
 
 -- true jika bibit khusus pemain baru sudah terkunci. codex, pets, dan plots diambil dari profil.
@@ -280,6 +304,24 @@ function SeedCatalog.GetSpeedupReductionSec(itemId: string, remainingSec: number
     end
 
     return math.min(remainingSec, item.FlatReduceSec)
+end
+
+-- now = waktu server. Plot kosong selalu kering.
+function SeedCatalog.IsWet(plot: { WateredUntil: number? }, now: number): boolean
+    return (plot.WateredUntil or 0) > now
+end
+
+-- true jika tanaman masih tumbuh, tanahnya kering, dan bukan ritual.
+function SeedCatalog.NeedsWater(plot: { SeedId: string?, ReadyAt: number?, WateredUntil: number? }, now: number): boolean
+    local def = if plot.SeedId then SeedCatalog.Seeds[plot.SeedId] else nil
+    return def ~= nil and not def.IsRitual and (plot.ReadyAt or 0) > now and not SeedCatalog.IsWet(plot, now)
+end
+
+-- Waktu yang dihemat satu siraman. Langsung dipotong dari ReadyAt, jadi hasilnya sama walaupun pemain keluar.
+function SeedCatalog.GetWaterReductionSec(remainingSec: number): number
+    local config = SeedCatalog.Watering
+    local wholeGrowth = remainingSec * (1 - 1 / (1 + config.GrowthBonus)) -- matang sebelum tanah kering
+    return math.floor(math.clamp(wholeGrowth, 0, config.WetDurationSec * config.GrowthBonus))
 end
 
 function SeedCatalog.RollTier(seedId: string): PetTier

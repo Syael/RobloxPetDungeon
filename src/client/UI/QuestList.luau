@@ -20,7 +20,7 @@ local QuestList = {}
 -- "60 Coins, 1 Meadow Sprout"
 function QuestList.RewardText(coins: number?, shards: number?, seeds: { [string]: number }): string
 	local parts: { string } = {}
-	if coins then
+	if coins and coins > 0 then
 		table.insert(parts, `{coins} Coins`)
 	end
 	if shards then
@@ -39,15 +39,20 @@ function QuestList.Today(): number
 end
 
 local function getStatus(quest: QuestCatalog.Quest, profile: State.Profile): QuestCatalog.QuestStatus
-	return QuestCatalog.GetStatus(quest, profile.Quests[quest.Id], QuestList.Today())
+	-- Siklus mingguan yang sudah lewat baru dihapus server saat ada aksi berikutnya.
+	local isReset = quest.IsWeekly and workspace:GetServerTimeNow() >= profile.WeeklyResetAt
+	return QuestCatalog.GetStatus(quest, if isReset then nil else profile.Quests[quest.Id], QuestList.Today())
 end
 
 local function createRewardIcons(quest: QuestCatalog.Quest): { ImageLabel }
 	local size = UDim2.fromOffset(38, 38)
-	if next(quest.Seeds) ~= nil then
+	if quest.Coins > 0 and next(quest.Seeds) ~= nil then
 		size = UDim2.fromOffset(32, 32) -- Coins dan bibit bersusun di satu kartu
 	end
-	local icons = { CurrencyIcon.Create("Coins", { LayoutOrder = 1, Size = size }) }
+	local icons: { ImageLabel } = {}
+	if quest.Coins > 0 then
+		table.insert(icons, CurrencyIcon.Create("Coins", { LayoutOrder = 1, Size = size }))
+	end
 	for seedId in quest.Seeds do
 		table.insert(icons, SeedIcon.Create(seedId, { LayoutOrder = 2, Size = size }))
 	end
@@ -55,8 +60,13 @@ local function createRewardIcons(quest: QuestCatalog.Quest): { ImageLabel }
 end
 
 -- Menambah kartu semua quest milik npcName (nama Model) ke list. displayName dipakai di notifikasi. Mengembalikan fungsi
--- untuk memperbarui kartunya.
-function QuestList.Add(list: ScrollingFrame, npcName: string, displayName: string): () -> ()
+-- untuk memperbarui kartunya. onTurnIn membuka pemilih pet untuk quest TurnInTier.
+function QuestList.Add(
+	list: ScrollingFrame,
+	npcName: string,
+	displayName: string,
+	onTurnIn: ((quest: QuestCatalog.Quest) -> ())?
+): () -> ()
 	local quests: { QuestCatalog.Quest } = {}
 	local cards: { [string]: CardList.Card } = {}
 	local lastStatus: { [string]: QuestCatalog.QuestStatus } = {}
@@ -71,7 +81,11 @@ function QuestList.Add(list: ScrollingFrame, npcName: string, displayName: strin
 			if not profile then
 				return
 			end
-			if getStatus(quest, profile) == "Complete" then
+			if quest.TurnInTier then
+				if onTurnIn then
+					onTurnIn(quest)
+				end
+			elseif getStatus(quest, profile) == "Complete" then
 				local data = Api.Call(Remotes.Functions.ClaimQuest, quest.Id)
 				if data then
 					-- Coins dari server, karena bisa berkurang oleh batas harian.
@@ -100,6 +114,20 @@ function QuestList.Add(list: ScrollingFrame, npcName: string, displayName: strin
 		end
 		for _, quest in quests do
 			local card, status = cards[quest.Id], getStatus(quest, profile)
+			if quest.TurnInTier then
+				local owned = 0
+				for _, pet in profile.Pets do
+					if pet.TierId == quest.TurnInTier then
+						owned += 1
+					end
+				end
+				card.Text.Text = `{quest.Description}\n`
+					.. `You have: {owned}/{quest.Goal}{if quest.IsWeekly then " · Once a week" else ""}\n`
+					.. `Reward: {QuestList.RewardText(quest.Coins, nil, quest.Seeds)}`
+				card.Button.SetText(if status == "Available" then "Hand in" else "Done")
+				card.Button.SetEnabled(status == "Available" and owned >= quest.Goal)
+				continue
+			end
 			local state = profile.Quests[quest.Id]
 			local progress = if status == "Available" or not state then 0 else state.Progress
 			card.Text.Text = `{quest.Description}\n`

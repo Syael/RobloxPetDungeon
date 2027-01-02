@@ -213,13 +213,21 @@ function Hud.Create(parent: ScreenGui, topbar: Instance, menu: { MenuItem }, qui
 			buttons.Position = UDim2.fromOffset(10, NARROW_MENU_TOP)
 			buttons.Size = UDim2.new(1, -20, 0, 100)
 			grid.CellSize = UDim2.new(0.25, -6, 0, 46)
+			weather.AnchorPoint = Vector2.zero
 			weather.Position = UDim2.fromOffset(10, 11) -- di kiri tombol Map
 		else
 			buttons.AnchorPoint = Vector2.new(0, 0.5)
 			buttons.Position = UDim2.new(0, 10, 0.42, 0)
 			buttons.Size = UDim2.fromOffset(180, menuHeight)
 			grid.CellSize = UDim2.fromOffset(86, 46)
-			weather.Position = UDim2.new(0, 10, 0.42, menuHeight / 2 + 8)
+			if parent.AbsoluteSize.Y < SHORT_SCREEN_HEIGHT then
+				-- Ponsel mendatar: di kiri tombol Map, karena di bawah menu ada joystick
+				weather.AnchorPoint = Vector2.new(1, 0)
+				weather.Position = UDim2.new(1, -114, 0, 11)
+			else
+				weather.AnchorPoint = Vector2.zero
+				weather.Position = UDim2.new(0, 10, 0.42, menuHeight / 2 + 8)
+			end
 		end
 	end
 	parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)

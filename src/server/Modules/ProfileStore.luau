@@ -24,8 +24,8 @@ local STORE_NAME = "PlayerSave_v1" -- profil pemain dan hasil trade
 -- Versi 6: ShowTitle dan AutoReplant.
 -- Versi 7: HeldPurchases.
 -- Versi 8: Seeds, Quests, Buffs, dan HubReturn.
--- Versi 9: Login.
-local SCHEMA_VERSION = 9
+-- Versi 9: Login. Versi 10: WeeklySeedsBought.
+local SCHEMA_VERSION = 10
 local LOCK_RENEW_INTERVAL = 110 -- detik; sedikit di bawah dua kali jeda autosave, jadi lock diperpanjang tiap 2 menit
 local LOCK_WAIT = 60 -- detik menunggu server lain melepas profil
 local LOCK_RETRY = 3
@@ -41,6 +41,7 @@ export type Pet = {
 	MutationId: string?, -- kunci di PetCatalog.MutationMultipliers; nil = tanpa mutasi
 	SizeId: string?, -- kunci di PetCatalog.SizeMultipliers; nil = ukuran normal
 	Untradable: boolean?, -- true = tidak bisa ditukar; nil = bisa
+	MarketHoldUntil: number?, -- os.time() saat pet yang dibeli di pasar boleh dijual lagi; nil = tidak ditahan
 }
 
 export type Plot = {
@@ -50,6 +51,7 @@ export type Plot = {
 	UsedTonic: boolean?,
 	RitualSteps: number?,
 	ChronoUses: number?, -- jumlah ChronoDew yang sudah dipakai pada tanaman ini
+	WateredUntil: number?, -- os.time() saat tanah kering lagi; nil = belum disiram
 }
 
 -- Cuaca yang sudah dilalui satu ritual Demi-God.
@@ -121,6 +123,7 @@ export type Profile = {
 	HeldPurchases: { HeldPurchase }, -- terlama di depan; diserahkan lewat ReleaseHeldPurchases
 	WeeklyCoinPacksBought: number, -- paket Coins dari Robux pada siklus mingguan ini
 	WeeklyShardPacksBought: number, -- paket Shards dari Robux pada siklus mingguan ini
+	WeeklySeedsBought: { [string]: number }, -- bibit ber-WeeklyLimit yang dibeli pada siklus mingguan ini; kunci: SeedId
 	ShowTitle: boolean, -- title tampil di atas kepala
 	AutoReplant: boolean, -- hanya berpengaruh bagi pemilik Royal Keeper Pass
 	InDungeon: boolean, -- lock gacha, fuse, konversi, dan plot; selalu false saat profil dimuat
@@ -247,6 +250,7 @@ local function copyProfile(profile: Profile): Profile
 		HeldPurchases = heldPurchases,
 		WeeklyCoinPacksBought = profile.WeeklyCoinPacksBought,
 		WeeklyShardPacksBought = profile.WeeklyShardPacksBought,
+		WeeklySeedsBought = table.clone(profile.WeeklySeedsBought),
 		ShowTitle = profile.ShowTitle,
 		AutoReplant = profile.AutoReplant,
 		InDungeon = profile.InDungeon,
@@ -323,6 +327,7 @@ local function createPlots(saved: any, unlockedPlots: number): { Plot }
 				UsedTonic = plot.UsedTonic == true,
 				RitualSteps = if type(plot.RitualSteps) == "number" then plot.RitualSteps else 0,
 				ChronoUses = if type(plot.ChronoUses) == "number" then plot.ChronoUses else 0,
+				WateredUntil = if type(plot.WateredUntil) == "number" then plot.WateredUntil else nil,
 			}
 		else
 			plots[index] = {}
@@ -471,6 +476,7 @@ local function createProfile(saved: any): Profile
 		WeeklyShardPacksBought = if type(source.WeeklyShardPacksBought) == "number"
 			then source.WeeklyShardPacksBought
 			else 0,
+		WeeklySeedsBought = createCounts(source.WeeklySeedsBought),
 		ShowTitle = source.ShowTitle ~= false,
 		AutoReplant = source.AutoReplant ~= false,
 		-- Sengaja tidak dibaca dari data tersimpan: sesi dungeon berakhir saat pemain keluar.
@@ -489,6 +495,12 @@ local function resetWeeklyIfDue(profile: Profile): boolean
 	profile.ClaimedMilestoneFloors = {}
 	profile.WeeklyCoinPacksBought = 0
 	profile.WeeklyShardPacksBought = 0
+	profile.WeeklySeedsBought = {}
+	for _, quest in QuestCatalog.Quests do
+		if quest.IsWeekly then
+			profile.Quests[quest.Id] = nil
+		end
+	end
 	-- Maju dari jadwal lama, melewati minggu yang tidak dimainkan.
 	profile.WeeklyResetAt += (math.floor(overdue / WEEK_SECONDS) + 1) * WEEK_SECONDS
 	return true
@@ -948,6 +960,25 @@ function ProfileStore.SpendEssence(player: Player, amount: number): boolean
 	return true
 end
 
+-- Membayar satu bibit Essence dan mencatatnya ke batas mingguan dalam satu langkah. Tidak yield.
+-- false jika profil belum dimuat, saldo kurang, atau limit sudah tercapai. Profil tidak berubah saat gagal.
+function ProfileStore.BuyLimitedSeed(player: Player, seedId: string, essence: number, limit: number): boolean
+	assertAmount(essence)
+	local profile = profiles[player]
+	if not profile then
+		return false
+	end
+	resetWeeklyIfDue(profile)
+	local bought = profile.WeeklySeedsBought[seedId] or 0
+	if bought >= limit or profile.Essence < essence then
+		return false
+	end
+	profile.Essence -= essence
+	profile.WeeklySeedsBought[seedId] = bought + 1
+	notifyChanged(player, profile)
+	return true
+end
+
 -- Memakai satu bibit gratis. false jika profil belum dimuat atau bibitnya tidak ada.
 function ProfileStore.SpendSeed(player: Player, seedId: string): boolean
 	local profile = profiles[player]
@@ -998,7 +1029,10 @@ function ProfileStore.AcceptQuest(player: Player, questId: string): string?
 		return "ProfileNotLoaded"
 	elseif not quest then
 		return "UnknownQuest"
-	elseif QuestCatalog.GetStatus(quest, profile.Quests[questId], os.time() // DAY_SECONDS) ~= "Available" then
+	elseif
+		quest.TurnInTier -- tidak perlu diambil dulu, lihat TurnInQuestPets
+		or QuestCatalog.GetStatus(quest, profile.Quests[questId], os.time() // DAY_SECONDS) ~= "Available"
+	then
 		return "QuestNotAvailable"
 	end
 	profile.Quests[questId] = { Progress = 0 }
@@ -1044,6 +1078,49 @@ function ProfileStore.ClaimQuest(player: Player, questId: string): (string?, num
 	return nil, coins
 end
 
+-- Menyerahkan pet untuk quest TurnInTier dan memberi hadiahnya dalam satu transaksi tanpa yield.
+-- Mengembalikan alasan gagal, atau nil jika berhasil. Profil tidak berubah saat gagal.
+function ProfileStore.TurnInQuestPets(player: Player, questId: string, petIds: { string }): string?
+	local profile = profiles[player]
+	local quest = QuestCatalog.Get(questId)
+	if not profile then
+		return "ProfileNotLoaded"
+	elseif not quest or not quest.TurnInTier then
+		return "UnknownQuest"
+	end
+	resetWeeklyIfDue(profile)
+	local today = os.time() // DAY_SECONDS
+	if QuestCatalog.GetStatus(quest, profile.Quests[questId], today) ~= "Available" then
+		return "QuestNotAvailable"
+	elseif #petIds ~= quest.Goal then
+		return "WrongPetCount"
+	end
+	local seen: { [string]: boolean } = {}
+	for _, petId in petIds do
+		local pet = profile.Pets[petId]
+		if seen[petId] then
+			return "DuplicatePet"
+		elseif not pet then
+			return "PetNotOwned"
+		elseif pet.TierId ~= quest.TurnInTier then
+			return "WrongPetTier"
+		elseif table.find(profile.PartyIds, petId) then
+			return "PetInTeam"
+		end
+		seen[petId] = true
+	end
+	for _, petId in petIds do
+		removePet(profile, petId)
+	end
+	profile.Coins += quest.Coins
+	for seedId, count in quest.Seeds do
+		profile.Seeds[seedId] = (profile.Seeds[seedId] or 0) + count
+	end
+	profile.Quests[questId] = { Progress = quest.Goal, ClaimedDay = today }
+	notifyChanged(player, profile)
+	return nil
+end
+
 -- Memberi hadiah login hari ini dan mencatat klaimnya dalam satu transaksi tanpa yield. Dibayar penuh di luar batas
 -- harian. Mengembalikan alasan gagal, atau nil dan nomor hari (indeks LoginCatalog.Rewards) yang diklaim.
 function ProfileStore.ClaimLogin(player: Player): (string?, number?)
@@ -1080,15 +1157,17 @@ end
 
 -- Memotong Essence dan Shards sekaligus, atau tidak sama sekali.
 -- false jika profil belum dimuat atau salah satunya kurang.
-function ProfileStore.SpendFuseMaterials(player: Player, essence: number, shards: number): boolean
-	assertAmount(essence)
+-- refundShards langsung dikembalikan, tetapi saldo tetap harus cukup untuk shards penuh.
+function ProfileStore.SpendFuseMaterials(player: Player, essence: number, shards: number, refundShards: number): boolean
 	assertAmount(shards)
+	assert(essence == 0 or essence > 0 and essence % 1 == 0, "Essence harus bilangan bulat nol atau lebih")
+	assert(refundShards >= 0 and refundShards <= shards and refundShards % 1 == 0, "Pengembalian tidak sah")
 	local profile = profiles[player]
 	if not profile or profile.Essence < essence or profile.Shards < shards then
 		return false
 	end
 	profile.Essence -= essence
-	profile.Shards -= shards
+	profile.Shards -= shards - refundShards
 	notifyChanged(player, profile)
 	return true
 end

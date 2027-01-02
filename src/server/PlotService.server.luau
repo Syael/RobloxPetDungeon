@@ -1,7 +1,7 @@
 --!strict
 -- PlotService: membagikan satu nomor plot per pemain (maksimal Constants.MaxPlots).
 -- Nomor plot dipasang sebagai atribut "PlotId" di Player, jadi client bisa membacanya.
--- Juga memproses tanam bibit pet, speedup, dan panen di plot tanam pemain (profil Plots, indeks 1 sampai UnlockedPlots).
+-- Juga memproses tanam bibit pet, siram, speedup, dan panen di plot tanam pemain (profil Plots, indeks 1 sampai UnlockedPlots).
 -- Bibit ritual Demi-God siap dipanen setelah waktu tumbuhnya penuh dan melewati semua cuaca di
 -- SeedCatalog.RitualCheckpoints selama pemiliknya ada di server. Waktunya tidak bisa dipercepat. Progresnya disimpan di Plot.RitualSteps.
 -- Pemilik Royal Keeper Pass menanam ulang bibit yang sama saat panen (kecuali ritual), dengan harga dan aturan biasa.
@@ -102,6 +102,16 @@ local function plantCrop(player: Player, plotIndex: number, seedId: string): Rem
 	if SeedCatalog.IsCodexLocked(seed, profile.Codex, profile.Pets, profile.Plots :: any) then
 		return fail("SeedLocked")
 	end
+	if not SeedCatalog.IsFloorReached(seed, profile.HighestFloor) then
+		return fail("SeedFloorLocked")
+	end
+	if
+		seed.WeeklyLimit
+		and not profile.Seeds[seedId]
+		and SeedCatalog.GetWeeklyBought(seedId, profile, os.time()) >= seed.WeeklyLimit
+	then
+		return fail("WeeklySeedLimit")
+	end
 
 	-- Mulai dari sini jangan ada kode yang yield: transaksi harus selesai utuh.
 	-- Bibit gratis dari quest dipakai lebih dulu.
@@ -117,7 +127,10 @@ local function plantCrop(player: Player, plotIndex: number, seedId: string): Rem
 			return fail("InsufficientShards")
 		end
 	elseif seed.CurrencyType == "Essence" then
-		if not ProfileStore.SpendEssence(player, seed.Price) then
+		local isPaid = if seed.WeeklyLimit
+			then ProfileStore.BuyLimitedSeed(player, seedId, seed.Price, seed.WeeklyLimit)
+			else ProfileStore.SpendEssence(player, seed.Price)
+		if not isPaid then
 			return fail("InsufficientEssence")
 		end
 	elseif seed.CurrencyType ~= "Free" then
@@ -196,6 +209,47 @@ local function useSpeedup(player: Player, plotIndex: number, itemId: string): Re
 	return { Ok = true, Data = { PlotIndex = plotIndex, Plot = plotData } }
 end
 
+-- Petak yang masih basah ditolak, jadi satu petak tidak bisa disiram berulang. Statusnya ikut tersimpan di profil.
+local function waterCrop(player: Player, plotIndex: number): Remotes.Result
+	local profile = ProfileStore.Get(player)
+	if not profile then
+		return fail("ProfileNotLoaded")
+	end
+	if profile.InDungeon == true then
+		return fail("InDungeon")
+	end
+	if not isNearGarden(player) then
+		return fail("TooFarFromGarden")
+	end
+	if not isUnlockedPlot(profile, plotIndex) then
+		return fail("InvalidPlot")
+	end
+	local plotData = profile.Plots[plotIndex] -- salinan; disimpan lewat SetPlot
+	if not plotData.SeedId then
+		return fail("PlotEmpty")
+	end
+	local seed = SeedCatalog.GetSeed(plotData.SeedId)
+	if not seed then
+		return fail("UnknownSeed")
+	end
+	if seed.IsRitual then
+		return fail("RitualSeed")
+	end
+	local now = os.time()
+	local readyAt = plotData.ReadyAt or now
+	if readyAt <= now then
+		return fail("AlreadyReady")
+	end
+	if SeedCatalog.IsWet(plotData, now) then
+		return fail("AlreadyWet")
+	end
+	local cut = SeedCatalog.GetWaterReductionSec(readyAt - now)
+	plotData.ReadyAt = readyAt - cut
+	plotData.WateredUntil = now + SeedCatalog.Watering.WetDurationSec
+	assert(ProfileStore.SetPlot(player, plotIndex, plotData), "Siraman gagal disimpan")
+	return { Ok = true, Data = { PlotIndex = plotIndex, Plot = plotData, SavedSec = cut } }
+end
+
 local function harvestCrop(player: Player, plotIndex: number): Remotes.Result
 	local profile = ProfileStore.Get(player)
 	if not profile then
@@ -230,13 +284,17 @@ local function harvestCrop(player: Player, plotIndex: number): Remotes.Result
 	end
 
 	-- Mulai dari sini jangan ada kode yang yield: transaksi harus selesai utuh.
-	assert(ProfileStore.SetPlot(player, plotIndex, nil), "Plot gagal dikosongkan")
+	-- Hasil diundi sebelum plot dikosongkan, supaya error saat mengundi tidak menghilangkan tanaman.
 	local tierId = SeedCatalog.RollTier(seedId)
 	local speciesId = GachaTable.PickSpecies(random:NextNumber(), tierId)
 	-- Mutasi dari cuaca didahulukan; jika tidak dapat, pakai peluang biasa.
 	local mutationId = WeatherService.RollWeatherMutation() or GachaTable.PickMutation(random:NextNumber())
 	local sizeId = GachaTable.PickSize(random:NextNumber())
+	assert(ProfileStore.SetPlot(player, plotIndex, nil), "Plot gagal dikosongkan")
 	local pet, isNew = ProfileStore.AddPet(player, speciesId, mutationId, sizeId, seed.IsUntradable)
+	if seed.IsRitual then
+		task.defer(ProfileStore.Save, player) -- tidak menunggu autosave, supaya hasilnya tidak hilang jika server mati
+	end
 	ProfileStore.ReportQuestEvent(player, "Harvest")
 	-- Lewat plantCrop, jadi harga, cuaca, dan syarat bibit sama dengan menanam sendiri.
 	local replant: Remotes.Result? = nil
@@ -295,6 +353,7 @@ end
 
 Remotes.Functions.PlantCrop.OnServerInvoke = RemoteGuard.Wrap({ Cooldown = 0.3, Args = { isNumber, isString } }, plantCrop)
 Remotes.Functions.UseSpeedup.OnServerInvoke = RemoteGuard.Wrap({ Cooldown = 0.3, Args = { isNumber, isString } }, useSpeedup)
+Remotes.Functions.WaterCrop.OnServerInvoke = RemoteGuard.Wrap({ Cooldown = 0.15, Args = { isNumber } }, waterCrop)
 Remotes.Functions.HarvestCrop.OnServerInvoke = RemoteGuard.Wrap({ Cooldown = 0.3, Args = { isNumber } }, harvestCrop)
 Remotes.Functions.GetPlotState.OnServerInvoke = RemoteGuard.Wrap({ Cooldown = 0.5, Args = {} }, getPlotState)
 

@@ -8,6 +8,7 @@ export type Pet = {
 	MutationId: string?,
 	SizeId: string?,
 	Untradable: boolean?,
+	MarketHoldUntil: number?,
 }
 
 export type Plot = {
@@ -16,6 +17,7 @@ export type Plot = {
 	ReadyAt: number?,
 	RitualSteps: number?,
 	ChronoUses: number?,
+	WateredUntil: number?,
 }
 
 -- Bagian Profile di ProfileStore yang dipakai UI.
@@ -42,6 +44,7 @@ export type Profile = {
 	HeldPurchases: { { Coins: number?, Shards: number? } }, -- paket dibayar yang menunggu diserahkan
 	WeeklyCoinPacksBought: number,
 	WeeklyShardPacksBought: number,
+	WeeklySeedsBought: { [string]: number },
 	ClaimedMilestoneFloors: { number },
 	CurrentFloor: number,
 	HighestFloor: number,

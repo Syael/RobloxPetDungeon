@@ -18,7 +18,8 @@ local Toast = require(script.Parent.Toast)
 local Window = require(script.Parent.Window)
 
 local TICK = 0.5
-local AUTO_REPLANT_HEIGHT = 36
+local TOGGLE_HEIGHT = 36
+local WATER_COLOR = Color3.fromRGB(140, 200, 226)
 local localPlayer = Players.LocalPlayer
 local CELL_SIZE = Vector2.new(102, 104)
 local SEED_TEXT_LEFT = 66 -- piksel; di kanan ikon bibit
@@ -102,6 +103,24 @@ local function getPriceText(seed: SeedCatalog.SeedDef): string
 	return if seed.Price == 0 then "Free" else `{Catalog.Number(seed.Price)}\n{seed.CurrencyType}`
 end
 
+-- Kabar saat ritual mencatat cuaca baru. Jalan walaupun panel tertutup.
+local ritualSteps: { [number]: number } = {}
+State.OnChanged(function(profile)
+	for index, plot in profile.Plots do
+		local seed = if plot.SeedId then SeedCatalog.GetSeed(plot.SeedId) else nil
+		local steps = if seed and seed.IsRitual then plot.RitualSteps or 0 else nil
+		local last = ritualSteps[index]
+		if seed and steps and last then
+			for _, checkpoint in SeedCatalog.RitualCheckpoints do
+				if SeedCatalog.HasRitualStep(steps, checkpoint.Bit) and not SeedCatalog.HasRitualStep(last, checkpoint.Bit) then
+					Toast.Show(`{seed.DisplayName} absorbed {checkpoint.DisplayName} ({getRitualStatus(steps)})`)
+				end
+			end
+		end
+		ritualSteps[index] = steps :: any
+	end
+end)
+
 local GardenPanel = {}
 
 -- Fungsi kedua membuka panel langsung di daftar bibit untuk plot kosong pertama.
@@ -122,9 +141,10 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 			return false
 		end
 		local tier = Catalog.Tiers[data.Pet.TierId]
-		local text = `Harvested {Catalog.PetName(data.Pet)} ({Catalog.TierName(data.Pet.TierId)})`
-		Toast.Show(if data.IsNew then `{text} - new Codex entry!` else text, if tier then tier.Color else nil)
 		local seed = SeedCatalog.GetSeed(data.SeedId)
+		local verb = if seed and seed.IsRitual then `{seed.DisplayName} bloomed:` else "Harvested"
+		local text = `{verb} {Catalog.PetName(data.Pet)} ({Catalog.TierName(data.Pet.TierId)})`
+		Toast.Show(if data.IsNew then `{text} - new Codex entry!` else text, if tier then tier.Color else nil)
 		if data.Replanted and seed then
 			local cost = if seed.Price > 0 and not data.ReplantUsedOwnedSeed then ` (-{Catalog.Number(seed.Price)} {seed.CurrencyType})` else ""
 			Toast.Show(`{seed.DisplayName} replanted{cost}`)
@@ -145,7 +165,11 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 
 	-- Daftar plot
 	local cells: { Cell } = {}
-	local plotsPage = Kit.Scroll({ Parent = window.Body, Size = UDim2.fromScale(1, 1) }, {
+	local plotsPage = Kit.Scroll({
+		Parent = window.Body,
+		Position = UDim2.fromOffset(0, TOGGLE_HEIGHT),
+		Size = UDim2.new(1, 0, 1, -TOGGLE_HEIGHT),
+	}, {
 		Kit.Grid(CELL_SIZE),
 		Kit.Padding(4, 4),
 	})
@@ -153,7 +177,7 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 	local autoReplant = Kit.Button("Auto-Replant", Theme.Card, {
 		Parent = window.Body,
 		Position = UDim2.fromOffset(4, 0),
-		Size = UDim2.fromOffset(170, AUTO_REPLANT_HEIGHT - 4),
+		Size = UDim2.fromOffset(170, TOGGLE_HEIGHT - 4),
 		TextSize = 14,
 		Visible = false,
 	}, function()
@@ -161,6 +185,19 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 		if profile then
 			Api.Call(Remotes.Functions.SetPreference, "AutoReplant", not profile.AutoReplant)
 		end
+	end)
+	-- Cipratan air dan kilau petak Premium di map. Berlaku selama sesi ini.
+	local gardenFx = Kit.Button("Garden FX", Theme.Card, {
+		AnchorPoint = Vector2.new(1, 0),
+		Parent = window.Body,
+		Position = UDim2.new(1, -4, 0, 0),
+		Size = UDim2.fromOffset(120, TOGGLE_HEIGHT - 4),
+		TextSize = 14,
+		Visible = false,
+	}, function()
+		local isOn = localPlayer:GetAttribute(Constants.GardenFxAttribute) ~= false
+		localPlayer:SetAttribute(Constants.GardenFxAttribute, not isOn)
+		refresh()
 	end)
 	for index = 1, Constants.MaxUnlockedPlots do
 		local status = Kit.Label({
@@ -274,7 +311,11 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 		}, { Kit.Create("UITextSizeConstraint", { MaxTextSize = 14, MinTextSize = 9 }) })
 		local function refreshGrowTime()
 			if seed.IsRitual then
-				growTime.Text = `Fixed time {Catalog.Duration(seed.BaseDurationSec)}`
+				local current = State.Get()
+				local weekly = if seed.WeeklyLimit and current
+					then ` · {SeedCatalog.GetWeeklyBought(seed.Id, current, workspace:GetServerTimeNow())}/{seed.WeeklyLimit} this week`
+					else ""
+				growTime.Text = `Fixed time {Catalog.Duration(seed.BaseDurationSec)}{weekly}`
 				return
 			end
 			local weather: any = ReplicatedStorage:GetAttribute("ActiveWeather")
@@ -358,11 +399,21 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 			showPlots()
 		end
 	end)
+	local waterButton = Kit.Button("Water", WATER_COLOR, {
+		LayoutOrder = 3,
+		Size = UDim2.new(1, -10, 0, 48),
+		TextSize = 18,
+	}, function()
+		local data = Api.Call(Remotes.Functions.WaterCrop, plotIndex)
+		if data then
+			Toast.Show(`Plot {data.PlotIndex} watered`)
+		end
+	end)
 	local detailPage = Kit.Scroll({
 		Parent = subPage,
 		Position = UDim2.fromOffset(0, 42),
 		Size = UDim2.new(1, 0, 1, -42),
-	}, { Kit.List(12), Kit.Padding(2, 2), countdown, detailBar.Instance, harvestButton.Instance })
+	}, { Kit.List(12), Kit.Padding(2, 2), countdown, detailBar.Instance, harvestButton.Instance, waterButton.Instance })
 	local ritualText = Kit.Label({
 		LayoutOrder = 4,
 		Parent = detailPage,
@@ -431,7 +482,8 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 					status = `{getSeedName(plot.SeedId)}\n{wait}{getRitualStatus(plot.RitualSteps or 0)}`
 					progress = getRitualProgress(plot, remaining)
 				else
-					status = `{getSeedName(plot.SeedId)}\n{Catalog.Duration(remaining)}`
+					local isDry = SeedCatalog.NeedsWater(plot, workspace:GetServerTimeNow())
+					status = `{getSeedName(plot.SeedId)}\n{Catalog.Duration(remaining)}{if isDry then "\nNeeds water" else ""}`
 					progress = getProgress(plot, remaining)
 				end
 			end
@@ -456,6 +508,15 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 		subTitle.Text = `Plot {plotIndex}: {getSeedName(seedId)}`
 		harvestButton.Instance.Visible = ready
 		ritualText.Visible = ritual
+		local now = workspace:GetServerTimeNow()
+		local needsWater = SeedCatalog.NeedsWater(plot, now)
+		waterButton.Instance.Visible = not ready and not ritual
+		waterButton.SetEnabled(needsWater)
+		waterButton.SetText(
+			if needsWater
+				then `Water (-{Catalog.Duration(SeedCatalog.GetWaterReductionSec(remaining))})`
+				else `Soil is wet for {Catalog.Duration(math.max(0, (plot.WateredUntil or 0) - now))}`
+		)
 		if ritual and seed then
 			local steps = plot.RitualSteps or 0
 			local lines = { Catalog.Odds(seed.TierWeights :: any) }
@@ -503,11 +564,9 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 			view = "Plots"
 		end
 		local hasAutoReplant = localPlayer:GetAttribute(Constants.PassAttributes.RoyalKeeperPass) == true
-		local offset = if hasAutoReplant then AUTO_REPLANT_HEIGHT else 0
-		plotsPage.Position = UDim2.fromOffset(0, offset)
-		plotsPage.Size = UDim2.new(1, 0, 1, -offset)
 		plotsPage.Visible = view == "Plots"
 		autoReplant.Instance.Visible = view == "Plots" and hasAutoReplant
+		gardenFx.Instance.Visible = view == "Plots"
 		subPage.Visible = view ~= "Plots"
 		seedsPage.Visible = view == "Seeds"
 		detailPage.Visible = view == "Detail"
@@ -521,17 +580,32 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 		if view == "Plots" then
 			autoReplant.SetText(`Auto-Replant: {if profile.AutoReplant then "On" else "Off"}`)
 			autoReplant.SetColor(if profile.AutoReplant then Theme.Sage else Theme.Card)
+			local isFxOn = localPlayer:GetAttribute(Constants.GardenFxAttribute) ~= false
+			gardenFx.SetText(`Garden FX: {if isFxOn then "On" else "Off"}`)
+			gardenFx.SetColor(if isFxOn then Theme.Sage else Theme.Card)
 			refreshPlots(profile)
 		elseif view == "Seeds" then
 			subTitle.Text = `Choose a seed for Plot {plotIndex}`
 			for _, entry in plantButtons do
 				local isLocked =
 					SeedCatalog.IsCodexLocked(entry.Seed, profile.Codex, profile.Pets, profile.Plots :: any)
-				local isBlocked = isLocked
-					or (entry.Seed.IsRitual and SeedCatalog.IsRitualLimitReached(profile.Plots :: any))
 				local owned = profile.Seeds[entry.Seed.Id]
+				local isFloorLocked = not SeedCatalog.IsFloorReached(entry.Seed, profile.HighestFloor)
+				local isSoldOut = not owned
+					and entry.Seed.WeeklyLimit ~= nil
+					and SeedCatalog.GetWeeklyBought(entry.Seed.Id, profile, workspace:GetServerTimeNow())
+						>= entry.Seed.WeeklyLimit
+				local isBlocked = isLocked
+					or isFloorLocked
+					or isSoldOut
+					or (entry.Seed.IsRitual and SeedCatalog.IsRitualLimitReached(profile.Plots :: any))
 				entry.Button.SetText(
-					if isLocked then "Locked" elseif owned then `Owned\nx{owned}` else getPriceText(entry.Seed)
+					if isLocked
+						then "Locked"
+						elseif isFloorLocked then `Reach\nFloor {entry.Seed.MinFloor}`
+						elseif owned then `Owned\nx{owned}`
+						elseif isSoldOut then "Weekly\nlimit"
+						else getPriceText(entry.Seed)
 				)
 				entry.RefreshGrowTime()
 				entry.Button.SetEnabled(canAfford(profile, entry.Seed) and not isBlocked)

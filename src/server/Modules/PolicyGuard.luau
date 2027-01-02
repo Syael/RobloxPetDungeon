@@ -1,8 +1,8 @@
 --!strict
 -- PolicyGuard: memeriksa PolicyService sekali per pemain saat masuk, tanpa menahan proses masuk.
 -- Hasilnya disimpan sebagai atribut Player (lihat Constants.PolicyAttributes): client bisa membacanya untuk UI,
--- tetapi perubahan dari client tidak sampai ke server. Atribut kosong = tidak dibatasi.
--- Selama jawabannya belum ada, Gacha dan Trade tetap terbuka, tetapi Coins dan Shards belum bisa dibeli.
+-- tetapi perubahan dari client tidak sampai ke server. Atribut kosong = belum terbaca.
+-- Selama jawabannya belum ada, Gacha tetap terbuka, tetapi trade, pasar, dan pembelian Coins dan Shards tertutup.
 -- Pemeriksaan diulang terus sampai berhasil.
 
 local Players = game:GetService("Players")
@@ -29,7 +29,7 @@ local function refresh(player: Player)
 			local isRestricted = result.ArePaidRandomItemsRestricted
 			player:SetAttribute(Attributes.GachaRestricted, if isRestricted == true then true else nil)
 			player:SetAttribute(Attributes.CurrencyAllowed, if isRestricted == false then true else nil)
-			player:SetAttribute(Attributes.TradeRestricted, if result.IsPaidItemTradingAllowed == false then true else nil)
+			player:SetAttribute(Attributes.TradeRestricted, result.IsPaidItemTradingAllowed ~= true)
 			return
 		end
 		attempt += 1
@@ -47,9 +47,18 @@ function PolicyGuard.IsGachaRestricted(player: Player): boolean
 	return player:GetAttribute(Attributes.GachaRestricted) == true
 end
 
--- Tidak yield.
+-- Tidak yield. Alasan pemain tidak boleh menukar atau menjual pet, atau nil jika boleh.
+function PolicyGuard.GetTradeError(player: Player): string?
+	local isRestricted = player:GetAttribute(Attributes.TradeRestricted)
+	if isRestricted == false then
+		return nil
+	end
+	return if isRestricted == true then "TradeRestricted" else "PolicyUnknown"
+end
+
+-- Tidak yield. true juga selama kebijakannya belum terbaca.
 function PolicyGuard.IsTradeRestricted(player: Player): boolean
-	return player:GetAttribute(Attributes.TradeRestricted) == true
+	return PolicyGuard.GetTradeError(player) ~= nil
 end
 
 -- Tidak yield. Alasan Coins dan Shards tidak boleh dibeli dengan Robux, atau nil jika boleh. Bibit dan Fuse memakai

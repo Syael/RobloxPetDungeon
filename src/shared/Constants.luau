@@ -24,8 +24,13 @@ export type FuseRecipe = {
 	Count: number, -- jumlah bahan, harus tepat
 	ResultTierId: string,
 	EssenceCost: number, -- hangus walaupun gagal
-	ShardCost: number, -- hangus walaupun gagal
+	ShardCost: number, -- hangus walaupun gagal, kecuali FailRefundShards
+	FailRefundShards: number?, -- Shards yang kembali jika gagal, selain satu pet bahan
+	InheritsMutation: boolean?, -- hasil mewarisi mutasi jika semua bahan bermutasi sama
+	Alternate: FuseCost?, -- pilihan bahan lain untuk hasil yang sama; Count-nya harus berbeda
 }
+
+export type FuseCost = { Count: number, EssenceCost: number, ShardCost: number }
 
 export type PlotExpansion = {
 	Tier: number,
@@ -94,11 +99,22 @@ table.freeze(PET_SPECIES)
 
 -- Kunci: tier bahan. Tier yang tidak ada di sini tidak bisa di-fuse.
 local FUSE_RECIPES: { [string]: FuseRecipe } = {
-	Mythic = { Count = 4, ResultTierId = "Ancient", EssenceCost = 4, ShardCost = 600 },
-	Ancient = { Count = 5, ResultTierId = "DemiGod", EssenceCost = 10, ShardCost = 1000 },
+	Mythic = {
+		Count = 4,
+		ResultTierId = "Ancient",
+		EssenceCost = 4,
+		ShardCost = 600,
+		InheritsMutation = true,
+		Alternate = { Count = 6, EssenceCost = 0, ShardCost = 1500 },
+	},
+	-- Mutasi sengaja tidak diwariskan ke Demi-God.
+	Ancient = { Count = 5, ResultTierId = "DemiGod", EssenceCost = 10, ShardCost = 1000, FailRefundShards = 300 },
 }
 
 for _, recipe in FUSE_RECIPES do
+	if recipe.Alternate then
+		table.freeze(recipe.Alternate)
+	end
 	table.freeze(recipe)
 end
 table.freeze(FUSE_RECIPES)
@@ -251,8 +267,8 @@ local Constants = {
 	DemiGodFuseChance = 0.13, -- 13% tanpa pity, soft-fail 1 Ancient
 	-- Pemain per server; harus sama dengan Max Players di Creator Dashboard. Jumlah petak tanam ada di MaxUnlockedPlots.
 	MaxPlots = 1,
-	-- Atribut Player yang diisi PolicyGuard di server. Kosong = tidak dibatasi, kecuali CurrencyAllowed:
-	-- Coins dan Shards hanya boleh dibeli jika nilainya true.
+	-- Atribut Player yang diisi PolicyGuard di server. Kosong = kebijakan belum terbaca. Selama itu Gacha terbuka,
+	-- tetapi trade, pasar (TradeRestricted harus false), dan pembelian Coins dan Shards (CurrencyAllowed harus true) tertutup.
 	PolicyAttributes = table.freeze({
 		GachaRestricted = "GachaRestricted",
 		TradeRestricted = "TradeRestricted",
@@ -267,6 +283,9 @@ local Constants = {
 	BaseUnlockedPlots = 9,
 	MaxUnlockedPlots = 15,
 	PlotExpansions = PLOT_EXPANSIONS,
+	-- Tampilan petak di map, diisi BuildLayout.luau: "Standard" (petak dasar) atau "Premium" (petak dari ekspansi).
+	PlotTierAttribute = "PlotTier",
+	GardenFxAttribute = "GardenFx", -- atribut Player di client; false = efek kebun dimatikan pemain
 	-- Jarak maksimal pemain saat meminta aksi, dalam stud, diperiksa server. GardenRange diukur dari petak terdekat
 	-- dan mencakup kios Marrow.
 	GardenRange = 50,

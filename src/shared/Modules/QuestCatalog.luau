@@ -1,5 +1,5 @@
 --!strict
--- QuestCatalog: daftar quest Toma (sekali klaim) dan Lumi (harian), serta aturan statusnya. Progres disimpan di Profile.Quests dan hanya diubah server.
+-- QuestCatalog: daftar quest Toma (mingguan dan sekali klaim) dan Lumi (harian), serta aturan statusnya. Progres disimpan di Profile.Quests dan hanya diubah server.
 -- Id quest tersimpan di data pemain, jadi jangan diubah. Angka hadiah dan target masih nilai sementara.
 
 export type QuestEvent = "Plant" | "Harvest" | "FloorCleared"
@@ -10,7 +10,9 @@ export type Quest = {
 	Order: number, -- urutan di panel NPC-nya, mulai dari 1
 	DisplayName: string,
 	Description: string,
-	Event: QuestEvent, -- dilaporkan server lewat ProfileStore
+	Event: QuestEvent?, -- dilaporkan server lewat ProfileStore; nil untuk TurnInTier
+	TurnInTier: string?, -- quest langsung selesai dengan menyerahkan Goal pet tier ini, tanpa diambil dulu
+	IsWeekly: boolean?, -- statusnya dihapus saat siklus mingguan profil (WeeklyResetAt) berganti
 	Goal: number,
 	IsDaily: boolean, -- true = bisa diambil lagi pada hari UTC berikutnya setelah diklaim
 	Coins: number, -- ikut dihitung dalam batas Coins harian hanya jika IsDaily
@@ -32,9 +34,22 @@ local NPCS = table.freeze({
 
 local QUESTS: { Quest } = {
 	{
-		Id = "FirstHarvest",
+		Id = "WeeklyMythicTribute",
 		NpcName = NPCS.Toma,
 		Order = 1,
+		DisplayName = "Mythic Tribute",
+		Description = "Hand in 3 Mythic pets.",
+		TurnInTier = "Mythic",
+		IsWeekly = true,
+		Goal = 3,
+		IsDaily = false,
+		Coins = 0,
+		Seeds = { AncientSeed = 1 },
+	},
+	{
+		Id = "FirstHarvest",
+		NpcName = NPCS.Toma,
+		Order = 2,
 		DisplayName = "First Sprout",
 		Description = "Harvest a pet from your garden.",
 		Event = "Harvest",
@@ -46,7 +61,7 @@ local QUESTS: { Quest } = {
 	{
 		Id = "PlantMany",
 		NpcName = NPCS.Toma,
-		Order = 2,
+		Order = 3,
 		DisplayName = "Green Thumb",
 		Description = "Plant 15 seeds.",
 		Event = "Plant",
@@ -58,7 +73,7 @@ local QUESTS: { Quest } = {
 	{
 		Id = "HarvestMany",
 		NpcName = NPCS.Toma,
-		Order = 3,
+		Order = 4,
 		DisplayName = "Growing Family",
 		Description = "Harvest 10 pets from your garden.",
 		Event = "Harvest",
@@ -70,7 +85,7 @@ local QUESTS: { Quest } = {
 	{
 		Id = "ClearManyFloors",
 		NpcName = NPCS.Toma,
-		Order = 4,
+		Order = 5,
 		DisplayName = "Seasoned Delver",
 		Description = "Clear 10 dungeon floors.",
 		Event = "FloorCleared",

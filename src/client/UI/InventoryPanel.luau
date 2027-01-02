@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Constants = require(ReplicatedStorage:WaitForChild("Constants"))
+local MarketCatalog = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("MarketCatalog"))
 local PetCatalog = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("PetCatalog"))
 local Remotes = require(ReplicatedStorage:WaitForChild("RemotesBootstrap"))
 local Api = require(script.Parent.Api)
@@ -24,6 +25,7 @@ local TAB_HEIGHT = 38
 local FOOTER_HEIGHT = 56
 local SKILL_HEIGHT = 56 -- hanya dipakai saat pet yang dipilih punya stat pertarungan
 local TWO_SKILLS_HEIGHT = 100 -- pengganti SKILL_HEIGHT untuk pet dengan dua skill
+local HOLD_LINE_HEIGHT = 16 -- tambahan untuk baris "Market hold"
 local PETS_BUTTON_WIDTH = 92 -- Sell dan Convert di tab Pets
 local SHORT_PAGE = 260 -- di bawah tinggi ini (ponsel mendatar) stat pindah ke samping kartu
 
@@ -81,6 +83,9 @@ end
 local function layoutSkill(skill: TextLabel, scroll: ScrollingFrame)
 	local page = skill.Parent :: Frame
 	local height = if skill:GetAttribute("HasTwoSkills") then TWO_SKILLS_HEIGHT else SKILL_HEIGHT
+	if skill:GetAttribute("HasHold") then
+		height += HOLD_LINE_HEIGHT
+	end
 	if page.AbsoluteSize.Y < SHORT_PAGE then
 		skill.AnchorPoint = Vector2.new(1, 0)
 		skill.Position = UDim2.fromScale(1, 0)
@@ -106,6 +111,11 @@ local function showSkill(skill: TextLabel, scroll: ScrollingFrame, pet: State.Pe
 		for _, petSkill in stats.Skills do
 			table.insert(lines, Catalog.SkillText(petSkill))
 		end
+		local hold = MarketCatalog.GetHoldRemaining(pet, workspace:GetServerTimeNow())
+		if hold > 0 then
+			table.insert(lines, 1, `Market hold: {Catalog.LongDuration(hold)} left`)
+		end
+		skill:SetAttribute("HasHold", hold > 0)
 		skill:SetAttribute("HasTwoSkills", #stats.Skills > 1)
 		skill.Text = table.concat(lines, "\n")
 	end
@@ -308,30 +318,58 @@ local function createTeamPage(page: Frame, requestRefresh: () -> ()): (profile: 
 	end
 end
 
+type FuseOption = { TierId: string, Cost: Constants.FuseCost, Button: Kit.Button }
+
+-- Mutasi yang akan diwarisi hasil fuse, atau nil. Aturannya sama dengan FuseService.
+local function getInheritedMutation(
+	profile: State.Profile,
+	recipe: Constants.FuseRecipe,
+	selected: { [string]: boolean }
+): string?
+	local shared: string? = nil
+	for petId in selected do
+		local pet = profile.Pets[petId]
+		local mutationId = if pet then pet.MutationId or "None" else "None"
+		if mutationId == "None" or (shared and shared ~= mutationId) then
+			return nil
+		end
+		shared = mutationId
+	end
+	return if recipe.InheritsMutation then shared else nil
+end
+
 local function createFusePage(page: Frame, requestRefresh: () -> ()): (profile: State.Profile) -> ()
 	local materialTier = "Mythic"
+	local materialCost: Constants.FuseCost = Constants.FuseRecipes[materialTier]
 	local selected: { [string]: boolean } = {}
 	local selectedCount = 0
-	local recipeButtons: { [string]: Kit.Button } = {}
+	local options: { FuseOption } = {}
 
 	local recipeRow = Kit.Create("Frame", {
 		BackgroundTransparency = 1,
 		Parent = page,
 		Size = UDim2.new(1, 0, 0, 36),
-	}, { Kit.List(8, { FillDirection = Enum.FillDirection.Horizontal }) })
+	}, { Kit.List(6, { FillDirection = Enum.FillDirection.Horizontal }) })
+	local function addOption(tier: Constants.PetTier, recipe: Constants.FuseRecipe, cost: Constants.FuseCost)
+		local button = Kit.Button(
+			`{cost.Count} {tier.DisplayName}\n> {Catalog.TierName(recipe.ResultTierId)}`,
+			Theme.Card,
+			{ LayoutOrder = #options, Parent = recipeRow, Size = UDim2.new(1 / 3, -4, 1, 0), TextSize = 13 },
+			function()
+				materialTier, materialCost = tier.Id, cost
+				selected = {}
+				requestRefresh()
+			end
+		)
+		table.insert(options, { TierId = tier.Id, Cost = cost, Button = button })
+	end
 	for _, tier in Constants.PetTiers do
 		local recipe = Constants.FuseRecipes[tier.Id]
 		if recipe then
-			recipeButtons[tier.Id] = Kit.Button(
-				`{recipe.Count} {tier.DisplayName} > {Catalog.TierName(recipe.ResultTierId)}`,
-				Theme.Card,
-				{ LayoutOrder = tier.Order, Parent = recipeRow, Size = UDim2.new(0.5, -4, 1, 0), TextSize = 15 },
-				function()
-					materialTier = tier.Id
-					selected = {}
-					requestRefresh()
-				end
-			)
+			addOption(tier, recipe, recipe)
+			if recipe.Alternate then
+				addOption(tier, recipe, recipe.Alternate)
+			end
 		end
 	end
 
@@ -349,35 +387,41 @@ local function createFusePage(page: Frame, requestRefresh: () -> ()): (profile: 
 	}, function(petId)
 		if selected[petId] then
 			selected[petId] = nil
-		elseif selectedCount < Constants.FuseRecipes[materialTier].Count then
+		elseif selectedCount < materialCost.Count then
 			selected[petId] = true
 		end
 		requestRefresh()
 	end)
 
 	local fuse = Kit.Button("Fuse", Theme.Sage, footerButtonProps(page), function()
-		local recipe = Constants.FuseRecipes[materialTier]
+		local recipe, count = Constants.FuseRecipes[materialTier], materialCost.Count
+		local profile = State.Get()
 		local petIds: { string } = {}
 		for petId in selected do
 			table.insert(petIds, petId)
 		end
-		if #petIds ~= recipe.Count then
+		if not profile or #petIds ~= count then
 			return
 		end
 		local material, target = Catalog.TierName(materialTier), Catalog.TierName(recipe.ResultTierId)
-		local cost = `{recipe.EssenceCost} Essence and {Catalog.Number(recipe.ShardCost)} Shards`
+		local shardText = `{Catalog.Number(materialCost.ShardCost)} Shards`
+		local cost = if materialCost.EssenceCost > 0
+			then `{materialCost.EssenceCost} Essence and {shardText}`
+			else shardText
+		local mutationId = getInheritedMutation(profile, recipe, selected)
 		local isRisky = recipe.ResultTierId == "DemiGod"
 		local confirmed = Dialog.Ask({
-			Title = `Fuse {recipe.Count} {material} pets?`,
+			Title = `Fuse {count} {material} pets?`,
 			Text = if isRisky
 				then string.format(
-					"%.4g%% chance for a %s. If it fails, you keep 1 random %s and lose the rest. Uses %s either way.",
+					"%.4g%% chance for a %s. Uses %s. If it fails, you get back 1 random %s and %s Shards, and lose the rest.",
 					Constants.DemiGodFuseChance * 100,
 					target,
+					cost,
 					material,
-					cost
+					Catalog.Number(recipe.FailRefundShards or 0)
 				)
-				else `The {recipe.Count} pets become 1 {target}. Uses {cost}.`,
+				else `The {count} pets become 1 {if mutationId then `{mutationId} ` else ""}{target}. Uses {cost}.`,
 			ConfirmText = "Fuse",
 			CancelText = "Not yet",
 		})
@@ -394,7 +438,9 @@ local function createFusePage(page: Frame, requestRefresh: () -> ()): (profile: 
 			local name = Catalog.PetName(data.Pet)
 			Dialog.Ask({
 				Title = if data.Success then "Fusion success!" else "The fusion failed",
-				Text = if data.Success then `{name} joined your pets.` else `{name} was returned to you.`,
+				Text = if data.Success
+					then `{name} joined your pets.`
+					else `{name} and {Catalog.Number(data.RefundShards or 0)} Shards were returned to you.`,
 				ConfirmText = "Okay",
 				SpeciesId = data.Pet.SpeciesId,
 			})
@@ -411,21 +457,29 @@ local function createFusePage(page: Frame, requestRefresh: () -> ()): (profile: 
 			end
 		end
 		local recipe = Constants.FuseRecipes[materialTier]
-		for tierId, button in recipeButtons do
-			button.SetColor(if tierId == materialTier then Theme.Gold else Theme.Card)
+		for _, option in options do
+			option.Button.SetColor(if option.Cost == materialCost then Theme.Gold else Theme.Card)
 		end
+		local mutationId = getInheritedMutation(profile, recipe, selected)
 		rule.Text = if recipe.ResultTierId == "DemiGod"
 			then string.format(
-				"%.4g%% chance. If it fails, you keep 1 random %s.",
+				"%.4g%% chance. Fail: get back 1 %s + %s Shards.",
 				Constants.DemiGodFuseChance * 100,
-				Catalog.TierName(materialTier)
+				Catalog.TierName(materialTier),
+				Catalog.Number(recipe.FailRefundShards or 0)
 			)
-			else "Always succeeds."
-		info.Text = `{selectedCount}/{recipe.Count} selected · Essence {profile.Essence}/{recipe.EssenceCost}\nShards {Catalog.Number(
+			elseif mutationId then `Always succeeds. Result will be {mutationId}.`
+			else "Always succeeds. Same mutation on all pets carries over."
+		local essenceText = if materialCost.EssenceCost > 0
+			then `Essence {profile.Essence}/{materialCost.EssenceCost}`
+			else "No Essence"
+		info.Text = `{selectedCount}/{materialCost.Count} selected · {essenceText}\nShards {Catalog.Number(
 			profile.Shards
-		)}/{Catalog.Number(recipe.ShardCost)}`
+		)}/{Catalog.Number(materialCost.ShardCost)}`
 		fuse.SetEnabled(
-			selectedCount == recipe.Count and profile.Essence >= recipe.EssenceCost and profile.Shards >= recipe.ShardCost
+			selectedCount == materialCost.Count
+				and profile.Essence >= materialCost.EssenceCost
+				and profile.Shards >= materialCost.ShardCost
 		)
 		grid.Refresh(profile, function(pet)
 			return pet.TierId == materialTier

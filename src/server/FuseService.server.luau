@@ -1,6 +1,6 @@
 --!strict
--- FuseService: menggabungkan pet lewat dua jalur saja, sesuai Constants.FuseRecipes:
--- 4 Mythic -> 1 Ancient (pasti) dan 5 Ancient -> 1 DemiGod (peluang tetap, tanpa pity).
+-- FuseService: menggabungkan pet sesuai Constants.FuseRecipes: 4 Mythic dengan Essence atau 6 Mythic tanpa Essence
+-- -> 1 Ancient (pasti), dan 5 Ancient -> 1 DemiGod (peluang tetap, tanpa pity).
 -- Juga mengonversi satu pet Common sampai Mythic menjadi refund Essence, atau menjualnya menjadi Coins.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,7 +25,18 @@ local random = Random.new()
 
 local maxCount = 0
 for _, recipe in Constants.FuseRecipes do
-	maxCount = math.max(maxCount, recipe.Count)
+	maxCount = math.max(maxCount, recipe.Count, if recipe.Alternate then recipe.Alternate.Count else 0)
+end
+
+-- Mutasi yang dimiliki semua pet, atau nil jika berbeda atau tanpa mutasi.
+local function getSharedMutation(pets: { [string]: ProfileStore.Pet }, petIds: { string }): string?
+	local shared = pets[petIds[1]].MutationId
+	for _, petId in petIds do
+		if pets[petId].MutationId ~= shared then
+			return nil
+		end
+	end
+	return if shared ~= "None" then shared else nil
 end
 
 -- Hanya menerima daftar string berurutan yang tidak kosong, paling banyak maxCount.
@@ -79,26 +90,37 @@ local function fusePets(player: Player, petIds: { string }): Remotes.Result
 	if not recipe then
 		return fail("TierNotFusable")
 	end
-	if #petIds ~= recipe.Count then
+	local alternate = recipe.Alternate
+	local cost: Constants.FuseCost? = if #petIds == recipe.Count
+		then recipe
+		elseif alternate and #petIds == alternate.Count then alternate
+		else nil
+	if not cost then
 		return fail("WrongPetCount")
 	end
 
 	-- Mulai dari sini jangan ada kode yang yield: transaksi harus selesai utuh.
-	if not ProfileStore.SpendFuseMaterials(player, recipe.EssenceCost, recipe.ShardCost) then
+	local isFailed = recipe.ResultTierId == "DemiGod" and random:NextNumber() >= Constants.DemiGodFuseChance
+	local refundShards = if isFailed then recipe.FailRefundShards or 0 else 0
+	if not ProfileStore.SpendFuseMaterials(player, cost.EssenceCost, cost.ShardCost, refundShards) then
 		return fail("InsufficientMaterials")
 	end
 
-	if recipe.ResultTierId == "DemiGod" and random:NextNumber() >= Constants.DemiGodFuseChance then
+	if isFailed then
 		-- Gagal: satu Ancient acak tetap milik pemain sebagai kompensasi, sisanya hangus.
 		local consumed = table.clone(petIds)
 		local returnedId = table.remove(consumed, random:NextInteger(1, #consumed)) :: string
 		assert(ProfileStore.RemovePets(player, consumed), "Bahan fuse gagal dihapus")
-		return { Ok = true, Data = { Success = false, Pet = profile.Pets[returnedId], IsNew = false } }
+		return {
+			Ok = true,
+			Data = { Success = false, Pet = profile.Pets[returnedId], IsNew = false, RefundShards = refundShards },
+		}
 	end
 
 	assert(ProfileStore.RemovePets(player, petIds), "Bahan fuse gagal dihapus")
 	local speciesId = GachaTable.PickSpecies(random:NextNumber(), recipe.ResultTierId)
-	local pet, isNew = ProfileStore.AddPet(player, speciesId)
+	local mutationId = if recipe.InheritsMutation then getSharedMutation(profile.Pets, petIds) else nil
+	local pet, isNew = ProfileStore.AddPet(player, speciesId, mutationId)
 	return { Ok = true, Data = { Success = true, Pet = pet, IsNew = isNew } }
 end
 
