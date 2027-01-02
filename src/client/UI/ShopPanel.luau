@@ -118,7 +118,7 @@ local function createItems(): { Item }
 		local previous = Constants.PlotExpansions[index - 1]
 		table.insert(
 			items,
-			createPass(expansion.PassKey, expansion.PassId, `Plot Expansion {index}`, text, if previous then previous.PassKey else nil)
+			createPass(expansion.PassKey, expansion.PassId, expansion.DisplayName, text, if previous then previous.PassKey else nil)
 		)
 	end
 	table.insert(
@@ -223,8 +223,8 @@ function ShopPanel.Create(parent: Instance): Window.Window
 		end)
 		local text = Kit.Label({
 			AutomaticSize = Enum.AutomaticSize.Y, -- kartu ikut meninggi jika keterangannya panjang
-			Position = UDim2.fromOffset(left, 29),
-			Size = UDim2.new(1, -left - 124, 0, 45),
+			LayoutOrder = 2,
+			Size = UDim2.new(1, 0, 0, 45),
 			Text = item.Text,
 			TextColor3 = Theme.TextMuted,
 			TextSize = 14,
@@ -241,13 +241,23 @@ function ShopPanel.Create(parent: Instance): Window.Window
 		}, {
 			Kit.Corner(12),
 			Kit.Stroke(Theme.Wood, 1.5),
-			Kit.Label({
-				FontFace = Theme.Bold,
+			Kit.Create("Frame", {
+				Name = "Info",
+				AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundTransparency = 1,
 				Position = UDim2.fromOffset(left, 8),
-				Size = UDim2.new(1, -left - 124, 0, 20),
-				Text = item.Name,
+				Size = UDim2.new(1, -left - 124, 0, 0),
+			}, {
+				Kit.List(1),
+				Kit.Label({
+					AutomaticSize = Enum.AutomaticSize.Y, -- nama panjang menjadi dua baris di ponsel tegak
+					FontFace = Theme.Bold,
+					LayoutOrder = 1,
+					Size = UDim2.new(1, 0, 0, 20),
+					Text = item.Name,
+				}),
+				text,
 			}),
-			text,
 			button.Instance,
 		})
 		if item.Currency then

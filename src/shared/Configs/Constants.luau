@@ -34,6 +34,7 @@ export type FuseCost = { Count: number, EssenceCost: number, ShardCost: number }
 
 export type PlotExpansion = {
 	PassKey: string, -- kunci di PassAttributes, dikirim client ke PromptPurchase
+	DisplayName: string, -- sama dengan nama Game Pass di Creator Hub
 	PassId: number, -- Game Pass; 0 = belum dibuat, nonaktif
 	AddedPlots: number,
 }
@@ -122,8 +123,8 @@ table.freeze(FUSE_RECIPES)
 -- Game Pass yang menambah petak, urut pembelian. Petaknya dihitung dari kepemilikan pass (PlotService), tidak disimpan di
 -- profil. Harga referensinya di REFERENCE_ROBUX.
 local PLOT_EXPANSIONS: { PlotExpansion } = {
-	{ PassKey = "PlotExpansion1", PassId = 0, AddedPlots = 3 },
-	{ PassKey = "PlotExpansion2", PassId = 0, AddedPlots = 3 },
+	{ PassKey = "PlotExpansion1", DisplayName = "Meadow Plot Expansion", PassId = 2137117058, AddedPlots = 3 },
+	{ PassKey = "PlotExpansion2", DisplayName = "Sanctuary Estate Expansion", PassId = 2136877423, AddedPlots = 3 },
 }
 
 for _, expansion in PLOT_EXPANSIONS do
