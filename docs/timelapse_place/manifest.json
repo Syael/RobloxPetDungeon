@@ -1,0 +1,71 @@
+{
+  "project": "Pet Dungeon Farm: Repeat",
+  "updated": "2027-01-02",
+  "video": { "width": 1920, "height": 1080, "fps": 30, "holdSeconds": 4, "fadeSeconds": 0.5 },
+  "shots": {
+    "aerial": "Seluruh pulau dan lembah dari tenggara (shot utama)",
+    "gate": "Dari gerbang dungeon ke Yggdrasil",
+    "eggshop": "Depan Egg Shop",
+    "arena": "Dari pintu arena ke patung",
+    "farm": "Kebun ke arah Yggdrasil"
+  },
+  "frameStatusValues": ["todo", "captured"],
+  "milestones": [
+    {
+      "order": 10, "id": "blockout", "title": "Placeholder Part", "date": "2027-01-01",
+      "commit": "878d027",
+      "summary": "Pulau melayang, jalan, dan area hub dari Part polos.",
+      "recreate": "Jalankan BuildLayout.luau dari commit ini; sembunyikan semua Model di Workspace.Hub.",
+      "shots": ["aerial", "gate"], "frameStatus": "todo"
+    },
+    {
+      "order": 20, "id": "buildings", "title": "Bangunan hub menjadi aset 3D", "date": "2027-01-02",
+      "commit": "d2b367e",
+      "summary": "Gerbang dungeon, rumah, Alchemy Shop, dan Egg Shop menggantikan blok; BuildLayout.luau menyiapkan kavlingnya.",
+      "recreate": "Jalankan BuildLayout.luau dari commit ini; sembunyikan PROP_Yggdrasil dan BLD_SeedStore.",
+      "shots": ["aerial", "gate", "eggshop", "arena"], "frameStatus": "todo"
+    },
+    {
+      "order": 30, "id": "arena_modular", "title": "Arena bertembok modular", "date": "2027-01-02",
+      "commit": null,
+      "summary": "Satu segmen tembok .glb diulang BuildLayout.luau mengelilingi arena, dengan pintu di selatan dan celah di utara; anglo, pagar jembatan, dan prop lain ikut diganti.",
+      "recreate": "Bandingkan shot arena pada milestone 20 dengan versi sekarang; patungnya dibuat skala 1 (LANDMARK_SCALE.Statue = 1).",
+      "shots": ["aerial", "arena"], "frameStatus": "todo"
+    },
+    {
+      "order": 40, "id": "season_gradient", "title": "Yggdrasil dan gradien Autumn ke Spring", "date": "2027-01-02",
+      "commit": null,
+      "summary": "Pohon abadi hijau di tengah plaza, lalu rumput dan daun berubah bertahap sampai autumn di tepi pulau.",
+      "recreate": "Versi sekarang dengan LANDMARK_SCALE semuanya 1; sembunyikan Valley dan NaturalEdge.",
+      "shots": ["aerial", "gate", "farm"], "frameStatus": "todo"
+    },
+    {
+      "order": 50, "id": "landmark_scale", "title": "Skala landmark", "date": "2027-01-02",
+      "commit": null,
+      "summary": "Yggdrasil dibesarkan ke 89 stud, patung arena ke 21 stud, dan pohon latar ke 30 stud.",
+      "recreate": "Versi sekarang; sembunyikan Valley dan NaturalEdge, serta sarang telur di atap Egg Shop.",
+      "shots": ["aerial", "gate", "arena"], "frameStatus": "todo"
+    },
+    {
+      "order": 60, "id": "eggshop_nest", "title": "Sarang telur melayang dan Pipo", "date": "2027-01-02",
+      "commit": null,
+      "summary": "Tiga sarang di tanah menjadi satu yang melayang di atas atap; Pipo berdiri di tengah depan pintu.",
+      "recreate": "Versi sekarang; sembunyikan Valley dan NaturalEdge.",
+      "shots": ["aerial", "eggshop"], "frameStatus": "todo"
+    },
+    {
+      "order": 70, "id": "valley", "title": "Lembah autumn", "date": "2027-01-02",
+      "commit": null,
+      "summary": "Tiga baris bukit mengelilingi pulau dan menyambung gradien musim; tepi pulau dihaluskan dengan batu dan akar.",
+      "recreate": "Versi sekarang apa adanya.",
+      "shots": ["aerial", "gate", "eggshop", "arena", "farm"], "frameStatus": "todo"
+    },
+    {
+      "order": 80, "id": "phone_qa", "title": "QA ponsel", "date": "2027-01-02",
+      "commit": null,
+      "summary": "Kamera, prompt, dan tampilan diuji di simulator ponsel Studio. Uji di ponsel sungguhan belum dilakukan.",
+      "recreate": "Tangkapan simulator Galaxy A06 mendatar, dengan versi sekarang.",
+      "shots": ["aerial"], "frameStatus": "todo"
+    }
+  ]
+}
