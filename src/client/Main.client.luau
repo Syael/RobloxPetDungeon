@@ -1,11 +1,13 @@
 --!strict
 -- Main: titik masuk client. Memasang UI, mengambil profil awal, dan meneruskan pembaruan dari server.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local AreaCatalog = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("AreaCatalog"))
+local HomeCatalog = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("HomeCatalog"))
 local Remotes = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("RemotesBootstrap"))
 local AreaTransition = require(script.Parent:WaitForChild("World"):WaitForChild("AreaTransition"))
 local DungeonPortal = require(script.Parent:WaitForChild("World"):WaitForChild("DungeonPortal"))
@@ -17,6 +19,7 @@ local Dialog = require(UI.Dialog)
 local DungeonPanel = require(UI.DungeonPanel)
 local GachaPanel = require(UI.GachaPanel)
 local GardenPanel = require(UI.GardenPanel)
+local HomePanel = require(UI.HomePanel)
 local Hud = require(UI.Hud)
 local InventoryPanel = require(UI.InventoryPanel)
 local Kit = require(UI.Kit)
@@ -63,6 +66,7 @@ local shop = ShopPanel.Create(panelScreen)
 local quests = QuestPanel.Create(panelScreen)
 local lumi = LumiPanel.Create(panelScreen)
 local alchemy = AlchemyPanel.Create(panelScreen, openFuse)
+local home = if HomeCatalog.IsEnabled() then HomePanel.Create(panelScreen) else nil
 local menu: { Hud.MenuItem } = {
 	{ Text = "Garden", Color = Theme.Sage, OnClick = garden.Toggle },
 	{ Text = "Gacha", Color = Theme.Gold, OnClick = gacha.Toggle },
@@ -133,6 +137,10 @@ local npcActions: { [string]: () -> () } = {
 
 local npcBusy = false -- dialog NPC masih terbuka; prompt lain diabaikan
 ProximityPromptService.PromptTriggered:Connect(function(prompt)
+	if home and not npcBusy and prompt.Parent and CollectionService:HasTag(prompt.Parent, HomeCatalog.PromptTag) then
+		home.Open()
+		return
+	end
 	local npcs = workspace:FindFirstChild("NPCs")
 	local model = prompt:FindFirstAncestorOfClass("Model")
 	while model and model.Parent ~= npcs do

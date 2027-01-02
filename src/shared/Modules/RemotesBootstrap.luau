@@ -82,6 +82,8 @@ local Remotes = {
 		ClaimLogin = getFunction("ClaimLogin"),
 		BuyPotion = getFunction("BuyPotion"),
 		TravelToArea = getFunction("TravelToArea"),
+		BuyHomeTier = getFunction("BuyHomeTier"),
+		SetHomeStyle = getFunction("SetHomeStyle"),
 	},
 }
 

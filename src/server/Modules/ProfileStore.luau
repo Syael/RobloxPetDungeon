@@ -11,6 +11,7 @@ local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Constants = require(ReplicatedStorage.Configs.Constants)
+local HomeCatalog = require(ReplicatedStorage.Configs.HomeCatalog)
 local LoginCatalog = require(ReplicatedStorage.Configs.LoginCatalog)
 local PetCatalog = require(ReplicatedStorage.Configs.PetCatalog)
 local QuestCatalog = require(ReplicatedStorage.Configs.QuestCatalog)
@@ -24,8 +25,8 @@ local STORE_NAME = "PlayerSave_v1" -- profil pemain dan hasil trade
 -- Versi 6: ShowTitle dan AutoReplant.
 -- Versi 7: HeldPurchases.
 -- Versi 8: Seeds, Quests, Buffs, dan HubReturn.
--- Versi 9: Login. Versi 10: WeeklySeedsBought.
-local SCHEMA_VERSION = 10
+-- Versi 9: Login. Versi 10: WeeklySeedsBought. Versi 11: HomeTier dan HomeStyle.
+local SCHEMA_VERSION = 11
 local LOCK_RENEW_INTERVAL = 110 -- detik; sedikit di bawah dua kali jeda autosave, jadi lock diperpanjang tiap 2 menit
 local LOCK_WAIT = 60 -- detik menunggu server lain melepas profil
 local LOCK_RETRY = 3
@@ -124,6 +125,8 @@ export type Profile = {
 	WeeklyCoinPacksBought: number, -- paket Coins dari Robux pada siklus mingguan ini
 	WeeklyShardPacksBought: number, -- paket Shards dari Robux pada siklus mingguan ini
 	WeeklySeedsBought: { [string]: number }, -- bibit ber-WeeklyLimit yang dibeli pada siklus mingguan ini; kunci: SeedId
+	HomeTier: number, -- tier rumah yang dibeli dengan Coins, mulai dari 1; tier dari Game Pass tidak dicatat di sini
+	HomeStyle: number, -- tier rumah yang dipilih untuk tampil; 0 = tertinggi yang dimiliki
 	ShowTitle: boolean, -- title tampil di atas kepala
 	AutoReplant: boolean, -- hanya berpengaruh bagi pemilik Royal Keeper Pass
 	InDungeon: boolean, -- lock gacha, fuse, konversi, dan plot; selalu false saat profil dimuat
@@ -251,6 +254,8 @@ local function copyProfile(profile: Profile): Profile
 		WeeklyCoinPacksBought = profile.WeeklyCoinPacksBought,
 		WeeklyShardPacksBought = profile.WeeklyShardPacksBought,
 		WeeklySeedsBought = table.clone(profile.WeeklySeedsBought),
+		HomeTier = profile.HomeTier,
+		HomeStyle = profile.HomeStyle,
 		ShowTitle = profile.ShowTitle,
 		AutoReplant = profile.AutoReplant,
 		InDungeon = profile.InDungeon,
@@ -477,6 +482,8 @@ local function createProfile(saved: any): Profile
 			then source.WeeklyShardPacksBought
 			else 0,
 		WeeklySeedsBought = createCounts(source.WeeklySeedsBought),
+		HomeTier = if type(source.HomeTier) == "number" then math.clamp(source.HomeTier, 1, #HomeCatalog.Homes) else 1,
+		HomeStyle = if type(source.HomeStyle) == "number" then math.clamp(source.HomeStyle, 0, #HomeCatalog.Homes) else 0,
 		ShowTitle = source.ShowTitle ~= false,
 		AutoReplant = source.AutoReplant ~= false,
 		-- Sengaja tidak dibaca dari data tersimpan: sesi dungeon berakhir saat pemain keluar.
@@ -1340,6 +1347,36 @@ function ProfileStore.SetPlot(player: Player, plotIndex: number, plot: Plot?): b
 		return false
 	end
 	profile.Plots[plotIndex] = if plot then table.clone(plot) else {}
+	notifyChanged(player, profile)
+	return true
+end
+
+-- Membayar Coins dan mencatat tier rumah, sekaligus atau tidak sama sekali. Tidak yield. Mengembalikan alasan gagal, atau
+-- nil. Urutan tier dan kepemilikan Game Pass diperiksa HomeRules. Rumah baru langsung tampil.
+function ProfileStore.BuyHomeTier(player: Player, tier: number, costCoins: number): string?
+	assertAmount(costCoins)
+	local profile = profiles[player]
+	if not profile then
+		return "ProfileNotLoaded"
+	elseif profile.HomeTier >= tier then
+		return "AlreadyOwned"
+	elseif profile.Coins < costCoins then
+		return "InsufficientCoins"
+	end
+	profile.Coins -= costCoins
+	profile.HomeTier = tier
+	profile.HomeStyle = 0
+	notifyChanged(player, profile)
+	return nil
+end
+
+-- false jika profil belum dimuat. Kepemilikan tier diperiksa pemanggil.
+function ProfileStore.SetHomeStyle(player: Player, tier: number): boolean
+	local profile = profiles[player]
+	if not profile then
+		return false
+	end
+	profile.HomeStyle = tier
 	notifyChanged(player, profile)
 	return true
 end

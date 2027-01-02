@@ -168,6 +168,7 @@ Awalan hanya untuk Model dan objek yang dicari langsung. Part di dalamnya memaka
 | `Workspace.NPCs` | Enam NPC | Studio |
 | `Workspace.MapBlockout` | `Environment`, `Buildings`, `Props`, `Arena`, `Garden`, `PlayerPlots` | `BuildLayout.luau`, dihapus dan dibuat ulang |
 | `ServerStorage.MapAssets` | Template prop: `Buildings`, `Props`, `Foliage`, `Arena` | Studio |
+| `ServerStorage.MapAssets.Homes` | Rumah tier 2-4: `PLT_HarvestCottage`, `PLT_GroveManor`, `PLT_GoldenBoughLodge` | `BuildHomes.luau` (blockout) |
 | `ServerStorage.Archive` | Skrip lama yang tidak dipakai | Studio |
 
 ### Nama lama ke nama baru (2 Januari 2027)

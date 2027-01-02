@@ -49,6 +49,10 @@ local MESSAGES: { [string]: string } = {
 	WeeklyBuyLimit = "You reached this week's market purchase limit for this tier.",
 	QuestNotComplete = "This quest isn't finished yet.",
 	BuffLimit = "You can't stack this potion any longer.",
+	-- Rumah
+	HomeClosed = "Home upgrades aren't open yet.",
+	HomeUnavailable = "This home isn't ready yet.",
+	HomeTierLocked = "Get the previous home first.",
 	-- Teleport antar area
 	TravelCooldown = "Wait a moment before traveling again.",
 	NeedMorePets = "You need more pets to enter.",

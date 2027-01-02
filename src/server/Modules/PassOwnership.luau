@@ -9,8 +9,9 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Constants = require(ReplicatedStorage.Configs.Constants)
+local HomeCatalog = require(ReplicatedStorage.Configs.HomeCatalog)
 
-export type PassKey = "SwiftGrowPass" | "RoyalKeeperPass"
+export type PassKey = "SwiftGrowPass" | "RoyalKeeperPass" | "HomeTier2Pass" | "HomeTier3Pass" | "HomeTier4Pass"
 
 local MAX_ATTEMPTS = 3
 local RETRY_DELAY = 2
@@ -19,9 +20,18 @@ local RETRY_DELAY = 2
 local PASS_IDS: { [PassKey]: number } = {
 	SwiftGrowPass = Constants.SwiftGrowPassId,
 	RoyalKeeperPass = Constants.RoyalKeeperPassId,
+	HomeTier2Pass = HomeCatalog.Homes[2].PassId,
+	HomeTier3Pass = HomeCatalog.Homes[3].PassId,
+	HomeTier4Pass = HomeCatalog.Homes[4].PassId,
 }
 
-local owners: { [PassKey]: { [Player]: boolean } } = { SwiftGrowPass = {}, RoyalKeeperPass = {} }
+local owners: { [PassKey]: { [Player]: boolean } } = {
+	SwiftGrowPass = {},
+	RoyalKeeperPass = {},
+	HomeTier2Pass = {},
+	HomeTier3Pass = {},
+	HomeTier4Pass = {},
+}
 local changedCallbacks: { (player: Player) -> () } = {}
 
 Players.PlayerRemoving:Connect(function(player)

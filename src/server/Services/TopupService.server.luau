@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Constants = require(ReplicatedStorage.Configs.Constants)
+local HomeRules = require(ServerScriptService.Modules.HomeRules)
 local PassOwnership = require(ServerScriptService.Modules.PassOwnership)
 local PolicyGuard = require(ServerScriptService.Modules.PolicyGuard)
 local ProfileStore = require(ServerScriptService.Modules.ProfileStore)
@@ -76,6 +77,10 @@ local function promptPurchase(player: Player, productKey: string): Remotes.Resul
 	if passId then
 		if PassOwnership.Has(player, productKey :: PassOwnership.PassKey) then
 			return fail("AlreadyOwned")
+		end
+		local reason = HomeRules.GetPassError(player, productKey)
+		if reason then
+			return fail(reason)
 		end
 	else
 		local reward = product.Reward

@@ -49,6 +49,8 @@ export type Profile = {
 	CurrentFloor: number,
 	HighestFloor: number,
 	InDungeon: boolean,
+	HomeTier: number, -- tier dari Coins saja; lihat HomeCatalog.GetOwnedTier
+	HomeStyle: number,
 	ShowTitle: boolean,
 	AutoReplant: boolean,
 }

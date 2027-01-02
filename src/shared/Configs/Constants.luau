@@ -250,6 +250,9 @@ local REFERENCE_ROBUX: { [string]: number } = {
 	PlotExpansion2 = 299,
 	SwiftGrowPass = 249,
 	RoyalKeeperPass = 199,
+	HomeTier2Pass = 99,
+	HomeTier3Pass = 249,
+	HomeTier4Pass = 449,
 	CoinPack = 49,
 	ShardPack = 79,
 }
@@ -347,6 +350,9 @@ local Constants = {
 	PassAttributes = table.freeze({
 		SwiftGrowPass = "OwnsSwiftGrowPass",
 		RoyalKeeperPass = "OwnsRoyalKeeperPass",
+		HomeTier2Pass = "OwnsHomeTier2Pass", -- Game Pass ID-nya di HomeCatalog
+		HomeTier3Pass = "OwnsHomeTier3Pass",
+		HomeTier4Pass = "OwnsHomeTier4Pass",
 	} :: { [string]: string }),
 	RoyalKeeperSpeedBonus = 0.1, -- 10% dari StarterPlayer.CharacterWalkSpeed
 	TitleAttribute = "Title", -- atribut Player yang diisi TitleService; kosong = belum punya title
