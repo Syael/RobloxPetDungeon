@@ -123,8 +123,8 @@ table.freeze(FUSE_RECIPES)
 -- Game Pass yang menambah petak, urut pembelian. Petaknya dihitung dari kepemilikan pass (PlotService), tidak disimpan di
 -- profil. Harga referensinya di REFERENCE_ROBUX.
 local PLOT_EXPANSIONS: { PlotExpansion } = {
-	{ PassKey = "PlotExpansion1", DisplayName = "Meadow Plot Expansion", PassId = 2137117058, AddedPlots = 3 },
-	{ PassKey = "PlotExpansion2", DisplayName = "Sanctuary Estate Expansion", PassId = 2136877423, AddedPlots = 3 },
+	{ PassKey = "PlotExpansion1", DisplayName = "Plot Expansion Lv1", PassId = 2137117058, AddedPlots = 3 },
+	{ PassKey = "PlotExpansion2", DisplayName = "Plot Expansion Lv2", PassId = 2136877423, AddedPlots = 3 },
 }
 
 for _, expansion in PLOT_EXPANSIONS do

@@ -1557,6 +1557,12 @@ end
 
 -- ===== SELESAI =====
 map.WorldPivot = CFrame.new(0, 0, 0)
+-- Dikunci supaya seluruh map tidak ikut terseret saat diklik di viewport. Tetap bisa dipilih lewat Explorer.
+for _, d in map:GetDescendants() do
+	if d:IsA("BasePart") then
+		d.Locked = true
+	end
+end
 if old then
 	old:Destroy() -- baru dihapus di sini, supaya map lama tetap ada jika script gagal di tengah jalan
 end
