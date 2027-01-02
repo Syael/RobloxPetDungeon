@@ -344,8 +344,8 @@ local Constants = {
 	PaidCurrencySold = PAID_CURRENCY_SOLD,
 	PurchaseSubstitutes = PURCHASE_SUBSTITUTES,
 	ReferenceRobux = REFERENCE_ROBUX,
-	SwiftGrowPassId = 0, -- Game Pass; 0 = belum dibuat, nonaktif
-	RoyalKeeperPassId = 0, -- Game Pass; 0 = belum dibuat, nonaktif
+	SwiftGrowPassId = 2137074755, -- Game Pass
+	RoyalKeeperPassId = 2136783534, -- Game Pass
 	-- Atribut Player yang diisi PassOwnership di server; true = memiliki pass.
 	PassAttributes = table.freeze({
 		SwiftGrowPass = "OwnsSwiftGrowPass",
