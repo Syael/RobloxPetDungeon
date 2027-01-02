@@ -29,6 +29,13 @@ for _, entry in Constants.SizeWeights do
 	assert(PetCatalog.SizeMultipliers[entry.Id], `Ukuran tidak dikenal: {entry.Id}`)
 end
 
+for _, egg in Constants.GachaEggs do
+	assert(next(egg.Weights), `Telur {egg.Id} belum punya bobot`)
+	for tierId in egg.Weights do
+		assert(orderByTier[tierId], `Tier tidak dikenal di telur {egg.Id}: {tierId}`)
+	end
+end
+
 local pityOrder = orderByTier[Constants.GachaPityTierId]
 
 local function assertAlpha(alpha: number)
@@ -57,9 +64,9 @@ end
 
 local GachaTable = {}
 
-function GachaTable.PickTier(alpha: number, pity: number, luck: number): string
+function GachaTable.PickTier(alpha: number, egg: Constants.GachaEgg, pity: number, luck: number): string
 	assertAlpha(alpha)
-	local weights, total = GachaOdds.GetWeights(pity, luck)
+	local weights, total = GachaOdds.GetWeights(egg, pity, luck)
 	local remaining = alpha * total
 	local picked = ""
 	for index, tier in Constants.PetTiers do

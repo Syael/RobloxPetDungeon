@@ -11,7 +11,16 @@ export type PetTier = {
 	Order: number,
 	DisplayName: string,
 	Color: Color3,
-	GachaWeight: number, -- peluang relatif saat gacha; 0 = tidak ada di pool gacha
+}
+
+export type GachaEgg = {
+	Id: string, -- dikirim client ke RollGacha; harga dan bobotnya selalu dibaca server dari sini
+	DisplayName: string,
+	TierTag: string, -- warna kartu di UI; tidak memengaruhi hasil
+	Currency: "Coins" | "Essence",
+	Price: number,
+	HasPity: boolean,
+	Weights: { [string]: number }, -- kunci: Id tier; tier yang tidak ditulis tidak bisa keluar
 }
 
 export type PetSpecies = {
@@ -68,21 +77,67 @@ export type TopupProduct = {
 }
 
 -- Urut dari tier terendah ke tertinggi. Order harus sama dengan posisi di daftar.
--- Total GachaWeight = 1000, jadi 1 poin = 0,1%.
--- Ancient dan DemiGod hanya bisa didapat dari fuse, jadi GachaWeight-nya harus tetap 0.
 local PET_TIERS: { PetTier } = {
-	{ Id = "Common", Order = 1, DisplayName = "Common", Color = Color3.fromRGB(190, 190, 190), GachaWeight = 500 },
-	{ Id = "Uncommon", Order = 2, DisplayName = "Uncommon", Color = Color3.fromRGB(95, 200, 95), GachaWeight = 250 },
-	{ Id = "Rare", Order = 3, DisplayName = "Rare", Color = Color3.fromRGB(70, 140, 255), GachaWeight = 210 },
-	{ Id = "Mythic", Order = 4, DisplayName = "Mythic", Color = Color3.fromRGB(235, 60, 90), GachaWeight = 40 },
-	{ Id = "Ancient", Order = 5, DisplayName = "Ancient", Color = Color3.fromRGB(255, 175, 40), GachaWeight = 0 },
-	{ Id = "DemiGod", Order = 6, DisplayName = "Demi-God", Color = Color3.fromRGB(255, 240, 150), GachaWeight = 0 },
+	{ Id = "Common", Order = 1, DisplayName = "Common", Color = Color3.fromRGB(190, 190, 190) },
+	{ Id = "Uncommon", Order = 2, DisplayName = "Uncommon", Color = Color3.fromRGB(95, 200, 95) },
+	{ Id = "Rare", Order = 3, DisplayName = "Rare", Color = Color3.fromRGB(70, 140, 255) },
+	{ Id = "Mythic", Order = 4, DisplayName = "Mythic", Color = Color3.fromRGB(235, 60, 90) },
+	{ Id = "Ancient", Order = 5, DisplayName = "Ancient", Color = Color3.fromRGB(255, 175, 40) },
+	{ Id = "DemiGod", Order = 6, DisplayName = "Demi-God", Color = Color3.fromRGB(255, 240, 150) },
 }
 
 for _, tier in PET_TIERS do
 	table.freeze(tier)
 end
 table.freeze(PET_TIERS)
+
+-- Telur Gacha, urut dari yang termurah. Total bobot tiap telur = 1000, jadi 1 poin = 0,1%.
+-- Ancient dan DemiGod hanya dari bibit dan Fuse, jadi jangan dimasukkan ke sini. Harga saling terkait: satu Mythic butuh
+-- sekitar 5.650 Coins di Uncommon Egg dan 6.000 Coins di Rare Egg, lebih mahal dari bibit karena tanpa menunggu.
+-- Hanya satu telur yang boleh memakai pity, karena profil menyimpan satu hitungan (GachaPity).
+local GACHA_EGGS: { GachaEgg } = {
+	{
+		Id = "CommonEgg",
+		DisplayName = "Common Egg",
+		TierTag = "Common",
+		Currency = "Coins",
+		Price = 100,
+		HasPity = false,
+		Weights = { Common = 800, Uncommon = 180, Rare = 20 },
+	},
+	{
+		Id = "UncommonEgg",
+		DisplayName = "Uncommon Egg",
+		TierTag = "Uncommon",
+		Currency = "Coins",
+		Price = 250,
+		HasPity = true,
+		Weights = { Common = 500, Uncommon = 250, Rare = 210, Mythic = 40 },
+	},
+	{
+		Id = "RareEgg",
+		DisplayName = "Rare Egg",
+		TierTag = "Rare",
+		Currency = "Coins",
+		Price = 900,
+		HasPity = false,
+		Weights = { Rare = 850, Mythic = 150 },
+	},
+	{
+		Id = "MythicEgg",
+		DisplayName = "Mythic Egg",
+		TierTag = "Mythic",
+		Currency = "Essence",
+		Price = 6,
+		HasPity = false,
+		Weights = { Mythic = 1000 },
+	},
+}
+for _, egg in GACHA_EGGS do
+	table.freeze(egg.Weights)
+	table.freeze(egg)
+end
+table.freeze(GACHA_EGGS)
 
 -- Dibangun dari PetCatalog, jadi daftar spesies hanya ada di satu tempat. Urut tier, lalu BasePower.
 -- Id spesies tersimpan di data pemain, jadi jangan diubah.
@@ -364,10 +419,10 @@ local Constants = {
 	WeeklyCoinPackCap = 4,
 	WeeklyShardPackCap = 3,
 	StartingCoins = 500,
-	GachaCost = 250,
+	GachaEggs = GACHA_EGGS,
 	MutationWeights = MUTATION_WEIGHTS,
 	SizeWeights = SIZE_WEIGHTS,
-	-- Hard pity: gacha ke-GachaPityLimit pasti GachaPityTierId ke atas jika sebelumnya belum dapat.
+	-- Pity hanya untuk telur dengan HasPity. Hard pity: gacha ke-GachaPityLimit pasti GachaPityTierId ke atas jika sebelumnya belum dapat.
 	GachaPityLimit = 10,
 	GachaPityTierId = "Rare",
 	-- Soft pity: setelah gagal beruntun sebanyak GachaSoftPityStart, bobot tier pity ke atas

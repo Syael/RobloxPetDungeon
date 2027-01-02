@@ -41,7 +41,7 @@ Semua NPC ada di `Workspace.NPCs`, setinggi 5,6 stud. Koordinat adalah posisi pi
 | Toma | Toma [Quest Master] | `NPC_QuestMaster_Toma` | (-24, 0.5, 116) | +X | View Quests | Depan Adventurer Board |
 | Vespera | Vespera [Alchemy Shop] | `NPC_Alchemist_Vespera` | (65, 3.58, 116) | -X | Mix Potion | Dalam Alchemy Shop |
 | Kael | Kael [Arena Guide] | `NPC_Gladiator_Kael` | (0, 1.3, -219) | +Z | Open Arena | Panggung Arena |
-| Pipo | Pipo [Egg & Gacha Keeper] | `NPC_Pets_Pipo` | (115, 2.95, -43) | +Z | Open Pets | Teras Egg Shop |
+| Pipo | Pipo [Egg & Gacha Keeper] | `NPC_Pets_Pipo` | (115, 2.95, -43) | +Z | Gacha & Pets | Teras Egg Shop |
 | Marrow | Marrow [Seed Store] | `NPC_Seeds_Marrow` | (-118, 1.8, -84.3) | +Z | Buy Seeds | Di dalam Seed Store, di atas pijakan di belakang meja |
 | Lumi | Lumi [Game Guide] | `NPC_Guide_Lumi` | (0, 0.6, 34) | +Z | Talk | Town Plaza |
 

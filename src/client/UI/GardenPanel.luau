@@ -13,6 +13,7 @@ local Remotes = require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("
 local SeedCatalog = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("SeedCatalog"))
 local Api = require(script.Parent.Api)
 local Catalog = require(script.Parent.Catalog)
+local CurrencyIcon = require(script.Parent.CurrencyIcon)
 local Kit = require(script.Parent.Kit)
 local SeedIcon = require(script.Parent.SeedIcon)
 local State = require(script.Parent.State)
@@ -89,21 +90,16 @@ local function getSeedName(seedId: string): string
 	return if seed then seed.DisplayName else seedId
 end
 
-local function canAfford(profile: State.Profile, seed: SeedCatalog.SeedDef): boolean
-	if profile.Seeds[seed.Id] then
-		return true
-	elseif seed.CurrencyType == "Coins" then
-		return profile.Coins >= seed.Price
-	elseif seed.CurrencyType == "Shards" then
-		return profile.Shards >= seed.Price
-	elseif seed.CurrencyType == "Essence" then
-		return profile.Essence >= seed.Price
+-- Mata uang yang masih kurang untuk menanam bibit ini; 0 jika cukup, gratis, atau bibitnya sudah dimiliki.
+local function getMissing(profile: State.Profile, seed: SeedCatalog.SeedDef): number
+	if profile.Seeds[seed.Id] or seed.CurrencyType == "Free" then
+		return 0
 	end
-	return true
-end
-
-local function getPriceText(seed: SeedCatalog.SeedDef): string
-	return if seed.Price == 0 then "Free" else `{Catalog.Number(seed.Price)}\n{seed.CurrencyType}`
+	local balance = if seed.CurrencyType == "Coins"
+		then profile.Coins
+		elseif seed.CurrencyType == "Shards" then profile.Shards
+		else profile.Essence
+	return math.max(0, seed.Price - balance)
 end
 
 -- Kabar saat ritual mencatat cuaca baru. Jalan walaupun panel tertutup.
@@ -139,7 +135,7 @@ local function isNearPlot(index: number): boolean
 	return false
 end
 
--- Teks tombol jika bibit belum bisa ditanam, atau nil. Kekurangan uang diperiksa terpisah lewat canAfford.
+-- Teks tombol jika bibit belum bisa ditanam, atau nil. Kekurangan uang diperiksa terpisah lewat getMissing.
 local function getSeedBlock(profile: State.Profile, seed: SeedCatalog.SeedDef): string?
 	if SeedCatalog.IsCodexLocked(seed, profile.Codex, profile.Pets, profile.Plots :: any) then
 		return "Locked"
@@ -217,7 +213,7 @@ function GardenPanel.Create(parent: Instance): (Window.Window, Controls)
 		local profile = State.Get()
 		local seedId = localPlayer:GetAttribute(Constants.SelectedSeedAttribute)
 		local seed = if type(seedId) == "string" then SeedCatalog.GetSeed(seedId) else nil
-		if not profile or not seed or getSeedBlock(profile, seed) or not canAfford(profile, seed) then
+		if not profile or not seed or getSeedBlock(profile, seed) or getMissing(profile, seed) > 0 then
 			return nil, ""
 		end
 		return seed, getCostText(profile, seed)
@@ -367,7 +363,16 @@ function GardenPanel.Create(parent: Instance): (Window.Window, Controls)
 	})
 
 	-- Pilih bibit
-	local plantButtons: { { Seed: SeedCatalog.SeedDef, Button: Kit.Button, RefreshGrowTime: () -> () } } = {}
+	type SeedRow = {
+		Seed: SeedCatalog.SeedDef,
+		Button: Kit.Button,
+		PriceIcon: GuiObject?, -- nil untuk bibit gratis
+		PriceText: TextLabel,
+		Missing: TextLabel,
+		RefreshGrowTime: () -> (),
+	}
+	local plantButtons: { SeedRow } = {}
+	local hasEssenceNote = false
 	local seedsPage = Kit.Scroll({
 		Parent = subPage,
 		Position = UDim2.fromOffset(0, 42),
@@ -375,9 +380,9 @@ function GardenPanel.Create(parent: Instance): (Window.Window, Controls)
 	}, { Kit.List(8), Kit.Padding(2, 2) })
 	for index, seed in seeds do
 		local plant = Kit.Button(
-			getPriceText(seed),
+			"Plant",
 			Theme.Sage,
-			{ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0, 53), Size = UDim2.fromOffset(86, 48) },
+			{ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 32), Size = UDim2.fromOffset(92, 40), TextSize = 14 },
 			function()
 				if seedTarget then
 					if plantSeed(seedTarget, seed) then
@@ -414,7 +419,44 @@ function GardenPanel.Create(parent: Instance): (Window.Window, Controls)
 			local label = if hasTonic then "Tonic boost:" elseif hasBonus then "Weather boost:" else "Base time"
 			growTime.Text = `{label} {Catalog.Duration(duration)}`
 		end
-		table.insert(plantButtons, { Seed = seed, Button = plant, RefreshGrowTime = refreshGrowTime })
+		-- Harga di atas tombol, dengan ikon mata uangnya
+		local currency: CurrencyIcon.Currency? = if seed.CurrencyType == "Free" then nil else seed.CurrencyType :: any
+		local price, priceText = CurrencyIcon.Amount(currency or "Coins", 1)
+		price.AnchorPoint = Vector2.new(1, 0)
+		price.Position = UDim2.new(1, -10, 0, 8)
+		local priceIcon = price:FindFirstChildWhichIsA("ImageLabel")
+		if not currency and priceIcon then
+			priceIcon:Destroy()
+			priceIcon = nil
+		end
+		local missing = Kit.Label({
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -6, 0, 76),
+			Size = UDim2.fromOffset(104, 18),
+			TextColor3 = Theme.TextMuted,
+			TextScaled = true,
+			TextXAlignment = Enum.TextXAlignment.Center,
+		}, { Kit.Create("UITextSizeConstraint", { MaxTextSize = 13, MinTextSize = 9 }) })
+		table.insert(plantButtons, {
+			Seed = seed,
+			Button = plant,
+			PriceIcon = priceIcon,
+			PriceText = priceText,
+			Missing = missing,
+			RefreshGrowTime = refreshGrowTime,
+		})
+		if seed.CurrencyType == "Essence" and not hasEssenceNote then
+			hasEssenceNote = true
+			Kit.Label({
+				AutomaticSize = Enum.AutomaticSize.Y,
+				LayoutOrder = index * 2 - 1,
+				Parent = seedsPage,
+				Size = UDim2.new(1, -10, 0, 0),
+				Text = "These seeds cost Essence. Earn it by clearing Dungeon floors or converting Mythic pets.",
+				TextColor3 = Theme.TextMuted,
+				TextSize = 14,
+			})
+		end
 		ReplicatedStorage:GetAttributeChangedSignal("ActiveWeather"):Connect(refreshGrowTime)
 		refreshGrowTime()
 		local tier = Catalog.Tiers[seed.TierTag]
@@ -422,7 +464,7 @@ function GardenPanel.Create(parent: Instance): (Window.Window, Controls)
 			Name = seed.Id,
 			BackgroundColor3 = Theme.Card,
 			BorderSizePixel = 0,
-			LayoutOrder = index,
+			LayoutOrder = index * 2, -- nomor ganjil untuk keterangan Essence
 			Parent = seedsPage,
 			Size = UDim2.new(1, -10, 0, if seed.Description then 164 else 106),
 		}, {
@@ -453,7 +495,9 @@ function GardenPanel.Create(parent: Instance): (Window.Window, Controls)
 				TextSize = 14,
 				TextYAlignment = Enum.TextYAlignment.Top,
 			}),
+			price,
 			plant.Instance,
+			missing,
 		})
 		if seed.Description then
 			Kit.Label({
@@ -685,11 +729,18 @@ function GardenPanel.Create(parent: Instance): (Window.Window, Controls)
 				entry.Button.SetText(
 					if block
 						then block
-						elseif seedTarget then if owned then `Owned\nx{owned}` else getPriceText(entry.Seed)
-						else `{if entry.Seed.Id == selectedId then "Selected" else "Select"}\n{getCostText(profile, entry.Seed)}`
+						elseif seedTarget then "Plant"
+						elseif entry.Seed.Id == selectedId then "Selected"
+						else "Select"
 				)
+				entry.PriceText.Text = getCostText(profile, entry.Seed)
+				if entry.PriceIcon then
+					entry.PriceIcon.Visible = owned == nil
+				end
+				local lack = getMissing(profile, entry.Seed)
+				entry.Missing.Text = if block == nil and lack > 0 then `Need {Catalog.Number(lack)} more` else ""
 				entry.RefreshGrowTime()
-				entry.Button.SetEnabled(canAfford(profile, entry.Seed) and block == nil)
+				entry.Button.SetEnabled(lack <= 0 and block == nil)
 			end
 		elseif plot and seedId then
 			refreshDetail(profile, plot, seedId)

@@ -1,5 +1,5 @@
 --!strict
--- GachaOdds: bobot tier gacha setelah pity dan luck. Dipakai GachaTable di server untuk mengundi dan GachaPanel
+-- GachaOdds: bobot tier satu telur gacha setelah pity dan luck. Dipakai GachaTable di server untuk mengundi dan GachaPanel
 -- untuk menampilkan peluang, jadi angka di layar selalu sama dengan peluang sebenarnya.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,7 +14,16 @@ end
 local pityOrder = orderByTier[Constants.GachaPityTierId]
 local luckOrder = orderByTier[Constants.GachaLuckTierId]
 
+local eggsById: { [string]: Constants.GachaEgg } = {}
+for _, egg in Constants.GachaEggs do
+	eggsById[egg.Id] = egg
+end
+
 local GachaOdds = {}
+
+function GachaOdds.GetEgg(eggId: string): Constants.GachaEgg?
+	return eggsById[eggId]
+end
 
 -- Atribut Player "Luck" dipasang server; perubahan dari client tidak sampai ke server.
 function GachaOdds.GetLuck(player: Player): number
@@ -23,16 +32,17 @@ function GachaOdds.GetLuck(player: Player): number
 end
 
 -- Bobot tiap tier (urutan sama dengan PetTiers) dan totalnya untuk undian berikutnya.
-function GachaOdds.GetWeights(pity: number, luck: number): ({ number }, number)
+-- pity diabaikan untuk telur tanpa HasPity.
+function GachaOdds.GetWeights(egg: Constants.GachaEgg, pity: number, luck: number): ({ number }, number)
 	assert(luck == luck, "luck tidak boleh NaN")
 	local multiplier = math.clamp(luck, 1, Constants.GachaMaxLuck)
-	local guaranteed = pity + 1 >= Constants.GachaPityLimit
-	local softSteps = math.max(0, pity - Constants.GachaSoftPityStart + 1)
+	local guaranteed = egg.HasPity and pity + 1 >= Constants.GachaPityLimit
+	local softSteps = if egg.HasPity then math.max(0, pity - Constants.GachaSoftPityStart + 1) else 0
 	local softPity = 1 + softSteps * Constants.GachaSoftPityStep
 	local weights: { number } = {}
 	local total = 0
 	for index, tier in Constants.PetTiers do
-		local weight = tier.GachaWeight
+		local weight = egg.Weights[tier.Id] or 0
 		if tier.Order >= luckOrder then
 			weight *= multiplier
 		end

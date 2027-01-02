@@ -34,6 +34,7 @@ local MESSAGES: { [string]: string } = {
 	WeeklySeedLimit = "Weekly limit reached for this seed.",
 	RitualSeed = "A ritual plant can't be sped up.",
 	ChronoLimitReached = "No Chrono Dew uses left on this plant.",
+	UnknownEgg = "This egg is not available.",
 	GachaRestricted = "Gacha is not available in your region.",
 	TooFarFromPlot = "Walk up to the plot first.",
 	TooFarAway = "Move closer first.",
