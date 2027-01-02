@@ -55,7 +55,8 @@ Dialog.Mount(createScreen("Dialogs", 3))
 Toast.Mount(createScreen("Toasts", 5))
 AreaTransition.Start(hudScreen, createScreen("AreaCover", 4, Enum.ScreenInsets.None))
 
-local garden, openSeeds = GardenPanel.Create(panelScreen)
+local garden, gardenControls = GardenPanel.Create(panelScreen)
+local openSeeds = gardenControls.OpenSeeds
 local gacha = GachaPanel.Create(panelScreen)
 local inventory, openPetTab = InventoryPanel.Create(panelScreen)
 local function openFuse()
@@ -158,7 +159,7 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt)
 	end
 end)
 
-GardenPlots.Start()
+GardenPlots.Start(gardenControls)
 DungeonPortal.Start(function()
 	-- Gerbang pindah place setelah place Dungeon ada. Di dalam area Dungeon, atau selama place itu belum ada, run dimainkan
 	-- di panel.

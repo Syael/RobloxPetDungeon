@@ -288,10 +288,12 @@ local Constants = {
 	PlotExpansions = PLOT_EXPANSIONS,
 	-- Tampilan petak di map, diisi BuildLayout.luau: "Standard" (petak dasar) atau "Premium" (petak dari ekspansi).
 	PlotTierAttribute = "PlotTier",
+	PlotTag = "GardenPlot", -- tag petak kebun di map; nomornya di atribut PlotIndex
+	SelectedSeedAttribute = "SelectedSeed", -- atribut Player di client: Id bibit yang dipilih untuk ditanam
 	GardenFxAttribute = "GardenFx", -- atribut Player di client; false = efek kebun dimatikan pemain
-	-- Jarak maksimal pemain saat meminta aksi, dalam stud, diperiksa server. GardenRange diukur dari petak terdekat
-	-- dan mencakup kios Marrow (pembeli di depan mejanya sekitar 67 stud dari petak).
-	GardenRange = 72,
+	-- Jarak maksimal pemain saat meminta aksi, dalam stud, diperiksa server. PlotRange diukur dari tepi petak yang dipakai,
+	-- jadi tanam, siram, panen, dan speedup hanya bisa di petak itu sendiri.
+	PlotRange = 14,
 	InteractRange = 20,
 	-- Dungeon. Essence dari dungeon dibatasi WeeklyEssenceCap per siklus mingguan.
 	MaxFloors = 25,

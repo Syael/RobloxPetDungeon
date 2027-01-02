@@ -35,7 +35,7 @@ local MESSAGES: { [string]: string } = {
 	RitualSeed = "A ritual plant can't be sped up.",
 	ChronoLimitReached = "No Chrono Dew uses left on this plant.",
 	GachaRestricted = "Gacha is not available in your region.",
-	TooFarFromGarden = "You're too far from your garden. Use the Map to get there.",
+	TooFarFromPlot = "Walk up to the plot first.",
 	TooFarAway = "Move closer first.",
 	-- Quest, login, dan Alchemy
 	LoginAlreadyClaimed = "You already claimed today's gift.",

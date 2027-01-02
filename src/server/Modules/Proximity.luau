@@ -29,14 +29,14 @@ function Proximity.IsNearNpc(player: Player, npcName: string, range: number): bo
 	return (npc:GetPivot().Position - root.Position).Magnitude <= range
 end
 
--- Jarak dihitung ke titik terdekat pada Part, bukan ke pusatnya.
-function Proximity.IsNearTagged(player: Player, tag: string, range: number): boolean
+-- Jarak dihitung ke titik terdekat pada Part, bukan ke pusatnya. filter (opsional) memilih Part mana yang dihitung.
+function Proximity.IsNearTagged(player: Player, tag: string, range: number, filter: ((part: BasePart) -> boolean)?): boolean
 	local root = Proximity.GetRoot(player)
 	if not root then
 		return false
 	end
 	for _, part in CollectionService:GetTagged(tag) do
-		if part:IsA("BasePart") and part:IsDescendantOf(workspace) then
+		if part:IsA("BasePart") and part:IsDescendantOf(workspace) and (not filter or filter(part)) then
 			local offset = part.CFrame:PointToObjectSpace(root.Position)
 			local half = part.Size / 2
 			local nearest = offset:Min(half):Max(-half)

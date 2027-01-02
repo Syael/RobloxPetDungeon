@@ -1,6 +1,9 @@
 --!strict
--- GardenPanel: plot tanam pemain. Tiga tampilan: daftar plot, pilih bibit, dan detail tanaman.
+-- GardenPanel: info kebun. Tiga tampilan: daftar plot, pilih bibit, dan detail tanaman.
+-- Menanam, menyiram, dan memanen dilakukan di petaknya (World/PlotInteraction). Dari menu, panel ini hanya untuk memeriksa
+-- plot dan memilih bibit; tombol aksi di detail tanaman aktif jika pemain berdiri di dekat petaknya.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -121,18 +124,103 @@ State.OnChanged(function(profile)
 	end
 end)
 
+-- Perkiraan untuk tombol; server tetap memeriksa jaraknya sendiri. 8 = setengah lebar petak.
+local function isNearPlot(index: number): boolean
+	local character = localPlayer.Character
+	if not character then
+		return false
+	end
+	local position = character:GetPivot().Position
+	for _, part in CollectionService:GetTagged(Constants.PlotTag) do
+		if part:IsA("BasePart") and part:GetAttribute("PlotIndex") == index then
+			return (part.Position - position).Magnitude <= Constants.PlotRange + 8
+		end
+	end
+	return false
+end
+
+-- Teks tombol jika bibit belum bisa ditanam, atau nil. Kekurangan uang diperiksa terpisah lewat canAfford.
+local function getSeedBlock(profile: State.Profile, seed: SeedCatalog.SeedDef): string?
+	if SeedCatalog.IsCodexLocked(seed, profile.Codex, profile.Pets, profile.Plots :: any) then
+		return "Locked"
+	elseif not SeedCatalog.IsFloorReached(seed, profile.HighestFloor) then
+		return `Reach\nFloor {seed.MinFloor}`
+	elseif seed.IsRitual and SeedCatalog.IsRitualLimitReached(profile.Plots :: any) then
+		return "Already\ngrowing"
+	elseif
+		seed.WeeklyLimit
+		and not profile.Seeds[seed.Id]
+		and SeedCatalog.GetWeeklyBought(seed.Id, profile, workspace:GetServerTimeNow()) >= seed.WeeklyLimit
+	then
+		return "Weekly\nlimit"
+	end
+	return nil
+end
+
+-- "x2 owned", "Free", atau "50 Coins"
+local function getCostText(profile: State.Profile, seed: SeedCatalog.SeedDef): string
+	local owned = profile.Seeds[seed.Id]
+	if owned then
+		return `x{owned} owned`
+	end
+	return if seed.Price == 0 then "Free" else `{Catalog.Number(seed.Price)} {seed.CurrencyType}`
+end
+
+export type Controls = {
+	OpenSeeds: () -> (), -- daftar bibit untuk memilih, tanpa petak tujuan
+	IsBusy: () -> boolean,
+	GetPlantable: () -> (SeedCatalog.SeedDef?, string),
+	Choose: (index: number) -> (),
+	Plant: (index: number) -> (),
+	Water: (index: number) -> (),
+	Harvest: (index: number) -> (),
+	Details: (index: number) -> (),
+}
+
 local GardenPanel = {}
 
--- Fungsi kedua membuka panel langsung di daftar bibit untuk plot kosong pertama.
-function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
+-- Hasil kedua dipakai petak di map, Marrow, dan Quick Menu.
+function GardenPanel.Create(parent: Instance): (Window.Window, Controls)
 	local window: Window.Window
 	local view: "Plots" | "Seeds" | "Detail" = "Plots"
-	local plotIndex = 1
+	local plotIndex = 1 -- petak di detail tanaman
+	local seedTarget: number? = nil -- petak yang akan ditanami dari daftar bibit; nil = hanya memilih bibit
 	local refresh: () -> ()
 
 	local function showPlots()
 		view = "Plots"
 		refresh()
+	end
+
+	-- Petak dibuka dari map, jadi panel langsung di tampilannya.
+	local function openView(newView: "Seeds" | "Detail", index: number?)
+		window.Open()
+		if newView == "Detail" then
+			plotIndex = index or plotIndex
+		else
+			seedTarget = index
+		end
+		view = newView
+		refresh()
+	end
+
+	local function plantSeed(index: number, seed: SeedCatalog.SeedDef): boolean
+		local data = Api.Call(Remotes.Functions.PlantCrop, index, seed.Id)
+		if data then
+			localPlayer:SetAttribute(Constants.SelectedSeedAttribute, seed.Id)
+			Toast.Show(`{seed.DisplayName} planted in Plot {data.PlotIndex}`)
+		end
+		return data ~= nil
+	end
+
+	local function getPlantable(): (SeedCatalog.SeedDef?, string)
+		local profile = State.Get()
+		local seedId = localPlayer:GetAttribute(Constants.SelectedSeedAttribute)
+		local seed = if type(seedId) == "string" then SeedCatalog.GetSeed(seedId) else nil
+		if not profile or not seed or getSeedBlock(profile, seed) or not canAfford(profile, seed) then
+			return nil, ""
+		end
+		return seed, getCostText(profile, seed)
 	end
 
 	local function harvest(index: number): boolean
@@ -213,7 +301,6 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 			Size = UDim2.fromOffset(20, 20),
 			Visible = false,
 		})
-		local running = false
 		local button: TextButton = Kit.Create("TextButton", {
 			BackgroundColor3 = Theme.Card,
 			BorderSizePixel = 0,
@@ -237,24 +324,20 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 		})
 		button.Activated:Connect(function()
 			local profile = State.Get()
-			if not profile or running then
+			if not profile then
 				return
 			end
 			local plot = profile.Plots[index]
 			if not plot then
 				Toast.Error("This plot is locked. Get more plots in the Shop.")
 			elseif plot.SeedId == nil then
-				plotIndex = index
+				seedTarget = nil
 				view = "Seeds"
 				refresh()
-			elseif not isReady(plot) then
+			else
 				plotIndex = index
 				view = "Detail"
 				refresh()
-			else
-				running = true
-				harvest(index)
-				running = false
 			end
 		end)
 		cells[index] = { Instance = button, Status = status, Bar = bar, Icon = icon }
@@ -296,11 +379,15 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 			Theme.Sage,
 			{ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0, 53), Size = UDim2.fromOffset(86, 48) },
 			function()
-				local data = Api.Call(Remotes.Functions.PlantCrop, plotIndex, seed.Id)
-				if data then
-					Toast.Show(`{seed.DisplayName} planted in Plot {data.PlotIndex}`)
-					showPlots()
+				if seedTarget then
+					if plantSeed(seedTarget, seed) then
+						window.Close() -- supaya tanamannya terlihat
+					end
+					return
 				end
+				localPlayer:SetAttribute(Constants.SelectedSeedAttribute, seed.Id)
+				window.Close()
+				Toast.Show(`{seed.DisplayName} selected. Walk to an empty plot to plant it.`)
 			end
 		)
 		local growTime = Kit.Label({
@@ -472,11 +559,11 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 			if not plot then
 				color, status = Theme.Disabled, "Locked"
 			elseif plot.SeedId == nil then
-				status = "Empty\nTap to plant"
+				status = "Empty"
 			else
 				local remaining = getRemaining(plot)
 				if isReady(plot) then
-					color, status = Theme.Sage, `{getSeedName(plot.SeedId)}\nHarvest!`
+					color, status = Theme.Sage, `{getSeedName(plot.SeedId)}\nReady!`
 				elseif isRitual(plot) then
 					local wait = if remaining > 0 then `{Catalog.Duration(remaining)}\n` else ""
 					status = `{getSeedName(plot.SeedId)}\n{wait}{getRitualStatus(plot.RitualSteps or 0)}`
@@ -506,15 +593,19 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 		local ready, ritual = isReady(plot), isRitual(plot)
 		SeedIcon.Set(subIcon, seedId)
 		subTitle.Text = `Plot {plotIndex}: {getSeedName(seedId)}`
+		local isNear = isNearPlot(plotIndex)
 		harvestButton.Instance.Visible = ready
+		harvestButton.SetEnabled(isNear)
+		harvestButton.SetText(if isNear then "Harvest" else `Walk to Plot {plotIndex} to harvest`)
 		ritualText.Visible = ritual
 		local now = workspace:GetServerTimeNow()
 		local needsWater = SeedCatalog.NeedsWater(plot, now)
 		waterButton.Instance.Visible = not ready and not ritual
-		waterButton.SetEnabled(needsWater)
+		waterButton.SetEnabled(needsWater and isNear)
 		waterButton.SetText(
-			if needsWater
-				then `Water (-{Catalog.Duration(SeedCatalog.GetWaterReductionSec(remaining))})`
+			if not isNear
+				then `Walk to Plot {plotIndex} to care for it`
+				elseif needsWater then `Water (-{Catalog.Duration(SeedCatalog.GetWaterReductionSec(remaining))})`
 				else `Soil is wet for {Catalog.Duration(math.max(0, (plot.WateredUntil or 0) - now))}`
 		)
 		if ritual and seed then
@@ -548,7 +639,7 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 			end
 			row.Row.Visible = not ready and not ritual
 			row.Text.Text = text
-			row.Button.SetEnabled(hasUses and profile.Shards >= speedupItems[itemId].CostShards)
+			row.Button.SetEnabled(isNear and hasUses and profile.Shards >= speedupItems[itemId].CostShards)
 		end
 	end
 
@@ -560,7 +651,8 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 		local plot = if profile then profile.Plots[plotIndex] else nil
 		local seedId = if plot then plot.SeedId else nil
 		-- Kembali ke daftar jika isi plot sudah tidak cocok dengan tampilan yang terbuka.
-		if (view == "Seeds" and seedId ~= nil) or (view == "Detail" and seedId == nil) then
+		local target = if profile and seedTarget then profile.Plots[seedTarget] else nil
+		if (view == "Seeds" and target and target.SeedId ~= nil) or (view == "Detail" and seedId == nil) then
 			view = "Plots"
 		end
 		local hasAutoReplant = localPlayer:GetAttribute(Constants.PassAttributes.RoyalKeeperPass) == true
@@ -585,52 +677,52 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 			gardenFx.SetColor(if isFxOn then Theme.Sage else Theme.Card)
 			refreshPlots(profile)
 		elseif view == "Seeds" then
-			subTitle.Text = `Choose a seed for Plot {plotIndex}`
+			subTitle.Text = if seedTarget then `Choose a seed for Plot {seedTarget}` else "Pick a seed to plant"
+			local selectedId = localPlayer:GetAttribute(Constants.SelectedSeedAttribute)
 			for _, entry in plantButtons do
-				local isLocked =
-					SeedCatalog.IsCodexLocked(entry.Seed, profile.Codex, profile.Pets, profile.Plots :: any)
+				local block = getSeedBlock(profile, entry.Seed)
 				local owned = profile.Seeds[entry.Seed.Id]
-				local isFloorLocked = not SeedCatalog.IsFloorReached(entry.Seed, profile.HighestFloor)
-				local isSoldOut = not owned
-					and entry.Seed.WeeklyLimit ~= nil
-					and SeedCatalog.GetWeeklyBought(entry.Seed.Id, profile, workspace:GetServerTimeNow())
-						>= entry.Seed.WeeklyLimit
-				local isBlocked = isLocked
-					or isFloorLocked
-					or isSoldOut
-					or (entry.Seed.IsRitual and SeedCatalog.IsRitualLimitReached(profile.Plots :: any))
 				entry.Button.SetText(
-					if isLocked
-						then "Locked"
-						elseif isFloorLocked then `Reach\nFloor {entry.Seed.MinFloor}`
-						elseif owned then `Owned\nx{owned}`
-						elseif isSoldOut then "Weekly\nlimit"
-						else getPriceText(entry.Seed)
+					if block
+						then block
+						elseif seedTarget then if owned then `Owned\nx{owned}` else getPriceText(entry.Seed)
+						else `{if entry.Seed.Id == selectedId then "Selected" else "Select"}\n{getCostText(profile, entry.Seed)}`
 				)
 				entry.RefreshGrowTime()
-				entry.Button.SetEnabled(canAfford(profile, entry.Seed) and not isBlocked)
+				entry.Button.SetEnabled(canAfford(profile, entry.Seed) and block == nil)
 			end
 		elseif plot and seedId then
 			refreshDetail(profile, plot, seedId)
 		end
 	end
 
-	local function openSeeds()
-		window.Open()
-		local profile = State.Get()
-		if not profile then
-			return
-		end
-		for index, plot in profile.Plots do
-			if plot.SeedId == nil then
-				plotIndex = index
-				view = "Seeds"
-				refresh()
-				return
+	local controls: Controls = {
+		OpenSeeds = function()
+			openView("Seeds")
+		end,
+		IsBusy = window.IsOpen,
+		GetPlantable = getPlantable,
+		Choose = function(index)
+			openView("Seeds", index)
+		end,
+		Plant = function(index)
+			local seed = getPlantable()
+			if seed then
+				plantSeed(index, seed)
+			else
+				openView("Seeds", index)
 			end
-		end
-		Toast.Show("All your plots are full.")
-	end
+		end,
+		Water = function(index)
+			Api.Call(Remotes.Functions.WaterCrop, index)
+		end,
+		Harvest = function(index)
+			harvest(index)
+		end,
+		Details = function(index)
+			openView("Detail", index)
+		end,
+	}
 
 	State.OnChanged(function()
 		refresh()
@@ -643,7 +735,7 @@ function GardenPanel.Create(parent: Instance): (Window.Window, () -> ())
 			end
 		end
 	end)
-	return window, openSeeds
+	return window, controls
 end
 
 return table.freeze(GardenPanel)

@@ -26,7 +26,6 @@ local SeedCatalog = require(ReplicatedStorage.Configs.SeedCatalog)
 local speedupItems: { [string]: { CostShards: number } } = SeedCatalog.SpeedupItems :: any
 local random = Random.new()
 
-local GARDEN_TAG = "GardenPlot" -- petak kebun di map, dipasang BuildLayout.luau
 local PROFILE_WAIT = 90 -- detik; lebih lama dari batas tunggu session lock di ProfileStore
 
 local plotOwners: { [number]: Player } = {}
@@ -71,8 +70,11 @@ local function isUnlockedPlot(profile: ProfileStore.Profile, plotIndex: number):
 	return plotIndex % 1 == 0 and plotIndex >= 1 and plotIndex <= profile.UnlockedPlots
 end
 
-local function isNearGarden(player: Player): boolean
-	return Proximity.IsNearTagged(player, GARDEN_TAG, Constants.GardenRange)
+-- Hanya petak yang diminta yang dihitung, bukan petak terdekat.
+local function isNearPlot(player: Player, plotIndex: number): boolean
+	return Proximity.IsNearTagged(player, Constants.PlotTag, Constants.PlotRange, function(part)
+		return part:GetAttribute("PlotIndex") == plotIndex
+	end)
 end
 
 local function plantCrop(player: Player, plotIndex: number, seedId: string): Remotes.Result
@@ -83,11 +85,11 @@ local function plantCrop(player: Player, plotIndex: number, seedId: string): Rem
 	if profile.InDungeon == true then
 		return fail("InDungeon")
 	end
-	if not isNearGarden(player) then
-		return fail("TooFarFromGarden")
-	end
 	if not isUnlockedPlot(profile, plotIndex) then
 		return fail("InvalidPlot")
+	end
+	if not isNearPlot(player, plotIndex) then
+		return fail("TooFarFromPlot")
 	end
 	local seed = SeedCatalog.GetSeed(seedId)
 	if not seed then
@@ -162,11 +164,11 @@ local function useSpeedup(player: Player, plotIndex: number, itemId: string): Re
 	if profile.InDungeon == true then
 		return fail("InDungeon")
 	end
-	if not isNearGarden(player) then
-		return fail("TooFarFromGarden")
-	end
 	if not isUnlockedPlot(profile, plotIndex) then
 		return fail("InvalidPlot")
+	end
+	if not isNearPlot(player, plotIndex) then
+		return fail("TooFarFromPlot")
 	end
 	local plotData = profile.Plots[plotIndex] -- salinan; disimpan lewat SetPlot
 	if not plotData.SeedId then
@@ -218,11 +220,11 @@ local function waterCrop(player: Player, plotIndex: number): Remotes.Result
 	if profile.InDungeon == true then
 		return fail("InDungeon")
 	end
-	if not isNearGarden(player) then
-		return fail("TooFarFromGarden")
-	end
 	if not isUnlockedPlot(profile, plotIndex) then
 		return fail("InvalidPlot")
+	end
+	if not isNearPlot(player, plotIndex) then
+		return fail("TooFarFromPlot")
 	end
 	local plotData = profile.Plots[plotIndex] -- salinan; disimpan lewat SetPlot
 	if not plotData.SeedId then
@@ -258,11 +260,11 @@ local function harvestCrop(player: Player, plotIndex: number): Remotes.Result
 	if profile.InDungeon == true then
 		return fail("InDungeon")
 	end
-	if not isNearGarden(player) then
-		return fail("TooFarFromGarden")
-	end
 	if not isUnlockedPlot(profile, plotIndex) then
 		return fail("InvalidPlot")
+	end
+	if not isNearPlot(player, plotIndex) then
+		return fail("TooFarFromPlot")
 	end
 	local plotData = profile.Plots[plotIndex]
 	local seedId = plotData.SeedId

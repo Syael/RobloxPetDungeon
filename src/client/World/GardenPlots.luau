@@ -1,74 +1,58 @@
 --!strict
--- GardenPlots: menampilkan plot tanam pemain di 15 petak kebun pada map. Hanya tampilan; server tetap penentu hasil.
+-- GardenPlots: menampilkan plot tanam pemain di 15 petak kebun pada map, dan memasang interaksinya. Server tetap penentu hasil.
 -- Petak dikenali dari tag GardenPlot dan atribut PlotIndex (BuildLayout.luau), karena part bisa keluar-masuk lewat streaming.
--- Atribut PlotTier hanya mengubah tampilan: bingkai, warna tanah, dan kilau siap panen. Part petaknya sendiri tetap sama.
+-- Part petaknya hanya disembunyikan di client; ukuran, posisi, dan collision-nya tetap. Bentuknya dibuat PlotVisuals.
+-- Atribut PlotTier hanya mengubah tampilan: warna kayu, tutup tiang, dan kilau siap panen.
 
 local CollectionService = game:GetService("CollectionService")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
 local Constants = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("Constants"))
 local SeedCatalog = require(ReplicatedStorage:WaitForChild("Configs"):WaitForChild("SeedCatalog"))
-local PlotWatering = require(script.Parent:WaitForChild("PlotWatering"))
+local PlotInteraction = require(script.Parent:WaitForChild("PlotInteraction"))
+local PlotVisuals = require(script.Parent:WaitForChild("PlotVisuals"))
 local UI = script.Parent.Parent:WaitForChild("UI")
 local Catalog = require(UI.Catalog)
+local Kit = require(UI.Kit)
+local SeedIcon = require(UI.SeedIcon)
 local State = require(UI.State)
+local Theme = require(UI.Theme)
 
-local PLOT_TAG = "GardenPlot"
+local PLOT_TAG = Constants.PlotTag
 local TICK = 1 -- pertumbuhan hanya bergantung pada waktu, jadi cukup diperiksa berkala
-
-local SOIL_LOCKED = Color3.fromRGB(74, 68, 68)
-local LEAF = Color3.fromRGB(104, 176, 74)
-local LEAF_LIGHT = Color3.fromRGB(150, 210, 96)
-local STEM = Color3.fromRGB(96, 136, 62)
-local WOOD = Color3.fromRGB(168, 116, 72)
-local WOOD_DARK = Color3.fromRGB(112, 72, 44)
-local CROSS = Color3.fromRGB(214, 84, 72)
+local GROWING_AT = 0.5 -- bagian waktu tumbuh saat Sprout menjadi Growing
+local POP_SEC = 0.45
+local POP_FROM = 0.55
+local ESSENCE_HOLD_SEC = 0.6
+local BUBBLE_OFFSET = Vector3.new(0, 10.5, 0)
+local BUBBLE_BOB = TweenInfo.new(1.1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
 local GOLD = Color3.fromRGB(255, 208, 84)
+local CREAM = Color3.fromRGB(255, 236, 190) -- pengganti abu-abu Common, yang terlihat layu sebagai bunga
 
-type PlotTier = "Standard" | "Premium"
-type TierStyle = {
-	Trim: Color3,
-	TrimWidth: number,
-	TrimHeight: number,
-	Corner: Color3?, -- kosong = tanpa aksen sudut
-	DrySoil: Color3?, -- kosong = warna asli dari map
-	WetSoil: Color3, -- setelah disiram; petak ritual selalu basah
-	ReadySparkle: boolean,
+export type Controls = PlotInteraction.Controls & {
+	-- Bibit terpilih yang sekarang bisa ditanam beserta teks biayanya, atau nil
+	GetPlantable: () -> (SeedCatalog.SeedDef?, string),
 }
 
-local TIER_STYLES: { [PlotTier]: TierStyle } = {
-	Standard = {
-		Trim = Color3.fromRGB(150, 102, 64),
-		TrimWidth = 0.6,
-		TrimHeight = 0.35,
-		WetSoil = Color3.fromRGB(74, 46, 34),
-		ReadySparkle = false,
-	},
-	Premium = {
-		Trim = Color3.fromRGB(186, 136, 86),
-		TrimWidth = 1,
-		TrimHeight = 0.5,
-		Corner = Color3.fromRGB(206, 146, 46),
-		DrySoil = Color3.fromRGB(100, 58, 36),
-		WetSoil = Color3.fromRGB(62, 34, 26),
-		ReadySparkle = true,
-	},
-}
-
-type Status = "Locked" | "Empty" | "Sprout" | "Sapling" | "Mature" | "Ready"
+type Status = "Locked" | "Empty" | PlotVisuals.Stage
 type Entry = {
 	Index: number,
-	SoilColor: Color3, -- warna asli dari map
-	Style: TierStyle,
-	Trim: Model,
-	Watering: PlotWatering.Watering,
+	Pivot: CFrame,
+	Bed: PlotVisuals.Bed,
+	IsPremium: boolean,
+	Interaction: PlotInteraction.Interaction,
 	WateredUntil: number?, -- siraman terakhir yang sudah ditampilkan; nil = profil belum pernah dibaca
+	Status: Status?, -- nil = profil belum pernah dibaca
 	Key: string?, -- tampilan yang sedang terpasang
 	Visual: Model?,
 }
 
+local localPlayer = Players.LocalPlayer
+local controls: Controls
 local entries: { [BasePart]: Entry } = {}
 
 -- Aturan siap panen sama dengan GardenPanel dan PlotService.
@@ -91,114 +75,7 @@ local function getStatus(plot: State.Plot?): Status
 	elseif remaining <= 0 then
 		return "Ready"
 	end
-	return if progress < 1 / 3 then "Sprout" elseif progress < 2 / 3 then "Sapling" else "Mature"
-end
-
-local function addPart(model: Model, name: string, size: Vector3, cframe: CFrame, color: Color3, shape: Enum.PartType?): Part
-	local part = Instance.new("Part")
-	part.Name = name
-	part.Shape = shape or Enum.PartType.Block
-	part.Size = size
-	part.CFrame = cframe
-	part.Color = color
-	part.Material = Enum.Material.SmoothPlastic
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.Parent = model
-	return part
-end
-
-local function addBall(model: Model, name: string, top: CFrame, offset: Vector3, diameter: number, color: Color3): Part
-	return addPart(model, name, Vector3.one * diameter, top * CFrame.new(offset), color, Enum.PartType.Ball)
-end
-
-local function addStem(model: Model, top: CFrame, height: number, width: number)
-	addPart(model, "Stem", Vector3.new(width, height, width), top * CFrame.new(0, height / 2, 0), STEM)
-end
-
--- Bingkai di dalam tapak petak, jadi ukuran petak tidak berubah. Premium memakai baji (miring ke dalam) dan sudut emas.
-local function buildTrim(plot: BasePart, style: TierStyle): Model
-	local model = Instance.new("Model")
-	local top = plot.CFrame * CFrame.new(0, plot.Size.Y / 2, 0)
-	local width, height, size = style.TrimWidth, style.TrimHeight, plot.Size
-	for side = 0, 3 do
-		local alongX = side % 2 == 0
-		local length, depth = if alongX then size.X else size.Z, if alongX then size.Z else size.X
-		-- Sisi timur dan barat dipendekkan supaya permukaannya tidak bertumpuk di sudut
-		local trimLength = if alongX then length else length - width * 2
-		local cframe = top * CFrame.Angles(0, math.rad(side * 90), 0) * CFrame.new(0, height / 2, depth / 2 - width / 2)
-		local shape = if style.Corner then Enum.PartType.Wedge else Enum.PartType.Block
-		addPart(model, "Trim", Vector3.new(trimLength, height, width), cframe, style.Trim, shape).CastShadow = false
-	end
-	if style.Corner then
-		local block = Vector3.new(width * 1.5, height * 1.4, width * 1.5)
-		for _, x in { -1, 1 } do
-			for _, z in { -1, 1 } do
-				local offset = Vector3.new(x * (size.X - block.X) / 2, block.Y / 2, z * (size.Z - block.Z) / 2)
-				addPart(model, "Corner", block, top * CFrame.new(offset), style.Corner).CastShadow = false
-			end
-		end
-	end
-	return model
-end
-
--- top = titik tengah permukaan tanah petak
-local function build(status: Status, top: CFrame, accent: Color3, hasSparkle: boolean): Model?
-	if status == "Empty" then
-		return nil
-	end
-	local model = Instance.new("Model")
-	model.Name = status
-	if status == "Locked" then
-		addPart(model, "Post", Vector3.new(0.6, 4, 0.6), top * CFrame.new(0, 2, 0), WOOD_DARK)
-		local board = top * CFrame.new(0, 3.8, 0.5)
-		addPart(model, "Board", Vector3.new(4.4, 3, 0.4), board, WOOD)
-		for _, angle in { 45, -45 } do
-			local cross = board * CFrame.new(0, 0, 0.25) * CFrame.Angles(0, 0, math.rad(angle))
-			addPart(model, "Cross", Vector3.new(3, 0.5, 0.2), cross, CROSS)
-		end
-	elseif status == "Sprout" then
-		addStem(model, top, 1.4, 0.35)
-		for _, side in { -1, 1 } do
-			local leaf = top * CFrame.new(side * 0.7, 1.6, 0) * CFrame.Angles(0, 0, math.rad(side * 30))
-			addPart(model, "Leaf", Vector3.new(1.5, 0.3, 0.9), leaf, LEAF_LIGHT)
-		end
-	elseif status == "Sapling" then
-		addStem(model, top, 2.4, 0.5)
-		addBall(model, "Leaf", top, Vector3.new(0, 3.2, 0), 2.8, LEAF_LIGHT)
-		addBall(model, "Leaf", top, Vector3.new(1.1, 2.3, 0.3), 1.7, LEAF)
-		addBall(model, "Leaf", top, Vector3.new(-1.1, 2.1, -0.2), 1.6, LEAF)
-	else
-		addStem(model, top, 3.4, 0.8)
-		addBall(model, "Leaf", top, Vector3.new(0, 5.2, 0), 4.6, LEAF)
-		addBall(model, "Leaf", top, Vector3.new(1.9, 4, 0.5), 3, LEAF)
-		addBall(model, "Leaf", top, Vector3.new(-1.9, 3.8, -0.4), 3, LEAF)
-		if status == "Ready" then
-			for index = 1, 5 do
-				local angle = math.rad(index * 72)
-				local offset = Vector3.new(math.cos(angle) * 2.4, 4.9 + (index % 2) * 0.9, math.sin(angle) * 2.4)
-				addBall(model, "Fruit", top, offset, 1.4, accent)
-			end
-			local tilt = CFrame.Angles(0, math.rad(45), 0) * CFrame.Angles(math.rad(45), 0, math.rad(35))
-			local marker = addPart(model, "ReadyMarker", Vector3.one * 1.4, top * CFrame.new(0, 9.2, 0) * tilt, GOLD)
-			marker.Material = Enum.Material.Neon
-			marker.CastShadow = false
-			if hasSparkle then
-				local sparkle = Instance.new("ParticleEmitter")
-				sparkle.Color = ColorSequence.new(GOLD)
-				sparkle.Lifetime = NumberRange.new(1, 1.6)
-				sparkle.LightEmission = 0.6
-				sparkle.Rate = 3
-				sparkle.Size = NumberSequence.new(0.5, 0)
-				sparkle.Speed = NumberRange.new(1, 2)
-				sparkle.SpreadAngle = Vector2.new(180, 180)
-				sparkle.Parent = marker
-			end
-		end
-	end
-	return model
+	return if progress < GROWING_AT then "Sprout" else "Growing"
 end
 
 local folder = Instance.new("Folder")
@@ -207,7 +84,102 @@ folder.Parent = workspace
 
 -- Efek mati jika pemain mematikannya di panel Garden atau memakai setelan Reduced Motion di Roblox.
 local function isFxEnabled(): boolean
-	return Players.LocalPlayer:GetAttribute(Constants.GardenFxAttribute) ~= false and not GuiService.ReducedMotionEnabled
+	return localPlayer:GetAttribute(Constants.GardenFxAttribute) ~= false and not GuiService.ReducedMotionEnabled
+end
+
+-- Membesar singkat saat naik tahap. Berputar di pivot, jadi pangkalnya tetap menempel di tanah.
+local function pop(model: Model)
+	local full = model:GetScale()
+	local start = os.clock()
+	model:ScaleTo(full * POP_FROM)
+	local connection: RBXScriptConnection
+	connection = RunService.PreRender:Connect(function()
+		local alpha = math.min(1, (os.clock() - start) / POP_SEC)
+		if model.Parent == nil then
+			connection:Disconnect()
+			return
+		end
+		local eased = TweenService:GetValue(alpha, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+		model:ScaleTo(full * (POP_FROM + (1 - POP_FROM) * eased))
+		if alpha >= 1 then
+			model:ScaleTo(full)
+			connection:Disconnect()
+		end
+	end)
+end
+
+-- Penanda siap panen: gambar bibit di atas tanaman.
+local function addBubble(model: Model, part: BasePart, seedId: string, hasFx: boolean)
+	local bubble = Kit.Create("BillboardGui", {
+		Name = "ReadyBubble",
+		Adornee = part,
+		LightInfluence = 0,
+		MaxDistance = 160,
+		Parent = model,
+		Size = UDim2.fromScale(3.4, 3.4),
+		StudsOffsetWorldSpace = BUBBLE_OFFSET,
+	}, {
+		Kit.Create("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			BackgroundColor3 = Theme.Card,
+			BorderSizePixel = 0,
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(0.9, 0.9),
+		}, {
+			Kit.Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+			Kit.Stroke(GOLD, 3),
+			SeedIcon.Create(seedId, {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.fromScale(0.72, 0.72),
+			}),
+		}),
+	})
+	if hasFx then
+		TweenService:Create(bubble, BUBBLE_BOB, { StudsOffsetWorldSpace = BUBBLE_OFFSET + Vector3.new(0, 0.8, 0) }):Play()
+	end
+end
+
+local function addSparkle(model: Model)
+	local bloom = model:FindFirstChildWhichIsA("BasePart", true)
+	if not bloom then
+		return
+	end
+	local attachment = Instance.new("Attachment")
+	attachment.Parent = bloom
+	attachment.WorldPosition = model:GetPivot().Position + Vector3.new(0, 6, 0)
+	local sparkle = Instance.new("ParticleEmitter")
+	sparkle.Color = ColorSequence.new(GOLD)
+	sparkle.Lifetime = NumberRange.new(1, 1.6)
+	sparkle.LightEmission = 0.6
+	sparkle.Rate = 3
+	sparkle.Size = NumberSequence.new(0.5, 0)
+	sparkle.Speed = NumberRange.new(1, 2)
+	sparkle.SpreadAngle = Vector2.new(180, 180)
+	sparkle.Parent = attachment
+end
+
+local function getView(status: Status, plot: State.Plot?, seed: SeedCatalog.SeedDef?, needsWater: boolean): PlotInteraction.View
+	if status == "Locked" or not plot then
+		return { Action = "Locked", Text = "" }
+	elseif status == "Empty" then
+		local selected, cost = controls.GetPlantable()
+		if not selected then
+			return { Action = "Choose", Text = "Empty Plot" }
+		end
+		return {
+			Action = "Plant",
+			Text = `{selected.DisplayName} · {cost}`,
+			HoldSec = if selected.CurrencyType == "Essence" then ESSENCE_HOLD_SEC else 0,
+		}
+	end
+	local name = if seed then seed.DisplayName else ""
+	if status == "Ready" then
+		return { Action = "Harvest", Text = name }
+	end
+	local remaining = (plot.ReadyAt or 0) - workspace:GetServerTimeNow()
+	local wait = if remaining > 0 then Catalog.Duration(remaining) else "Needs weather"
+	return { Action = if needsWater then "Water" else "Details", Text = `{name} · {wait}` }
 end
 
 local function refreshEntry(part: BasePart, entry: Entry)
@@ -218,41 +190,59 @@ local function refreshEntry(part: BasePart, entry: Entry)
 	local plot: State.Plot? = profile.Plots[entry.Index]
 	local status = getStatus(plot)
 	local seedId = if plot then plot.SeedId else nil
-	local style = entry.Style
 	local seed = if seedId then SeedCatalog.GetSeed(seedId) else nil
+	local hasFx = isFxEnabled()
 
 	local now = workspace:GetServerTimeNow()
-	local isWet = plot ~= nil and (SeedCatalog.IsWet(plot, now) or (seed ~= nil and seed.IsRitual))
-	part.Color = if status == "Locked"
-		then SOIL_LOCKED
-		elseif isWet then style.WetSoil
-		else style.DrySoil or entry.SoilColor
-	local needsWater = plot ~= nil and SeedCatalog.NeedsWater(plot, now)
-	entry.Watering.SetNeedsWater(needsWater, if seed then seed.DisplayName else "")
+	local isWet = plot ~= nil and (SeedCatalog.IsWet(plot, now) or (seed ~= nil and seed.IsRitual)) -- ritual selalu basah
+	local soil: PlotVisuals.SoilState = if status == "Locked"
+		then "Locked"
+		elseif isWet then "Wet"
+		elseif status == "Empty" then "Dry"
+		else "Planted"
+	PlotVisuals.SetSoil(entry.Bed, soil)
+	entry.Interaction.SetView(getView(status, plot, seed, plot ~= nil and SeedCatalog.NeedsWater(plot, now)))
 	-- Dipicu dari profil, jadi siraman lewat panel juga menampilkan cipratan
 	local wateredUntil = if plot then plot.WateredUntil or 0 else 0
-	if entry.WateredUntil and wateredUntil > entry.WateredUntil and isFxEnabled() then
-		entry.Watering.Splash()
+	if entry.WateredUntil and wateredUntil > entry.WateredUntil and hasFx then
+		entry.Interaction.Splash()
 	end
 	entry.WateredUntil = wateredUntil
 
-	local hasSparkle = status == "Ready" and style.ReadySparkle and isFxEnabled()
-	local key = `{status}:{seedId or ""}:{hasSparkle}`
+	local key = `{status}:{seedId or ""}:{hasFx}`
 	if entry.Key == key then
 		return
 	end
+	local hasChanged = entry.Status ~= nil and entry.Status ~= status
 	entry.Key = key
+	entry.Status = status
 	if entry.Visual then
 		entry.Visual:Destroy()
+		entry.Visual = nil
 	end
-	local tier = if seed then Catalog.Tiers[seed.TierTag] else nil
-	local top = part.CFrame * CFrame.new(0, part.Size.Y / 2, 0)
-	local visual = build(status, top, if tier then tier.Color else GOLD, hasSparkle)
-	if visual then
-		visual.Name = `Plot_{entry.Index}_{status}`
-		visual.Parent = folder
+	local visual: Model
+	if status == "Empty" then
+		return
+	elseif status == "Locked" then
+		visual = PlotVisuals.CreateLockSign(entry.Pivot)
+	else
+		local id = seedId :: string
+		local tier = if seed then Catalog.Tiers[seed.TierTag] else nil
+		local accent = if seed and seed.TierTag == "Common" or not tier then CREAM else tier.Color
+		visual = PlotVisuals.CreateCrop(status :: PlotVisuals.Stage, id, accent, entry.Pivot)
+		if status == "Ready" then
+			addBubble(visual, part, id, hasFx)
+			if entry.IsPremium and hasFx then
+				addSparkle(visual)
+			end
+		end
 	end
+	visual.Name = `Plot_{entry.Index}_{status}`
+	visual.Parent = folder
 	entry.Visual = visual
+	if hasChanged and hasFx and status ~= "Locked" then
+		pop(visual)
+	end
 end
 
 local function refreshAll()
@@ -267,16 +257,17 @@ local function onPlotAdded(instance: Instance)
 		return
 	end
 	local isPremium = instance:GetAttribute(Constants.PlotTierAttribute) == "Premium"
-	local style = if isPremium then TIER_STYLES.Premium else TIER_STYLES.Standard
-	local trim = buildTrim(instance, style)
-	trim.Name = `Plot_{index}_Trim`
-	trim.Parent = folder
+	local pivot = PlotVisuals.GetPivot(instance, index)
+	local bed = PlotVisuals.CreateBed(if isPremium then "Premium" else "Standard", pivot, index)
+	bed.Model.Name = `Plot_{index}_Bed`
+	bed.Model.Parent = folder
+	instance.LocalTransparencyModifier = 1
 	local entry: Entry = {
 		Index = index,
-		SoilColor = instance.Color,
-		Style = style,
-		Trim = trim,
-		Watering = PlotWatering.Attach(instance, index),
+		Pivot = pivot,
+		Bed = bed,
+		IsPremium = isPremium,
+		Interaction = PlotInteraction.Attach(instance, index, controls),
 	}
 	entries[instance] = entry
 	refreshEntry(instance, entry)
@@ -289,9 +280,9 @@ local function onPlotRemoved(instance: Instance)
 		return
 	end
 	entries[part] = nil
-	part.Color = entry.SoilColor -- instance yang sama bisa kembali lewat streaming
-	entry.Trim:Destroy()
-	entry.Watering.Destroy()
+	part.LocalTransparencyModifier = 0 -- instance yang sama bisa kembali lewat streaming
+	entry.Bed.Model:Destroy()
+	entry.Interaction.Destroy()
 	if entry.Visual then
 		entry.Visual:Destroy()
 	end
@@ -299,14 +290,16 @@ end
 
 local GardenPlots = {}
 
-function GardenPlots.Start()
+function GardenPlots.Start(gardenControls: Controls)
+	controls = gardenControls
 	CollectionService:GetInstanceAddedSignal(PLOT_TAG):Connect(onPlotAdded)
 	CollectionService:GetInstanceRemovedSignal(PLOT_TAG):Connect(onPlotRemoved)
 	for _, instance in CollectionService:GetTagged(PLOT_TAG) do
 		onPlotAdded(instance)
 	end
 	State.OnChanged(refreshAll)
-	Players.LocalPlayer:GetAttributeChangedSignal(Constants.GardenFxAttribute):Connect(refreshAll)
+	localPlayer:GetAttributeChangedSignal(Constants.GardenFxAttribute):Connect(refreshAll)
+	localPlayer:GetAttributeChangedSignal(Constants.SelectedSeedAttribute):Connect(refreshAll)
 	task.spawn(function()
 		while true do
 			task.wait(TICK)
