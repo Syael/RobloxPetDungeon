@@ -24,3 +24,11 @@ Yang bertanda [x] sudah diuji di Roblox Studio. Ulangi jika tabel `VALLEY` atau 
 - [x] Tidak ada error atau warning saat Play
 - [x] 60 FPS di PC ini di plaza, gerbang, dan tepi timur
 - [ ] Warna bukit saat Sunburst, Rain, dan Spore Night
+
+## Gunung, sungai, dan partikel
+
+- [x] Gunung tampil di belakang bukit, di desktop dan simulator Galaxy A06; Yggdrasil tetap dominan dari plaza
+- [x] Sungai dan muara terlihat dari taman, tidak solid, dan seluruhnya di luar pulau
+- [x] Daun dan kabut hanya menyala di dekat lokasinya; semuanya mati di arena
+- [ ] Zoom kamera terjauh dari tepi timur ke arah muara
+- [ ] Partikel mati saat Reduced Motion aktif

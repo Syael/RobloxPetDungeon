@@ -1,7 +1,7 @@
 # Spesifikasi Pasar Coins (terkunci)
 
 Status: kerangka. `MarketCatalog.Enabled = false`, belum ada remote, `MarketService`, titipan, atau panel.
-Angka: `src/shared/Modules/MarketCatalog.luau`. Aturan server dan bentuk data: `src/server/Modules/MarketRules.luau`.
+Angka: `src/shared/Configs/MarketCatalog.luau`. Aturan server dan bentuk data: `src/server/Modules/MarketRules.luau`.
 
 ## Keputusan tetap
 
