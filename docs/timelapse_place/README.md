@@ -1,6 +1,6 @@
 # Timelapse pembangunan hub
 
-Bahan untuk video singkat perkembangan map Pet Dungeon Farm: Repeat. Frame diambil **manual** sebagai PNG di Roblox Studio, lalu dirakit dengan FFmpeg.
+Bahan untuk video singkat perkembangan map Pet Dungeon Farm: Repeat. Claude **tidak merekam video Studio**: frame diambil **manual** sebagai PNG di Roblox Studio, lalu dirakit dengan FFmpeg.
 
 | Berkas | Isi |
 |---|---|
@@ -8,6 +8,7 @@ Bahan untuk video singkat perkembangan map Pet Dungeon Farm: Repeat. Frame diamb
 | `NARRATION.md` | Draf narasi dan aturan isi |
 | `scripts/set_camera.luau` | Posisi kamera tetap, untuk Command Bar Studio |
 | `scripts/build_timelapse.ps1`, `.sh` | Merakit PNG menjadi `.mp4` |
+| `CINEMATIC.md` | Video sinematik Before -> After: shot list, rekaman, FFmpeg, dan caption |
 | `frames/`, `out/` | PNG dan hasil video; tidak masuk git, jadi simpan cadangan frame sendiri |
 
 ## Aturan pengambilan frame
@@ -15,13 +16,13 @@ Bahan untuk video singkat perkembangan map Pet Dungeon Farm: Repeat. Frame diamb
 **Kamera**
 
 - Mode Edit, bukan Play. Jalankan `set_camera.luau` tepat sebelum tiap pengambilan, lalu jangan sentuh viewport.
-- Posisi dan FOV (70) hanya ada di `set_camera.luau`. Jangan diubah di tengah seri; jika harus, ambil ulang seluruh shot itu.
+- Posisi dan FOV (70, kecuali `opening` 60) hanya ada di `set_camera.luau`. Jangan diubah di tengah seri; jika harus, ambil ulang seluruh shot itu.
 - Ukuran viewport sama untuk semua frame, sebaiknya 1920 x 1080. Rasio lain diberi bingkai warna gelap, tidak dipotong.
 - Sembunyikan seleksi, grid, dan gizmo. Jangan sampai Explorer, Output, atau nama akun ikut terfoto.
 
 **Pencahayaan**
 
-- Samakan di semua frame, termasuk milestone lama: `ClockTime` 14.5, Atmosphere `Density` 0.22, ColorCorrection `Contrast` 0.08 dan `Saturation` 0.03, tanpa DepthOfField.
+- Samakan di semua frame, termasuk milestone lama: `ClockTime` 14.5, Atmosphere `Density` 0.24, `Haze` 0.6, dan `Glare` 0.1, ColorCorrection `Contrast` 0.08 dan `Saturation` 0.03, tanpa DepthOfField.
 - Kualitas render Studio tetap di satu tingkat, bukan Automatic.
 - Tunggu sekitar 5 detik sampai tekstur termuat penuh.
 
@@ -31,14 +32,15 @@ Bahan untuk video singkat perkembangan map Pet Dungeon Farm: Repeat. Frame diamb
 
 - Urutan 3 digit, kelipatan 10, supaya frame tambahan bisa disisipkan (055).
 - Huruf kecil, tanpa spasi. Skrip mengurutkan menurut nama, jadi milestone yang belum ada boleh dilewati.
-- Tangkapan ponsel (080) boleh ditaruh di shot mana pun sebagai penutup.
+- Tangkapan ponsel (100) boleh ditaruh di shot mana pun sebagai penutup.
 
 ## Mengambil milestone lama
 
 1. Buat salinan place (**File > Save to File As**). Jangan lakukan di place utama, karena `BuildLayout.luau` mengganti seluruh `MapBlockout`.
 2. Untuk milestone yang punya `commit`, ambil versi lamanya: `git show <commit>:BuildLayout.luau > lama.luau`, lalu jalankan isinya di Command Bar salinan itu.
 3. Sembunyikan Model di `Workspace.Hub` yang saat itu belum ada. Model itu tidak ikut berubah oleh skrip.
-4. Milestone tanpa `commit` belum tersimpan di git. Cara membuatnya ada di `recreate` pada manifest.
+   - Sejak 2 Januari 2027 nama dan folder Explorer berubah. `BuildLayout.luau` lama mencari nama lama, jadi di salinan place itu kembalikan dulu isi `Workspace.Hub` dan `ServerStorage.MapAssets` menurut tabel di `docs/NAMING_SHEET.md` bagian 8.
+4. Milestone tanpa `commit` tidak punya versi sendiri di git. Cara membuatnya ada di `recreate` pada manifest.
 
 ## Merakit video
 

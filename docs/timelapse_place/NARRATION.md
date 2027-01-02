@@ -1,6 +1,6 @@
 # Draf narasi recap
 
-Sekitar 28 detik, cocok dengan shot `aerial` berisi 8 frame (4 detik per frame, crossfade 0,5 detik). Jika ada frame yang dilewati, hapus barisnya dan geser waktunya 3,5 detik.
+Sekitar 35 detik, cocok dengan shot `aerial` berisi 10 frame (4 detik per frame, crossfade 0,5 detik). Jika ada frame yang dilewati, hapus barisnya dan geser waktunya 3,5 detik.
 
 | Mulai | Milestone | Narasi |
 |---|---|---|
@@ -11,7 +11,9 @@ Sekitar 28 detik, cocok dengan shot `aerial` berisi 8 frame (4 detik per frame, 
 | 0:14 | `landmark_scale` | Lalu ia menjulang, menaungi seluruh desa. |
 | 0:17,5 | `eggshop_nest` | Sarang telur melayang, dan Pipo siap menyambutmu. |
 | 0:21 | `valley` | Kini bukit musim gugur memeluk pulau ini. |
-| 0:24,5 | `phone_qa` | Pet Dungeon Farm: Repeat. Segera di layar ponselmu. |
+| 0:24,5 | `arena_hall` | Arena menjadi koloseum, dengan matahari menyinari sang ksatria. |
+| 0:28 | `garden_circle` | Di sudut lain, taman melingkar menyambut siapa saja. |
+| 0:31,5 | `phone_qa` | Pet Dungeon Farm: Repeat. Segera di layar ponselmu. |
 
 Takarir penutup (opsional): **Masih dalam pengembangan. Tampilan dapat berubah.**
 

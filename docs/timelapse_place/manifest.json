@@ -7,6 +7,8 @@
     "gate": "Dari gerbang dungeon ke Yggdrasil",
     "eggshop": "Depan Egg Shop",
     "arena": "Dari pintu arena ke patung",
+    "garden": "Taman melingkar dari atas jalan plaza",
+    "opening": "Pembuka video sinematik, lihat CINEMATIC.md",
     "farm": "Kebun ke arah Yggdrasil"
   },
   "frameStatusValues": ["todo", "captured"],
@@ -29,39 +31,60 @@
       "order": 30, "id": "arena_modular", "title": "Arena bertembok modular", "date": "2027-01-02",
       "commit": null,
       "summary": "Satu segmen tembok .glb diulang BuildLayout.luau mengelilingi arena, dengan pintu di selatan dan celah di utara; anglo, pagar jembatan, dan prop lain ikut diganti.",
-      "recreate": "Bandingkan shot arena pada milestone 20 dengan versi sekarang; patungnya dibuat skala 1 (LANDMARK_SCALE.Statue = 1).",
+      "recreate": "Bandingkan shot arena pada milestone 20 dengan versi commit 414ff97; patungnya dibuat skala 1 (LANDMARK_SCALE.Statue = 1).",
       "shots": ["aerial", "arena"], "frameStatus": "todo"
     },
     {
       "order": 40, "id": "season_gradient", "title": "Yggdrasil dan gradien Autumn ke Spring", "date": "2027-01-02",
       "commit": null,
       "summary": "Pohon abadi hijau di tengah plaza, lalu rumput dan daun berubah bertahap sampai autumn di tepi pulau.",
-      "recreate": "Versi sekarang dengan LANDMARK_SCALE semuanya 1; sembunyikan Valley dan NaturalEdge.",
+      "recreate": "Versi commit 414ff97 dengan LANDMARK_SCALE semuanya 1; sembunyikan Valley dan NaturalEdge.",
       "shots": ["aerial", "gate", "farm"], "frameStatus": "todo"
     },
     {
       "order": 50, "id": "landmark_scale", "title": "Skala landmark", "date": "2027-01-02",
       "commit": null,
       "summary": "Yggdrasil dibesarkan ke 89 stud, patung arena ke 21 stud, dan pohon latar ke 30 stud.",
-      "recreate": "Versi sekarang; sembunyikan Valley dan NaturalEdge, serta sarang telur di atap Egg Shop.",
+      "recreate": "Versi commit 414ff97; sembunyikan Valley dan NaturalEdge, serta sarang telur di atap Egg Shop.",
       "shots": ["aerial", "gate", "arena"], "frameStatus": "todo"
     },
     {
       "order": 60, "id": "eggshop_nest", "title": "Sarang telur melayang dan Pipo", "date": "2027-01-02",
       "commit": null,
       "summary": "Tiga sarang di tanah menjadi satu yang melayang di atas atap; Pipo berdiri di tengah depan pintu.",
-      "recreate": "Versi sekarang; sembunyikan Valley dan NaturalEdge.",
+      "recreate": "Versi commit 414ff97; sembunyikan Valley dan NaturalEdge.",
       "shots": ["aerial", "eggshop"], "frameStatus": "todo"
     },
     {
       "order": 70, "id": "valley", "title": "Lembah autumn", "date": "2027-01-02",
-      "commit": null,
+      "commit": "414ff97",
       "summary": "Tiga baris bukit mengelilingi pulau dan menyambung gradien musim; tepi pulau dihaluskan dengan batu dan akar.",
-      "recreate": "Versi sekarang apa adanya.",
+      "recreate": "Jalankan BuildLayout.luau dari commit ini.",
       "shots": ["aerial", "gate", "eggshop", "arena", "farm"], "frameStatus": "todo"
     },
     {
-      "order": 80, "id": "phone_qa", "title": "QA ponsel", "date": "2027-01-02",
+      "order": 80, "id": "arena_hall", "title": "Koloseum semi-terbuka", "date": "2027-01-02",
+      "commit": null,
+      "summary": "Arena menjadi koloseum dari modul berulang: dinding tiga baris dan cincin atap yang terbuka di tengah; patung di pusat, Kael di depannya, dan sarang telur di tengah bubungan Egg Shop.",
+      "recreate": "Versi sekarang; taman melingkar dihilangkan dari bingkai dengan menyembunyikan ENV_GardenCircle.",
+      "shots": ["aerial", "eggshop", "arena"], "frameStatus": "todo"
+    },
+    {
+      "order": 90, "id": "garden_circle", "title": "Taman melingkar", "date": "2027-01-02",
+      "commit": null,
+      "summary": "Taman air mancur diperluas menjadi lingkaran berpagar dengan cincin batu dan lumut yang makin hijau ke arah Yggdrasil.",
+      "recreate": "Tidak ada versinya di git (taman sudah dipindah); lewati jika frame-nya belum diambil.",
+      "shots": ["aerial", "garden"], "frameStatus": "todo"
+    },
+    {
+      "order": 95, "id": "river_mountains", "title": "Sungai, gunung, dan taman terbuka", "date": "2027-01-02",
+      "commit": null,
+      "summary": "Gunung dan sungai menutup cakrawala; taman dua kali lebih besar tanpa pagar di antara Egg Shop dan Alchemy Shop; Seed Store pindah; arena tanpa tiang dan jendela.",
+      "recreate": "Versi sekarang apa adanya.",
+      "shots": ["aerial", "opening", "garden", "arena", "farm"], "frameStatus": "todo"
+    },
+    {
+      "order": 100, "id": "phone_qa", "title": "QA ponsel", "date": "2027-01-02",
       "commit": null,
       "summary": "Kamera, prompt, dan tampilan diuji di simulator ponsel Studio. Uji di ponsel sungguhan belum dilakukan.",
       "recreate": "Tangkapan simulator Galaxy A06 mendatar, dengan versi sekarang.",
