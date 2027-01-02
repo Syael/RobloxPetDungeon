@@ -33,9 +33,9 @@ export type FuseRecipe = {
 export type FuseCost = { Count: number, EssenceCost: number, ShardCost: number }
 
 export type PlotExpansion = {
-	Tier: number,
+	PassKey: string, -- kunci di PassAttributes, dikirim client ke PromptPurchase
+	PassId: number, -- Game Pass; 0 = belum dibuat, nonaktif
 	AddedPlots: number,
-	TotalPlots: number,
 }
 
 -- Efek satu modifier lantai untuk musuh. Field kosong = tanpa efek itu. 0.10 = 10%.
@@ -53,7 +53,6 @@ export type WeightedId = { Id: string, Weight: number }
 
 -- Hadiah satu Developer Product. Isi tepat satu field hadiah.
 export type TopupReward = {
-	PlotTier: number?, -- indeks di PlotExpansions
 	Coins: number?,
 	Shards: number?,
 }
@@ -120,10 +119,11 @@ for _, recipe in FUSE_RECIPES do
 end
 table.freeze(FUSE_RECIPES)
 
--- Hanya data batas. Harga referensinya di REFERENCE_ROBUX, dan pembeliannya diproses TopupService.
+-- Game Pass yang menambah petak, urut pembelian. Petaknya dihitung dari kepemilikan pass (PlotService), tidak disimpan di
+-- profil. Harga referensinya di REFERENCE_ROBUX.
 local PLOT_EXPANSIONS: { PlotExpansion } = {
-	{ Tier = 1, AddedPlots = 3, TotalPlots = 12 },
-	{ Tier = 2, AddedPlots = 3, TotalPlots = 15 },
+	{ PassKey = "PlotExpansion1", PassId = 0, AddedPlots = 3 },
+	{ PassKey = "PlotExpansion2", PassId = 0, AddedPlots = 3 },
 }
 
 for _, expansion in PLOT_EXPANSIONS do
@@ -229,14 +229,12 @@ local PAID_CURRENCY_SOLD: boolean = false
 
 -- Kunci: nama produk yang dikirim client. Harga Robux diatur di Creator Dashboard, bukan di sini.
 local TOPUP_PRODUCTS: { [string]: TopupProduct } = {
-	PlotExpansion1 = { ProductId = 0, Enabled = true, Reward = { PlotTier = 1 } },
-	PlotExpansion2 = { ProductId = 0, Enabled = true, Reward = { PlotTier = 2 } },
 	CoinPack = { ProductId = 0, Enabled = false, Reward = { Coins = 1000 } },
 	ShardPack = { ProductId = 0, Enabled = false, Reward = { Shards = 1500 } },
 }
 
 for key, product in TOPUP_PRODUCTS do
-	assert(product.Reward.PlotTier or not product.Enabled or PAID_CURRENCY_SOLD, `{key} butuh PAID_CURRENCY_SOLD`)
+	assert(not product.Enabled or PAID_CURRENCY_SOLD, `{key} butuh PAID_CURRENCY_SOLD`)
 	table.freeze(product.Reward)
 	table.freeze(product)
 end
@@ -264,11 +262,6 @@ local REFERENCE_ROBUX: { [string]: number } = {
 }
 table.freeze(REFERENCE_ROBUX)
 
--- Pengganti ekspansi plot yang dibeli saat plot sudah maksimal. Indeks = tier yang dibeli. Setara harga ShardPack
--- di REFERENCE_ROBUX.
-local MAXED_PLOT_SHARDS: { number } = { 3000, 6000 }
-table.freeze(MAXED_PLOT_SHARDS)
-
 local Constants = {
 	PetTiers = PET_TIERS,
 	PetSpecies = PET_SPECIES,
@@ -288,7 +281,7 @@ local Constants = {
 	PlotCoreSize = Vector2.new(48, 48),
 	PlotCoreColumns = 3,
 	PlotCoreRows = 3,
-	-- Plot tanam per pemain. UnlockedPlots di profil selalu di antara kedua batas ini.
+	-- Plot tanam per pemain. MaxUnlockedPlots = BaseUnlockedPlots ditambah semua AddedPlots di PlotExpansions.
 	BaseUnlockedPlots = 9,
 	MaxUnlockedPlots = 15,
 	PlotExpansions = PLOT_EXPANSIONS,
@@ -348,7 +341,6 @@ local Constants = {
 	-- Topup
 	TopupProducts = TOPUP_PRODUCTS,
 	PaidCurrencySold = PAID_CURRENCY_SOLD,
-	MaxedPlotShards = MAXED_PLOT_SHARDS,
 	PurchaseSubstitutes = PURCHASE_SUBSTITUTES,
 	ReferenceRobux = REFERENCE_ROBUX,
 	SwiftGrowPassId = 0, -- Game Pass; 0 = belum dibuat, nonaktif
@@ -357,6 +349,8 @@ local Constants = {
 	PassAttributes = table.freeze({
 		SwiftGrowPass = "OwnsSwiftGrowPass",
 		RoyalKeeperPass = "OwnsRoyalKeeperPass",
+		PlotExpansion1 = "OwnsPlotExpansion1",
+		PlotExpansion2 = "OwnsPlotExpansion2",
 		HomeTier2Pass = "OwnsHomeTier2Pass", -- Game Pass ID-nya di HomeCatalog
 		HomeTier3Pass = "OwnsHomeTier3Pass",
 		HomeTier4Pass = "OwnsHomeTier4Pass",

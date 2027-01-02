@@ -89,8 +89,11 @@ local function createPack(
 	}
 end
 
--- Kepemilikan dibaca dari atribut yang diisi server.
-local function createPass(key: string, passId: number, name: string, text: string): Item
+-- Kepemilikan dibaca dari atribut yang diisi server. requiredKey = pass yang harus dimiliki lebih dulu.
+local function createPass(key: string, passId: number, name: string, text: string, requiredKey: string?): Item
+	local function isOwned(passKey: string): boolean
+		return localPlayer:GetAttribute(Constants.PassAttributes[passKey]) == true
+	end
 	return {
 		Key = key,
 		Id = passId,
@@ -98,33 +101,25 @@ local function createPass(key: string, passId: number, name: string, text: strin
 		Name = name,
 		Text = text,
 		GetBlock = function(_profile: State.Profile): string?
-			return if localPlayer:GetAttribute(Constants.PassAttributes[key]) == true then "Owned" else nil
+			if isOwned(key) then
+				return "Owned"
+			end
+			return if requiredKey and not isOwned(requiredKey) then "Locked" else nil
 		end,
 	}
 end
 
 local function createItems(): { Item }
 	local items: { Item } = {}
-	for tier, expansion in Constants.PlotExpansions do
-		local key = `PlotExpansion{tier}`
-		local product = Constants.TopupProducts[key]
-		if product then
-			table.insert(items, {
-				Key = key,
-				Id = product.ProductId,
-				InfoType = Enum.InfoType.Product,
-				Name = `Plot Expansion {tier}`,
-				Text = `+{expansion.AddedPlots} garden plots ({expansion.TotalPlots} in total)`,
-				GetBlock = function(profile: State.Profile): string?
-					if profile.UnlockedPlots >= expansion.TotalPlots then
-						return "Owned"
-					elseif profile.UnlockedPlots < expansion.TotalPlots - expansion.AddedPlots then
-						return "Locked"
-					end
-					return nil
-				end,
-			})
-		end
+	local totalPlots = Constants.BaseUnlockedPlots
+	for index, expansion in Constants.PlotExpansions do
+		totalPlots += expansion.AddedPlots
+		local text = `+{expansion.AddedPlots} garden plots ({totalPlots} in total)`
+		local previous = Constants.PlotExpansions[index - 1]
+		table.insert(
+			items,
+			createPass(expansion.PassKey, expansion.PassId, `Plot Expansion {index}`, text, if previous then previous.PassKey else nil)
+		)
 	end
 	table.insert(
 		items,

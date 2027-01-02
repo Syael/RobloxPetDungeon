@@ -5,7 +5,7 @@
 -- Bibit ritual Demi-God siap dipanen setelah waktu tumbuhnya penuh dan melewati semua cuaca di
 -- SeedCatalog.RitualCheckpoints selama pemiliknya ada di server. Waktunya tidak bisa dipercepat. Progresnya disimpan di Plot.RitualSteps.
 -- Pemilik Royal Keeper Pass menanam ulang bibit yang sama saat panen (kecuali ritual), dengan harga dan aturan biasa.
--- Plot tanam yang belum ada diisi kosong oleh ProfileStore saat profil dimuat, yaitu ketika pemain bergabung.
+-- Jumlah petak yang terbuka dihitung dari Game Pass di Constants.PlotExpansions, tidak dari data tersimpan.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -335,11 +335,23 @@ local function recordRitualWeather(player: Player)
 	end
 end
 
+-- Cuaca ikut dicatat, karena petak dari Game Pass bisa baru terbuka setelah pemain masuk.
+local function refreshUnlockedPlots(player: Player)
+	local count = Constants.BaseUnlockedPlots
+	for _, expansion in Constants.PlotExpansions do
+		if PassOwnership.Has(player, expansion.PassKey :: PassOwnership.PassKey) then
+			count += expansion.AddedPlots
+		end
+	end
+	ProfileStore.SetUnlockedPlots(player, count)
+	recordRitualWeather(player)
+end
+
 -- Pemain yang baru masuk langsung mendapat cuaca yang sedang berjalan. Yield sampai profil dimuat.
 local function onPlayerAdded(player: Player)
 	assignPlot(player)
 	if ProfileStore.WaitFor(player, PROFILE_WAIT) then
-		recordRitualWeather(player)
+		refreshUnlockedPlots(player)
 	end
 end
 
@@ -369,6 +381,7 @@ ReplicatedStorage:GetAttributeChangedSignal("ActiveWeather"):Connect(function()
 	end
 end)
 
+PassOwnership.OnChanged(refreshUnlockedPlots)
 Players.PlayerAdded:Connect(onPlayerAdded)
 Players.PlayerRemoving:Connect(releasePlot)
 for _, player in Players:GetPlayers() do

@@ -1,7 +1,7 @@
 --!strict
 -- TopupService: membuka jendela beli Robux dari server dan memproses pembeliannya.
 -- ProcessReceipt hanya boleh dipasang di satu skrip, yaitu di sini.
--- Urutan tier, kuota mingguan, dan PolicyService dijaga di PromptPurchase. Pembelian yang sudah dibayar lewat jalan lain
+-- Urutan ekspansi plot, kuota mingguan, dan PolicyService dijaga di PromptPurchase. Pembelian yang sudah dibayar lewat jalan lain
 -- (client curang, tab Store) tetap diselesaikan, karena Roblox tidak mengembalikan Robux-nya: paket yang melewati batas
 -- menjadi titipan untuk minggu berikutnya, dan pemain yang dibatasi PolicyService mendapat pet tetap tanpa undian.
 
@@ -60,6 +60,17 @@ local function fail(reason: string): Remotes.Result
 	return { Ok = false, Error = reason }
 end
 
+-- true jika passKey adalah ekspansi plot dan ekspansi sebelumnya belum dimiliki.
+local function isPlotExpansionLocked(player: Player, passKey: string): boolean
+	for index, expansion in Constants.PlotExpansions do
+		if expansion.PassKey == passKey and index > 1 then
+			local previous = Constants.PlotExpansions[index - 1].PassKey
+			return not PassOwnership.Has(player, previous :: PassOwnership.PassKey)
+		end
+	end
+	return false
+end
+
 local function promptPurchase(player: Player, productKey: string): Remotes.Result
 	local passId = PassOwnership.GetPassId(productKey)
 	local product = Constants.TopupProducts[productKey]
@@ -77,16 +88,15 @@ local function promptPurchase(player: Player, productKey: string): Remotes.Resul
 	if passId then
 		if PassOwnership.Has(player, productKey :: PassOwnership.PassKey) then
 			return fail("AlreadyOwned")
+		elseif isPlotExpansionLocked(player, productKey) then
+			return fail("PlotTierLocked")
 		end
 		local reason = HomeRules.GetPassError(player, productKey)
 		if reason then
 			return fail(reason)
 		end
 	else
-		local reward = product.Reward
-		local isCurrency = reward.Coins ~= nil or reward.Shards ~= nil
-		local reason: string? = if isCurrency then PolicyGuard.GetCurrencyError(player) else nil
-		reason = reason or ProfileStore.GetPurchaseError(player, reward)
+		local reason: string? = PolicyGuard.GetCurrencyError(player) or ProfileStore.GetPurchaseError(player, product.Reward)
 		if reason then
 			return fail(reason)
 		end

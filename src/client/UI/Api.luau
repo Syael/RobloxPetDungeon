@@ -96,7 +96,6 @@ local MESSAGES: { [string]: string } = {
 	ProductUnavailable = "This item isn't for sale yet.",
 	PurchaseInProgress = "Finish your current purchase first.",
 	PlotTierLocked = "Buy the previous plot expansion first.",
-	PlotTierOwned = "You already have this expansion.",
 	WeeklyPackLimit = "You reached this week's limit for this pack.",
 	PurchaseRestricted = "This pack is not available in your region.",
 	PolicyUnknown = "Couldn't check availability yet. Try again in a moment.",

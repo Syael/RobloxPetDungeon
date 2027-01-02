@@ -108,8 +108,10 @@ export type Profile = {
 	Codex: { [string]: number }, -- jumlah pet yang pernah didapat per SpeciesId (trade hanya mencatat spesies baru), tidak berkurang saat pet dihapus
 	CodexKeys: { [string]: boolean }, -- kombinasi yang pernah didapat; kunci: PetCatalog.BuildCodexKey
 	GachaPity: number, -- jumlah gacha beruntun tanpa tier pity
-	UnlockedPlots: number, -- BaseUnlockedPlots sampai MaxUnlockedPlots
-	Plots: { Plot }, -- indeks 1 sampai UnlockedPlots
+	UnlockedPlots: number, -- dihitung PlotService dari Game Pass setiap sesi; nilai tersimpannya diabaikan
+	-- Di sini selalu MaxUnlockedPlots petak, supaya tanaman di petak yang terkunci tidak hilang. Get dan OnChanged hanya
+	-- memberikan indeks 1 sampai UnlockedPlots.
+	Plots: { Plot },
 	PlotRituals: { [string]: PlotRitual }, -- kunci: tostring(nomor slot); hanya ritual yang sedang berjalan
 	WeeklyEssenceEarned: number, -- Essence dari dungeon dan konversi pet pada siklus mingguan ini
 	WeeklyMythicsReceived: number, -- pet Mythic yang diterima lewat trade pada siklus mingguan ini
@@ -147,8 +149,6 @@ export type FloorReward = {
 
 export type PurchaseError =
 	"ProfileNotLoaded"
-	| "PlotTierLocked" -- tier sebelumnya belum dibeli
-	| "PlotTierOwned"
 	| "WeeklyPackLimit"
 
 export type PurchaseGrant =
@@ -262,6 +262,15 @@ local function copyProfile(profile: Profile): Profile
 	}
 end
 
+-- Salinan untuk service lain dan client: tanpa petak yang terkunci. Jangan disimpan ke DataStore.
+local function createSnapshot(profile: Profile): Profile
+	local copy = copyProfile(profile)
+	for index = #copy.Plots, copy.UnlockedPlots + 1, -1 do
+		copy.Plots[index] = nil
+	end
+	return copy
+end
+
 local function markDirty(player: Player)
 	dirty[player] = true
 end
@@ -270,7 +279,7 @@ end
 local function notifyChanged(player: Player, profile: Profile)
 	markDirty(player)
 	for _, callback in changedCallbacks do
-		task.spawn(callback, player, copyProfile(profile))
+		task.spawn(callback, player, createSnapshot(profile))
 	end
 end
 
@@ -314,10 +323,10 @@ local function migrate(data: any): boolean
 end
 
 -- Plot yang belum ada atau datanya tidak lengkap menjadi plot kosong.
-local function createPlots(saved: any, unlockedPlots: number): { Plot }
+local function createPlots(saved: any): { Plot }
 	local source = if type(saved) == "table" then saved else {}
 	local plots: { Plot } = {}
-	for index = 1, unlockedPlots do
+	for index = 1, Constants.MaxUnlockedPlots do
 		local plot = source[index]
 		if
 			type(plot) == "table"
@@ -439,11 +448,6 @@ end
 -- Mengisi nilai default untuk field yang belum ada di data tersimpan.
 local function createProfile(saved: any): Profile
 	local source = if type(saved) == "table" then saved else {}
-	local unlockedPlots = math.clamp(
-		if type(source.UnlockedPlots) == "number" then math.floor(source.UnlockedPlots) else Constants.BaseUnlockedPlots,
-		Constants.BaseUnlockedPlots,
-		Constants.MaxUnlockedPlots
-	)
 	local pets: { [string]: Pet } = if type(source.Pets) == "table" then source.Pets else {}
 	return {
 		SchemaVersion = SCHEMA_VERSION,
@@ -461,8 +465,8 @@ local function createProfile(saved: any): Profile
 		Codex = if type(source.Codex) == "table" then source.Codex else {},
 		CodexKeys = if type(source.CodexKeys) == "table" then source.CodexKeys else {},
 		GachaPity = if type(source.GachaPity) == "number" then source.GachaPity else 0,
-		UnlockedPlots = unlockedPlots,
-		Plots = createPlots(source.Plots, unlockedPlots),
+		UnlockedPlots = Constants.BaseUnlockedPlots,
+		Plots = createPlots(source.Plots),
 		PlotRituals = createPlotRituals(source.PlotRituals),
 		WeeklyEssenceEarned = if type(source.WeeklyEssenceEarned) == "number" then source.WeeklyEssenceEarned else 0,
 		WeeklyMythicsReceived = if type(source.WeeklyMythicsReceived) == "number" then source.WeeklyMythicsReceived else 0,
@@ -566,14 +570,6 @@ end
 
 -- Aturan untuk membuka jendela beli. Pembelian yang sudah dibayar tidak ditolak dengan aturan ini.
 local function getPurchaseError(profile: Profile, reward: Constants.TopupReward): PurchaseError?
-	if reward.PlotTier then
-		local expansion = Constants.PlotExpansions[reward.PlotTier]
-		if profile.UnlockedPlots >= expansion.TotalPlots then
-			return "PlotTierOwned"
-		elseif profile.UnlockedPlots < expansion.TotalPlots - expansion.AddedPlots then
-			return "PlotTierLocked"
-		end
-	end
 	-- Di siklus baru hitungannya mulai dari 0; direset saat hadiah diberikan. Titipan ikut memakai jatah.
 	local isNewWeek = os.time() >= profile.WeeklyResetAt
 	local coinPacks = if isNewWeek then 0 else profile.WeeklyCoinPacksBought
@@ -877,7 +873,7 @@ end
 -- Mengembalikan salinan, jadi mengubah hasilnya tidak mengubah profil asli.
 function ProfileStore.Get(player: Player): Profile?
 	local profile = profiles[player]
-	return if profile then copyProfile(profile) else nil
+	return if profile then createSnapshot(profile) else nil
 end
 
 -- Callback dipanggil setiap kali profil berubah, dengan salinan profil terbaru.
@@ -1343,12 +1339,22 @@ end
 -- false jika profil belum dimuat atau plot tidak ada.
 function ProfileStore.SetPlot(player: Player, plotIndex: number, plot: Plot?): boolean
 	local profile = profiles[player]
-	if not profile or not profile.Plots[plotIndex] then
+	if not profile or plotIndex > profile.UnlockedPlots or not profile.Plots[plotIndex] then
 		return false
 	end
 	profile.Plots[plotIndex] = if plot then table.clone(plot) else {}
 	notifyChanged(player, profile)
 	return true
+end
+
+-- Mengatur jumlah petak yang terbuka di sesi ini. Tidak yield. Isi petak yang terkunci tetap tersimpan.
+function ProfileStore.SetUnlockedPlots(player: Player, count: number)
+	assert(count >= Constants.BaseUnlockedPlots and count <= Constants.MaxUnlockedPlots, "Jumlah petak tidak valid")
+	local profile = profiles[player]
+	if profile and profile.UnlockedPlots ~= count then
+		profile.UnlockedPlots = count
+		notifyChanged(player, profile)
+	end
 end
 
 -- Membayar Coins dan mencatat tier rumah, sekaligus atau tidak sama sekali. Tidak yield. Mengembalikan alasan gagal, atau
@@ -1514,26 +1520,9 @@ function ProfileStore.GrantPurchase(
 	end
 
 	resetWeeklyIfDue(profile)
-	local pack: Constants.TopupReward = reward
-	if reward.PlotTier then
-		if profile.UnlockedPlots >= Constants.MaxUnlockedPlots then
-			-- Plot sudah maksimal: diganti Shards dengan aturan yang sama seperti paket Shards.
-			pack = { Shards = Constants.MaxedPlotShards[reward.PlotTier] } :: Constants.TopupReward
-		else
-			local addedPlots = Constants.PlotExpansions[reward.PlotTier].AddedPlots
-			local totalPlots = math.min(profile.UnlockedPlots + addedPlots, Constants.MaxUnlockedPlots)
-			for index = profile.UnlockedPlots + 1, totalPlots do
-				profile.Plots[index] = {}
-			end
-			profile.UnlockedPlots = totalPlots
-		end
-	end
-	local result: PurchaseGrant, pet: Pet? = "Granted", nil
-	if pack.Coins or pack.Shards then
-		result, pet = deliverPack(profile, pack, currencyError)
-		if result == "Held" then
-			table.insert(profile.HeldPurchases, { PurchaseId = purchaseId, Coins = pack.Coins, Shards = pack.Shards })
-		end
+	local result, pet = deliverPack(profile, reward, currencyError)
+	if result == "Held" then
+		table.insert(profile.HeldPurchases, { PurchaseId = purchaseId, Coins = reward.Coins, Shards = reward.Shards })
 	end
 	notifyChanged(player, profile)
 	return result, pet

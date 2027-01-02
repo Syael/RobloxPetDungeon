@@ -11,15 +11,25 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Constants = require(ReplicatedStorage.Configs.Constants)
 local HomeCatalog = require(ReplicatedStorage.Configs.HomeCatalog)
 
-export type PassKey = "SwiftGrowPass" | "RoyalKeeperPass" | "HomeTier2Pass" | "HomeTier3Pass" | "HomeTier4Pass"
+export type PassKey =
+	"SwiftGrowPass"
+	| "RoyalKeeperPass"
+	| "PlotExpansion1"
+	| "PlotExpansion2"
+	| "HomeTier2Pass"
+	| "HomeTier3Pass"
+	| "HomeTier4Pass"
 
 local MAX_ATTEMPTS = 3
 local RETRY_DELAY = 2
+local RETRY_LATER = 30 -- detik sebelum mencoba lagi setelah semua percobaan gagal
 
 -- Kunci: nama pass yang dikirim client ke PromptPurchase.
 local PASS_IDS: { [PassKey]: number } = {
 	SwiftGrowPass = Constants.SwiftGrowPassId,
 	RoyalKeeperPass = Constants.RoyalKeeperPassId,
+	PlotExpansion1 = Constants.PlotExpansions[1].PassId,
+	PlotExpansion2 = Constants.PlotExpansions[2].PassId,
 	HomeTier2Pass = HomeCatalog.Homes[2].PassId,
 	HomeTier3Pass = HomeCatalog.Homes[3].PassId,
 	HomeTier4Pass = HomeCatalog.Homes[4].PassId,
@@ -28,6 +38,8 @@ local PASS_IDS: { [PassKey]: number } = {
 local owners: { [PassKey]: { [Player]: boolean } } = {
 	SwiftGrowPass = {},
 	RoyalKeeperPass = {},
+	PlotExpansion1 = {},
+	PlotExpansion2 = {},
 	HomeTier2Pass = {},
 	HomeTier3Pass = {},
 	HomeTier4Pass = {},
@@ -80,9 +92,15 @@ local function refreshPass(player: Player, key: PassKey, passId: number)
 			task.wait(RETRY_DELAY)
 		end
 	end
+	-- Pemilik pass tidak boleh kehilangan manfaatnya sepanjang sesi hanya karena Roblox sempat gagal menjawab.
+	task.delay(RETRY_LATER, function()
+		if player.Parent ~= nil then
+			refreshPass(player, key, passId)
+		end
+	end)
 end
 
--- Yield. Status lama dipertahankan jika Roblox tidak bisa dihubungi.
+-- Yield. Status lama dipertahankan jika Roblox tidak bisa dihubungi, lalu dicoba lagi di latar.
 function PassOwnership.Refresh(player: Player)
 	for key, passId in PASS_IDS do
 		if passId ~= 0 then
